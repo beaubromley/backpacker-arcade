@@ -80,6 +80,8 @@ const FX = {
 };
 // The audio clock in seconds, or 0 when sound is off or not unlocked yet. Songs use it to stay exactly on the beat.
 export const clock = () => (ctx?.state === 'running' ? ctx.currentTime : 0);
+// How long the device says it takes sound to come out (about 0.02 s on the built-in speakers, a lot more on Bluetooth).
+export const outputLatency = () => (ctx ? (ctx.outputLatency || ctx.baseLatency || 0) : 0);
 export function play(name, delay = 0) { if (ctx?.state === 'running' && soundOn()) FX[name]?.(delay); }
 
 // ---- Instruments for the band game. Notes can be scheduled a little ahead with `delay` (seconds).

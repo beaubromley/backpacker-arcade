@@ -4,7 +4,7 @@ import { GAMES, ORDER, TAGS } from './games/index.js';
 import * as store from './store.js';
 import { runGame, preview } from './engine.js';
 import { count, stopCount } from './count.js';
-import { play, setSound, soundOn } from './sound.js';
+import { play, setSound, soundOn, outputLatency } from './sound.js';
 import { drawLogo } from './logo.js';
 
 const NAME = 'Backpacker Arcade';
@@ -96,7 +96,18 @@ function gamePage(id) {
     levelBox,
     def.upgrades && el('h2', { className: 'section' }, 'Upgrades', el('small', {}, 'Earn gems by playing. They carry over to every game.')),
     def.upgrades && shopBox,
+    def.sync && syncBox(),
     footer()));
+}
+
+// Rhythm games: if the notes look early or late against the music (Bluetooth speakers do this), nudge the sound sync here.
+function syncBox() {
+  const shown = () => { const v = store.syncMs(); return v === null ? `Auto (${Math.round(Math.min(250, outputLatency() * 1000))} ms)` : `${v} ms`; };
+  const label = el('b', { className: 'syncval' }, shown());
+  const nudge = d => { const cur = store.syncMs() ?? Math.round(Math.min(250, outputLatency() * 1000)); store.setSyncMs(Math.max(-300, Math.min(400, cur + d))); label.textContent = shown(); play('click'); };
+  return el('div', { className: 'syncbox' },
+    el('h2', { className: 'section' }, 'Sound sync', el('small', {}, 'Notes look early? Press plus. Late? Press minus.')),
+    el('div', { className: 'syncrow' }, el('button', { onclick: () => nudge(-20) }, '- 20 ms'), label, el('button', { onclick: () => nudge(20) }, '+ 20 ms'), el('button', { onclick: () => { store.setSyncMs(null); label.textContent = shown(); play('click'); } }, 'Auto')));
 }
 
 // ---- Playing a level

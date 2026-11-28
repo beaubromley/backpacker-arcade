@@ -31,5 +31,8 @@ export function buy(id, upId, cost) {
   return true;
 }
 export const soundSetting = () => data.sound;
+// The sound sync for rhythm games, in milliseconds. null means use what the device reports.
+export const syncMs = () => data.syncMs ?? null;
+export function setSyncMs(v) { data.syncMs = v; save(); }
 export function setSoundSetting(on) { data.sound = on; save(); }
 export function reset() { data = fresh(); save(); }

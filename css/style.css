@@ -195,3 +195,6 @@ canvas.board { border: 4px solid var(--bark); box-shadow: 0 0 0 2px #d9c79a, 0 8
 @media (max-width: 520px) { h2.section::before, .chips h2::before { width: 24px; height: 24px; } }
 
 .card .info { min-width: 0; }
+
+.syncrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.syncval { min-width: 120px; text-align: center; font-variant-numeric: tabular-nums; }

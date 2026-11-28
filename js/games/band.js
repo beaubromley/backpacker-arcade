@@ -2,7 +2,8 @@
 // Every instrument is synthesized. The part you play only sounds when you hit it, so a miss leaves a hole in the song.
 import { shade, poly, gem, beam, limb, gradient, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
-import { clock } from '../sound.js';
+import { clock, outputLatency } from '../sound.js';
+import * as store from '../store.js';
 
 const HORIZON = 190, HIT = 440, LOOK = 2.0, LEAD = 2.6, PX = 170, PLAYHEAD = 92;
 const midi = n => 440 * 2 ** ((n - 69) / 12);
@@ -52,15 +53,16 @@ function compose(level, rand) {
 function playerNotes(level, song, rand) {
   const out = [], dens = level.density, lastT = {};
   const push = (t, lane, kind, freq, len) => { if (t - (lastT[lane] ?? -9) < 0.19) return; lastT[lane] = t; out.push({ t, lane, kind, freq, len, hit: false, miss: false }); };
-  const f = song.full, keep = p => rand() < p;
-  if (level.mode === 'drums') for (const e of f.drums) { if (e.k === 'kick') push(e.t, 0, 'kick', 0, 0.2); else if (e.k === 'snare') push(e.t, 1, 'snare', 0, 0.2); else if (e.k === 'hat' && (e.b % 1 === 0 || (dens > 0.8 && keep(0.4)))) { if (keep(dens)) push(e.t, 2, 'hat', 0, 0.1); } else if (e.k === 'crash') push(e.t, 3, 'crash', 0, 1); }
-  if (level.mode === 'bass') for (const e of f.bass) { if (keep(dens)) push(e.t, e.semi === 0 ? 0 : e.semi === 7 || e.semi === 5 ? 1 : e.semi === 10 ? 2 : 3, 'bass', midi(e.midi), e.d * 0.9); }
-  if (level.mode === 'guitar') for (const e of f.guitar) { if (keep(dens)) push(e.t, e.deg, 'guitar', midi(e.midi), 0.5); }
+  // Thinning is by place, not by chance: the same spots in every two-bar loop are kept, so the part sounds like a groove.
+  const f = song.full, keep = (p, b = 0) => { let x = (Math.floor((b % 8) * 4) + 1) * 2654435761 + (level.seed ?? 0) * 40503; x = (x ^ (x >>> 15)) >>> 0; x = Math.imul(x, 2246822519) >>> 0; return (x % 10007) / 10007 < p; };
+  if (level.mode === 'drums') for (const e of f.drums) { if (e.k === 'kick') push(e.t, 0, 'kick', 0, 0.2); else if (e.k === 'snare') push(e.t, 1, 'snare', 0, 0.2); else if (e.k === 'hat' && (e.b % 1 === 0 || (dens > 0.8 && keep(0.4, e.b + 0.1)))) { if (keep(dens, e.b)) push(e.t, 2, 'hat', 0, 0.1); } else if (e.k === 'crash') push(e.t, 3, 'crash', 0, 1); }
+  if (level.mode === 'bass') for (const e of f.bass) { if (keep(dens, e.b)) push(e.t, e.semi === 0 ? 0 : e.semi === 7 || e.semi === 5 ? 1 : e.semi === 10 ? 2 : 3, 'bass', midi(e.midi), e.d * 0.9); }
+  if (level.mode === 'guitar') for (const e of f.guitar) { if (keep(dens, e.b)) push(e.t, e.deg, 'guitar', midi(e.midi), 0.5); }
   if (level.mode === 'band') {
-    for (const e of f.drums) if ((e.k === 'kick' || e.k === 'snare') && keep(dens)) push(e.t, 0, e.k, 0, 0.2);
-    for (const e of f.bass) if (e.b % 1 === 0 && keep(dens)) push(e.t, 1, 'bass', midi(e.midi), e.d);
-    for (const e of f.guitar) if (e.b % 1 === 0.5 && keep(dens * 0.8)) push(e.t, 2, 'guitar', midi(e.midi), 0.5);
-    for (const e of f.vox) if (keep(dens)) push(e.t, 3, 'vox', midi(e.midi), e.d);
+    for (const e of f.drums) if ((e.k === 'kick' || e.k === 'snare') && keep(dens, e.b)) push(e.t, 0, e.k, 0, 0.2);
+    for (const e of f.bass) if (e.b % 1 === 0 && keep(dens, e.b)) push(e.t, 1, 'bass', midi(e.midi), e.d);
+    for (const e of f.guitar) if (e.b % 1 === 0.5 && keep(dens * 0.8, e.b)) push(e.t, 2, 'guitar', midi(e.midi), 0.5);
+    for (const e of f.vox) if (keep(dens, e.b)) push(e.t, 3, 'vox', midi(e.midi), e.d);
   }
   // Guitar solos: whole bars of single notes walking up and down the five lanes, stair steps and zig-zags with the odd skip, and never a chord.
   const isSolo = bar => level.mode === 'guitar' && level.solo && bar >= level.solo.from && (bar - level.solo.from) % level.solo.period < level.solo.len;
@@ -103,22 +105,29 @@ function playerNotes(level, song, rand) {
     kept.push(...cluster.slice(0, 2)); dropped.push(...cluster.slice(2)); i = j;
   }
   kept.sort((a, b) => a.t - b.t);
+  // Streaks you can slide across: four or more quick notes in neighbouring lanes are linked. Tap the first one, then slide your finger along the lanes.
+  if (level.mode === 'guitar' || level.mode === 'bass') {
+    let chain = [];
+    const flush = () => { if (chain.length >= 4) chain.forEach((nt, i) => { nt.slide = i ? 'link' : 'start'; nt.prev = chain[i - 1] ?? null; }); chain = []; };
+    for (const nt of kept) { const last = chain[chain.length - 1]; if (last && Math.abs(nt.lane - last.lane) === 1 && nt.t - last.t <= 0.26 && nt.t - last.t > 0.04) chain.push(nt); else { flush(); chain = [nt]; } }
+    flush();
+  }
   return { notes: kept, dropped };
 }
 
 export default {
-  id: 'band', title: 'Circuit Jam', tag: 'Rhythm', color: '#e0508a', deep: true, tapKey: false,
+  id: 'band', title: 'Circuit Jam', tag: 'Rhythm', color: '#e0508a', deep: true, tapKey: false, sync: true,
   blurb: 'Join a robot band. Play drums, bass, guitar or vocals, shred a guitar solo, then take on the whole band. Miss notes and the crowd turns on you.',
-  how: 'Tap lanes as the notes reach the glowing line, using two thumbs: never more than two notes at once, but expect stair steps, zig-zags and skips. In Voice Box, slide up and down to follow the pitch. Misses drain the CROWD bar and an empty bar fails the song. Overdrive fills as you hit notes, switches on by itself for double points, and protects you from failing.',
+  how: 'Tap lanes as the notes reach the glowing line, using two thumbs: never more than two notes at once. Notes joined by a white bar are a SLIDE: tap the first one, then slide your finger along the lanes with the notes (or just tap each one). In Voice Box, slide up and down to follow the pitch. Misses drain the CROWD bar and an empty bar fails the song. Overdrive fills as you hit notes, switches on by itself for double points, and protects you from failing.',
   keys: 'D F J K (and L for five lanes), or the arrow keys. In Voice Box use the up and down arrows.',
   levels: [
-    { name: 'Beat Check', mode: 'drums', bpm: 100, bars: 16, density: 0.8, groove: 0, seed: 0, runs: ['up', 'zig'], runStep: 0.5, runEvery: 4, stars: [2200, 3900, 5600] },
+    { name: 'Beat Check', mode: 'drums', bpm: 100, bars: 16, density: 0.8, groove: 0, seed: 0, stars: [2200, 3900, 5600] },
     { name: 'Low Voltage', mode: 'bass', bpm: 108, bars: 18, density: 0.85, groove: 1, seed: 1, runs: ['up', 'down', 'zig'], runStep: 0.5, runEvery: 3, stars: [1650, 2950, 4200] },
     { name: 'Six-String Circuit', mode: 'guitar', bpm: 116, bars: 20, density: 0.8, groove: 1, prog: 1, seed: 2, runs: ['up', 'down', 'zig', 'skip', 'double'], runStep: 0.25, runEvery: 2, stars: [3100, 5600, 8000] },
     { name: 'Voice Box', mode: 'vocals', bpm: 104, bars: 16, density: 1, groove: 0, seed: 0, stars: [500, 900, 1320] },
     { name: 'Full Circuit', mode: 'band', bpm: 116, bars: 20, density: 0.7, groove: 2, prog: 1, seed: 1, stars: [3300, 5900, 8500] },
     { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [4700, 8300, 12000] },
-    { name: 'Turbo Beat', mode: 'drums', bpm: 148, bars: 36, density: 0.9, groove: 3, prog: 2, seed: 3, runs: ['up', 'down', 'zig', 'skip'], runStep: 0.25, runEvery: 2, stars: [11000, 20000, 28500] },
+    { name: 'Turbo Beat', mode: 'drums', bpm: 116, bars: 28, density: 0.65, groove: 1, prog: 2, seed: 3, stars: [4300, 7700, 11200] },
     { name: 'Solo Spotlight', mode: 'guitar', bpm: 126, bars: 28, density: 0.8, groove: 1, prog: 2, seed: 4, solo: { from: 2, period: 4, len: 2, step: 0.5 }, stars: [3100, 5600, 8000] },
     { name: 'Shred Alley', mode: 'guitar', bpm: 150, bars: 34, density: 0.9, groove: 4, prog: 3, seed: 5, solo: { from: 1, period: 4, len: 3, step: 0.25 }, stars: [9300, 16700, 24000] },
     { name: 'Overdrive Finale', mode: 'band', bpm: 164, bars: 40, density: 0.85, groove: 3, prog: 3, seed: 6, stars: [9000, 16000, 23000] },
@@ -139,8 +148,10 @@ export default {
     if (chart?.dropped.length) autoDefs.spill = { list: chart.dropped, kind: null, vol: 1 };
     for (const a of Object.values(autoDefs)) { a.i = 0; a.j = 0; }
     const g = base({
-      level, song, notes, kit, n, vocals, autoDefs, health: 0.6, failed: false, savedAt: -9, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, t0: null, flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
-      tt() { return this.now - LEAD; },
+      level, song, notes, kit, n, vocals, autoDefs, health: 0.6, failed: false, savedAt: -9, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, t0: null, holds: new Map(), sync: Math.max(-0.3, Math.min(0.4, (store.syncMs() ?? Math.round(Math.min(0.25, outputLatency()) * 1000)) / 1000)), flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
+      // tt is the song time you see and are judged on; ta is the audio's. They differ by the sound sync, for speakers that lag (Bluetooth, TVs).
+      tt() { return this.now - LEAD - this.sync; },
+      ta() { return this.now - LEAD; },
       // Seconds from now until song time `at`, measured on the audio clock when there is one.
       delayFor(at, tt) { const ac = clock(); return Math.max(0, this.t0 !== null && ac > 0 ? this.t0 + at - ac : at - tt); },
       hud() { return `x${this.mult * (this.odUntil > this.now ? 2 : 1)}  ${this.combo}`; },
@@ -148,9 +159,20 @@ export default {
       laneAt(x) { const w = this.laneW(), l = Math.floor((x - (180 - n * w / 2)) / w); return clamp(l, 0, n - 1); },
       down(x, y, id) {
         if (vocals) { this.setPitch(y); return; }
-        this.press(this.laneAt(x));
+        const lane = this.laneAt(x); this.holds.set(id, { lane }); this.press(lane);
       },
-      move(x, y) { if (vocals) this.setPitch(y); }, hover(x, y) { if (vocals && !this.touch) this.setPitch(y); },
+      // Sliding a finger from lane to lane plays the linked notes of a streak (hammer-ons and pull-offs).
+      move(x, y, id) {
+        if (vocals) return this.setPitch(y);
+        const h = this.holds.get(id); if (!h) return;
+        const l = this.laneAt(x);
+        if (l !== h.lane) { const dir = Math.sign(l - h.lane); for (let k = h.lane + dir; ; k += dir) { this.slideInto(k); if (k === l) break; } h.lane = l; }
+      },
+      up(x, y, from, id) { this.holds.delete(id); },
+      hover(x, y) { if (vocals && !this.touch) this.setPitch(y); },
+      // The next linked note in this lane, if the one before it was played and it is about due.
+      linkNear(lane, win) { const tt = this.tt(); for (const nt of this.notes) { if (nt.hit || nt.miss || nt.lane !== lane || nt.slide !== 'link' || !nt.prev?.hit) continue; if (Math.abs(nt.t - tt) < win) return nt; if (nt.t - tt > 0.3) break; } return null; },
+      slideInto(lane) { const nt = this.linkNear(lane, 0.16); this.flash[lane] = this.now; if (nt) this.hit(nt, Math.abs(nt.t - this.tt()), 'slide'); },
       setPitch(y) { this.pc = clamp(1 - (y - 235) / 250, 0, 1); },
       key(code, on) {
         if (!on) return;
@@ -175,24 +197,29 @@ export default {
         let best = null, bd = 0.16;
         for (const nt of this.notes) { if (nt.hit || nt.miss || nt.lane !== lane) continue; const d = Math.abs(nt.t - tt); if (d < bd) { bd = d; best = nt; } if (nt.t - tt > 0.3) break; }
         if (!best) { this.combo = 0; this.mult = 1; this.voice('flub', 0, 0, 0.1, 0.6); this.hurt(0.04); return; }
+        this.hit(best, bd, 'tap');
+      },
+      hit(best, bd, how) {
         best.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 10));
         const perfect = bd < 0.07, pts = (perfect ? 10 : 5) * this.mult * (this.odUntil > this.now ? 2 : 1); this.score += pts; perfect ? this.perfects++ : this.goods++; this.heal(perfect ? 0.03 : 0.018);
-        this.judge = perfect ? 'PERFECT' : 'GOOD'; this.judgeAt = this.now; if (this.odUntil < this.now) this.od = Math.min(1, this.od + (perfect ? 0.045 : 0.025));
+        this.judge = how === 'slide' ? (perfect ? 'SLIDE!' : 'SLIDE') : perfect ? 'PERFECT' : 'GOOD'; this.judgeAt = this.now; if (this.odUntil < this.now) this.od = Math.min(1, this.od + (perfect ? 0.045 : 0.025));
         // The note you play is the sound you hear.
-        this.voice(best.kind, best.freq, this.delayFor(best.t, tt), best.len, 1); this.anim[best.kind] = tt; this.anim.lane = lane;
+        this.voice(best.kind, best.freq, this.delayFor(best.t, this.ta()), best.len, 1); this.anim[best.kind] = this.tt(); this.anim.lane = best.lane;
       },
       lock() { this.gems = 0; },
       update(dt, t) {
-        const tt = this.tt();
+        const tt = this.tt(), ta = this.ta();
         // Tie the song clock to the audio clock so every note lands exactly on the beat, whatever the frame rate does.
         const ac = clock();
-        if (ac > 0) { const est = ac - tt; if (this.t0 === null || Math.abs(est - this.t0) > 0.25) this.t0 = est; else this.t0 += (est - this.t0) * 0.04; }
+        if (ac > 0) { const est = ac - ta; if (this.t0 === null || Math.abs(est - this.t0) > 0.25) this.t0 = est; else this.t0 += (est - this.t0) * 0.04; }
         // Everything that plays by itself, scheduled a moment ahead so it stays in time.
         for (const a of Object.values(this.autoDefs)) {
-          while (a.i < a.list.length && a.list[a.i].t - tt < 0.1) { const e = a.list[a.i++]; if (e.t - tt > -0.2) this.voice(a.kind ?? e.kind, e.freq ?? midi(e.midi), this.delayFor(e.t, tt), e.len ?? e.d, a.vol * (e.k === 'hat' ? 0.9 : 1)); }
+          while (a.i < a.list.length && a.list[a.i].t - ta < 0.1) { const e = a.list[a.i++]; if (e.t - ta > -0.2) this.voice(a.kind ?? e.kind, e.freq ?? midi(e.midi), this.delayFor(e.t, ta), e.len ?? e.d, a.vol * (e.k === 'hat' ? 0.9 : 1)); }
           while (a.j < a.list.length && a.list[a.j].t <= tt) { const e = a.list[a.j++]; if (e.kind && this.anim[e.kind] !== undefined) this.anim[e.kind] = e.t; }
         }
         if (this.odUntil > t) this.od = Math.max(0, (this.odUntil - t) / 8); else if (this.od >= 1) this.overdrive();
+        // A finger resting in a lane plays the next linked note as it comes by: that is the hammer-on.
+        if (!vocals) for (const h of this.holds.values()) { const nt = this.linkNear(h.lane, 0.07); if (nt) this.hit(nt, Math.abs(nt.t - tt), 'slide'); }
         if (vocals) this.vocalStep(dt, t, tt);
         else for (const nt of this.notes) if (!nt.hit && !nt.miss && tt - nt.t > 0.16) { nt.miss = true; this.misses++; if (this.combo >= 4) { this.sfx('buzz'); this.voice('flub', 0, 0, 0.12, 0.6); } this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.09); }
         if (!this.finished && tt > this.song.length + 1.2) { const done = this.notes.filter(x => x.hit).length, total = Math.max(1, this.notes.length), acc = done / total, full = done === total, bonus = Math.round(acc * acc * 10 * total + (full ? 5 * total : 0)); this.gain(bonus, full ? `FULL COMBO! +${bonus}` : `Encore! +${bonus}`, GREAT); this.sfx('win'); this.end(true); this.outro = 0.9; }
@@ -302,12 +329,23 @@ function highway(c, g, tt, laneW, n) {
   // Beat lines slide toward you.
   const first = Math.floor(tt / g.song.beat);
   for (let k = first; k < first + 8; k++) { const u = (k * g.song.beat - tt) / LOOK; if (u < U1 || u > U0) continue; c.strokeStyle = k % 4 === 0 ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.14)'; c.lineWidth = (k % 4 === 0 ? 2.5 : 1.2) * sc(u) + 0.5; c.beginPath(); c.moveTo(xOf(-0.5, u), yOf(u)); c.lineTo(xOf(n - 0.5, u), yOf(u)); c.stroke(); }
+  // Slide streaks: a glowing bar joins each linked note to the one before it.
+  c.lineCap = 'round';
+  for (const nt of g.notes) {
+    if (nt.slide !== 'link' || nt.hit || nt.miss) continue;
+    const p = nt.prev, u1 = (nt.t - tt) / LOOK, u0 = (p.t - tt) / LOOK; if (u1 > U0 + 0.05 || u1 < U1) continue;
+    const s1 = sc(u1), s0 = sc(Math.max(u0, U1)), x1 = xOf(nt.lane, u1), y1 = yOf(u1), x0 = xOf(p.lane, Math.max(u0, U1)), y0 = yOf(Math.max(u0, U1));
+    c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 16 * (s0 + s1) / 2 + 3; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 5 * (s0 + s1) / 2 + 1; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+  }
+  c.lineCap = 'butt';
   // Notes, far to near.
   for (let i = g.notes.length - 1; i >= 0; i--) {
     const nt = g.notes[i]; if (nt.hit) continue; const u = (nt.t - tt) / LOOK; if (u > U0 || u < U1) continue;
     const s = sc(u), x = xOf(nt.lane, u), y = yOf(u), col = g.kit[nt.lane][1];
     c.globalAlpha = nt.miss ? 0.3 : 1; const rx = laneW * 0.36 * s, ry = 11 * s;
     shadow(c, x + 2 * s, y + 6 * s, rx, ry * 0.5, 0.25); gem(c, shade(col, -0.2), x, y, rx, ry + 3 * s, { sides: 12, depth: 0.3 }); gem(c, col, x, y - 1.5 * s, rx * 0.82, ry * 0.8, { sides: 12, depth: 0.25 }); gem(c, '#ffffff', x - rx * 0.3, y - 4 * s, rx * 0.25, ry * 0.2, { sides: 6, depth: 0 }); c.globalAlpha = 1;
+    if (nt.slide) { c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 2.4 * s + 0.6; c.beginPath(); c.ellipse(x, y, rx + 2.5 * s, ry + 5 * s, 0, 0, 7); c.stroke(); if (nt.slide === 'start') words(c, 'SLIDE', x, y - ry - 9 * s, 8 + 6 * s, '#ffffff', '#0c0a1c'); }
   }
   // The fret buttons.
   for (let l = 0; l < n; l++) { const x = xOf(l, 0), f = clamp(1 - (g.now - g.flash[l]) / 0.2, 0, 1), col = g.kit[l][1], r = laneW * 0.37; c.lineWidth = 4; c.strokeStyle = col; c.globalAlpha = 0.6 + 0.4 * f; c.beginPath(); c.arc(x, HIT, r + f * 4, 0, 7); c.stroke(); c.globalAlpha = 1; gem(c, shade(col, -0.15 + f * 0.4), x, HIT, r * 0.7 + f * 3, r * 0.7 + f * 3, { sides: 12, depth: 0.3 }); words(c, g.kit[l][0], x, HIT + r + 16, n === 5 ? 11 : 12, 'rgba(255,250,240,.75)'); }
