@@ -52,6 +52,8 @@ const FX = {
   clip: a => { tone(180, a, 0.08, 'sawtooth', 0.05); noise(a, 0.08, 0.06, 4000, 1.5); },
   curl: a => tone(420, a, 0.12, 'sine', 0.08, 260),
   dye: a => tone(320, a, 0.14, 'sine', 0.08, -140),
+  n0: a => tone(523, a, 0.16, 'triangle', 0.12), n1: a => tone(587, a, 0.16, 'triangle', 0.12), n2: a => tone(659, a, 0.16, 'triangle', 0.12), n3: a => tone(784, a, 0.16, 'triangle', 0.12),
+  beat: a => { tone(110, a, 0.12, 'sine', 0.22, -50); }, hat: a => noise(a, 0.04, 0.05, 7000, 1.5),
   note: a => tone(880, a, 0.12, 'triangle', 0.1),
 };
 export function play(name) { if (ctx?.state === 'running' && soundOn()) FX[name]?.(0); }
