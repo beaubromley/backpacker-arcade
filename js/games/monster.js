@@ -11,7 +11,7 @@ const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea']
 export default {
   id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
   blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
-  how: 'Touch anywhere and drag to steer (pull down to brake and drift). Use the big HOP and NITRO buttons; hop at the very top of a ramp for extra air. In the air the same stick flips and rolls you: up dives forward, down tips back, sideways rolls. Hold SPIN to turn around and land backwards, then drive in reverse.',
+  how: 'Touch anywhere and drag to steer (pull down to brake and drift). Use the big HOP and NITRO buttons; hop at the very top of a ramp for extra air. In the air the same stick flips and rolls you: up dives forward, down tips back, sideways rolls. Hold SPIN to turn around and land backwards, then drive in reverse. Every trick in one jump chains the combo higher.',
   keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
   levels: [
     { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [4000, 9000, 15000] },
@@ -187,7 +187,7 @@ export default {
       hitWall(t) { if (t - (this.wallAt ?? -9) > 0.4) { this.wallAt = t; this.sfx('thud'); this.shake = 0.35; } const sp = Math.hypot(this.vx, this.vz); if (sp > 6 && !this.rev) this.yaw += norm(Math.atan2(this.vx, this.vz) - this.yaw) * 0.6; },
       puff(x, y, z, n) { for (let i = 0; i < n; i++) this.dust.push({ x, y, z, vx: (rand() - 0.5) * 8, vy: 4 + rand() * 4, vz: (rand() - 0.5) * 8, t: this.now, life: 0.7, size: 3 + rand() * 3 }); },
       smash(c, t) {
-        c.crushed = t; this.crushed++; this.combo = Math.min(6, this.combo + 1); this.comboAt = t;
+        c.crushed = t; this.crushed++; this.combo = Math.min(8, this.combo + 1); this.comboAt = t;
         this.gain(80 * this.combo, this.combo > 1 ? `Crush x${this.combo}!` : 'Crunch!', this.combo > 2 ? GREAT : GOOD); this.sfx('crash'); this.shake = 0.3; this.nitro = Math.min(this.tank, this.nitro + 8);
         this.puff(c.x, 3, c.z, 8); const p = project(this.cam, c.x, 3, c.z); if (p) this.fx.burst(t, p.x, p.y, [c.color, '#ffffff', '#4a4a52', '#f5c542'], { n: 14, speed: 160 });
         const s = Math.hypot(this.vx, this.vz) * 0.94, d = Math.hypot(this.vx, this.vz) || 1; this.vx *= s / d; this.vz *= s / d;
@@ -201,9 +201,20 @@ export default {
         this.pitch = norm(this.pitch); this.roll = norm(this.roll);
         const hs = Math.hypot(this.vx, this.vz), backwards = hs > 12 && this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw) < -0.5 * hs;
         if (backwards) { this.rev = true; this.revAt = t; }
-        const kinds = (flips ? 1 : 0) + (rolls ? 1 : 0) + (spins ? 1 : 0), pts = flips * 500 + rolls * 400 + spins * 300;
-        if (pts) { const total = Math.round(pts * (1 + 0.5 * (kinds - 1)) * this.combo); this.gain(total, `${flips ? (this.accP > 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : '') : rolls ? 'Barrel roll' : '360 spin'}${kinds > 1 ? ' combo' : ''}! +${total}`, GREAT); this.flips += flips; this.sfx('win'); this.comboAt = t; this.combo = Math.min(6, this.combo + 1); this.nitro = Math.min(this.tank, this.nitro + 25); }
-        else if (backwards) { const b = Math.round(350 * this.combo + air * 80); this.gain(b, `Backwards landing! +${b}`, GREAT); this.sfx('win'); this.comboAt = t; this.combo = Math.min(6, this.combo + 1); }
+        // Every trick in the jump is its own link in the chain: each one is worth its points times the combo, then bumps the combo up one.
+        const tricks = [];
+        for (let k = 0; k < flips; k++) tricks.push([this.accP > 0 ? 'Backflip' : 'Frontflip', 500]);
+        for (let k = 0; k < rolls; k++) tricks.push(['Barrel roll', 400]);
+        for (let k = 0; k < spins; k++) tricks.push(['360 spin', 300]);
+        if (backwards) tricks.push(['Backwards', 350]);
+        const pts = tricks.length;
+        if (pts) {
+          let total = 0; for (const [, v] of tricks) { total += v * this.combo; this.combo = Math.min(8, this.combo + 1); }
+          total += Math.round(air * 40);
+          const names = tricks.map(k => k[0]).reduce((a, n) => { const e = a.find(x => x[0] === n); e ? e[1]++ : a.push([n, 1]); return a; }, []).map(([n, c]) => c > 1 ? `${n} x${c}` : n).join(' + ');
+          this.gain(total, `${names}! +${total}`, GREAT); if (tricks.length > 1) this.say(`${tricks.length} trick combo! x${this.combo}`, GREAT);
+          this.flips += flips; this.sfx('win'); this.comboAt = t; this.nitro = Math.min(this.tank, this.nitro + 12 * tricks.length);
+        }
         else if (air > 1.0) { const b = Math.round((air - 0.9) * 120); this.gain(b, `Big air +${b}`, GREAT); this.sfx('thud'); }
         else this.sfx('thud');
         this.shake = hard ? 0.4 : 0.2; this.puff(this.x, 1, this.z, 10); this.lastLand = t; this.accP = this.accR = this.accY = 0; this.air = 0;
