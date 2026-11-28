@@ -103,7 +103,7 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
   }
   function finish() {
     stop();
-    onEnd({ score: Math.round(game.score), win: game.win, failed: !!game.failed, gems: Math.floor(game.gems || 0), seed });
+    onEnd({ score: Math.round(game.score), win: game.win, failed: !!game.failed, summary: game.summary?.(), gems: Math.floor(game.gems || 0), seed });
   }
   function quit() { stop(); onQuit?.(); }
   function stop() {

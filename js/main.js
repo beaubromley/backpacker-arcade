@@ -136,6 +136,7 @@ function results(id, index, r) {
     el('p', { className: 'final' }, r.failed ? 'FAILED' : String(r.score)),
     el('p', { className: 'msg' }, r.failed ? 'The crowd booed you off the stage. Play it again!' : MESSAGES[got]),
     el('p', { className: 'note' }, r.failed ? `Your score when the song ended: ${r.score}` : record && r.score > 0 ? 'A new best!' : `Your best: ${store.best(id, index)}`),
+    r.summary && el('p', { className: 'note' }, r.summary),
     !r.failed && nextStar !== undefined && el('p', { className: 'note' }, `Next star at ${nextStar} points.`),
     r.gems > 0 && el('span', { className: 'pill earn' }, el('i', { className: 'gemicon' }), `+${r.gems} gems`),
     canNext && el('button', { className: 'big go', onclick: () => startLevel(id, index + 1) }, `Next: ${def.levels[index + 1].name}`),
