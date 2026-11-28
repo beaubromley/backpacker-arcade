@@ -2,7 +2,7 @@
 import { shade, poly, gem, beam, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, dist, GOOD, BAD, GREAT } from '../kit.js';
 
-const EAT = 1.18, DASH = 1.7;
+const EAT = 1.18, DASH = 1.7, PAD = [82, 428, 56], SPRINT = [290, 436, 48];
 const PALS = [['#43a65a', '#e8d28a'], ['#e8a02c', '#f4e3a8'], ['#4aa0dc', '#d5ecf8'], ['#b47ad9', '#ecd9f6'], ['#e8604c', '#f6d2c8'], ['#7ac27a', '#e0f2c8'], ['#5fb7b0', '#d0eeea']];
 const SKIN = { raptor: 0, stego: 1, trike: 2, rex: 3, spino: 4 };
 const kindFor = r => r < 14 ? 'raptor' : r < 26 ? 'stego' : r < 42 ? 'trike' : r < 62 ? 'rex' : 'spino';
@@ -11,8 +11,8 @@ const wrapA = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) 
 export default {
   id: 'dinner', title: 'Dino Dinner', tag: 'Action', color: '#e8a02c', deep: true, tapKey: false,
   blurb: 'Eat smaller dinosaurs and you grow. Bump into a bigger one and you are lunch. Rule the valley.',
-  how: 'Drag to steer your dino. Green rings are safe to eat, red rings will eat you. Hold a second finger anywhere to sprint.',
-  keys: 'Arrow keys or WASD to steer, space to dash. With a mouse, hold space to sprint.',
+  how: 'Use the control pad on the left to steer and hold SPRINT on the right to run. Green rings are safe to eat, red rings will eat you. Small dinos make you a little bigger; big ones make you much bigger.',
+  keys: 'Arrow keys or WASD to steer, space to sprint. With a mouse, click and drag the pad.',
   levels: [
     { name: 'Hatchling Meadow', world: 1100, count: 26, r0: 12, goal: 44, pred: 0.08, seconds: 90, stars: [800, 1500, 2300] },
     { name: 'Fern Forest', world: 1300, count: 30, r0: 12, goal: 54, pred: 0.12, seconds: 100, stars: [800, 1500, 2300] },
@@ -23,17 +23,23 @@ export default {
   make(level, rand) {
     const WORLD = level.world, mk = (r, x, y, extra = {}) => ({ x, y, r, area: r * r, ang: rand() * 6.28, speed: 0, vx: 0, vy: 0, pal: PALS[Math.floor(rand() * PALS.length)], phase: rand() * 6, tx: x, ty: y, think: rand(), bold: rand(), tail: [], chomp: 0, ...extra });
     const g = base({
-      level, W: WORLD, p: mk(level.r0, WORLD / 2, WORLD / 2, { pal: PALS[0], you: true }), ais: [], bits: [], plants: [], lives: 3, safe: 2, eaten: 0, points: 0, dashing: false, stamina: 100, aim: null, cam: { x: WORLD / 2, y: WORLD / 2, z: 0.9 }, flash: 0, winAt: 0, kinds: {}, pad: new Set(), keyDir: [0, 0],
+      level, W: WORLD, p: mk(level.r0, WORLD / 2, WORLD / 2, { pal: PALS[0], you: true }), ais: [], bits: [], plants: [], lives: 3, safe: 2, eaten: 0, points: 0, dashing: false, stamina: 100, aim: null, stick: null, cam: { x: WORLD / 2, y: WORLD / 2, z: 0.9 }, flash: 0, winAt: 0, kinds: {}, pad: new Set(), keyDir: [0, 0],
       hud() { return `Size ${Math.round(this.p.r)}/${level.goal}`; },
-      down(x, y, id) { if (this.aim) { this.pad.add(id); return; } this.aim = { x, y, id }; },
-      move(x, y, id) { if (this.aim && this.aim.id === id) { this.aim.x = x; this.aim.y = y; } },
-      up(x, y, from, id) { this.pad.delete(id); if (this.aim && this.aim.id === id) this.aim = null; },
-      hover(x, y) { if (!this.aim && !this.touch) this.mouse = { x, y }; },
+      // A control pad on the bottom left steers and a SPRINT button sits on the bottom right.
+      down(x, y, id) {
+        if (Math.hypot(x - SPRINT[0], y - SPRINT[1]) < SPRINT[2] + 12) { this.pad.add(id); return; }
+        if (!this.stick && (Math.hypot(x - PAD[0], y - PAD[1]) < PAD[2] + 34 || (x < 190 && y > 330))) { this.stick = { id, x: clamp(x, PAD[0] - PAD[2], PAD[0] + PAD[2]), y: clamp(y, PAD[1] - PAD[2], PAD[1] + PAD[2]) }; this.padMove(x, y); }
+      },
+      move(x, y, id) { if (this.stick && this.stick.id === id) this.padMove(x, y); },
+      up(x, y, from, id) { this.pad.delete(id); if (this.stick && this.stick.id === id) this.stick = null; },
+      padMove(x, y) { const dx = x - PAD[0], dy = y - PAD[1], d = Math.hypot(dx, dy) || 1, m = Math.min(d, PAD[2]); this.stick.x = PAD[0] + dx / d * m; this.stick.y = PAD[1] + dy / d * m; },
+      hover(x, y) { if (!this.aim && !this.stick && !this.touch) this.mouse = { x, y }; },
       lock() { this.gems = Math.floor(this.score / 200); },
       spawn(fresh) {
         const p = this.p;
         // Mix of food, rivals and a few big ones, scaled to how big you are.
-        const roll = rand(), ratio = roll < 0.58 ? 0.4 + rand() * 0.5 : roll < 1 - level.pred ? 0.9 + rand() * 0.22 : 1.4 + rand() * 1.0;
+        // Small snacks, a few big juicy ones you can just barely eat, rivals about your size, and the occasional giant.
+        const roll = rand(), ratio = roll < 0.46 ? 0.35 + rand() * 0.3 : roll < 0.66 ? 0.7 + rand() * 0.14 : roll < 1 - level.pred ? 0.9 + rand() * 0.22 : 1.4 + rand() * 1.0;
         const r = clamp(p.r * ratio, 6, 130);
         for (let tries = 0; tries < 12; tries++) {
           const a = rand() * Math.PI * 2, d = fresh ? 150 + rand() * (WORLD / 2.2) : 260 + rand() * 260, x = clamp(p.x + Math.cos(a) * d, 40, WORLD - 40), y = clamp(p.y + Math.sin(a) * d, 40, WORLD - 40);
@@ -48,6 +54,7 @@ export default {
         let dx = 0, dy = 0, mag = 0;
         const sc = this.cam.z, sx = 180, sy = 260;
         if (kx || ky) { dx = kx; dy = ky; mag = 1; }
+        else if (this.stick) { const ox = this.stick.x - PAD[0], oy = this.stick.y - PAD[1], od = Math.hypot(ox, oy); if (od > 7) { dx = ox / od; dy = oy / od; mag = clamp((od - 7) / (PAD[2] - 12), 0.35, 1); } }
         else if (this.aim || this.mouse) { const tp = this.aim ?? this.mouse, ax = (tp.x - sx) / sc - (p.x - this.cam.x), ay = (tp.y - (this.touch ? 40 : 0) * 0 - sy) / sc - (p.y - this.cam.y), d = Math.hypot(ax, ay); if (d > 4) { dx = ax / d; dy = ay / d; mag = clamp(d / (p.r * 2.5), 0.25, 1); } }
         const dash = (k.has('Space') || this.pad.size > 0) && this.stamina > 5 && mag > 0;
         this.stamina = clamp(this.stamina + (dash ? -45 : 14) * dt, 0, 100);
@@ -91,7 +98,9 @@ export default {
       move1(d, dt) { d.x = clamp(d.x + d.vx * dt, d.r, WORLD - d.r); d.y = clamp(d.y + d.vy * dt, d.r, WORLD - d.r); d.phase += Math.hypot(d.vx, d.vy) * dt / (d.r * 1.3); },
       grow(d, area) { d.area += area; d.r = Math.sqrt(d.area); },
       eat(a, b, t) {
-        b.eatenBy = a; a.chomp = 1; this.grow(a, b.area * 0.9);
+        b.eatenBy = a; a.chomp = 1;
+        // Small dinos are a snack and make you a little bigger. The nearer a dino is to your own size, the more it feeds you.
+        const q = clamp(b.r / a.r, 0.1, 0.9); this.grow(a, b.area * (a.you ? 0.1 + 1.5 * q * q * q : 0.6));
         if (a.you) { this.eaten++; const pts = Math.round(b.r * 7); this.points += pts; this.sfx('hit'); this.fx.burst(t, 180, 260, [b.pal[0], '#ffffff', '#f5c542'], { n: 10, speed: 140 }); if (b.r > a.r * 0.8) this.say('Big bite! +' + pts, GREAT); else this.say('Chomp! +' + pts, GOOD); }
         if (b.you) {
           this.lives--; this.flash = 0.5; this.sfx('crash'); this.fx.shake(t, 8); this.say('Gobbled!', BAD);
@@ -166,6 +175,15 @@ function scene(c, g, level) {
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 10, W - 40, 8); c.fillStyle = '#f5c542'; c.fillRect(20, 10, (W - 40) * frac, 8);
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 24, 90, 6); c.fillStyle = '#4aa0dc'; c.fillRect(20, 24, 90 * g.stamina / 100, 6);
   for (let i = 0; i < g.lives; i++) { gem(c, '#e8412b', 140 + i * 18, 28, 7, 6.5, { sides: 6, depth: 0.3 }); gem(c, '#ff8a7a', 138 + i * 18, 26, 2.4, 2, { sides: 5, depth: 0 }); }
-  if (t < 9) words(c, 'Second finger: sprint', 180, 470, 14, '#fffaf0', '#1d1b16'); else if (g.pad.size) words(c, 'SPRINT', 180, 470, 16, '#ffd45c', '#1d1b16');
-  if (t < 7) words(c, 'Green rings: eat them. Red rings: run!', 180, 440, 15, '#fffaf0', '#1d1b16');
+  // The control pad and the SPRINT button.
+  const sprinting = g.pad.size > 0 || g.keys.has('Space');
+  c.globalAlpha = 0.5; c.fillStyle = 'rgba(29,27,22,.6)'; c.beginPath(); c.arc(PAD[0], PAD[1], PAD[2], 0, 7); c.fill(); c.globalAlpha = 0.85; c.lineWidth = 4; c.strokeStyle = '#fffaf0'; c.beginPath(); c.arc(PAD[0], PAD[1], PAD[2], 0, 7); c.stroke();
+  c.globalAlpha = 0.7; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, ux = Math.cos(a), uy = Math.sin(a); poly(c, '#fffaf0', [[PAD[0] + ux * (PAD[2] - 7), PAD[1] + uy * (PAD[2] - 7)], [PAD[0] + ux * (PAD[2] - 17) - uy * 7, PAD[1] + uy * (PAD[2] - 17) + ux * 7], [PAD[0] + ux * (PAD[2] - 17) + uy * 7, PAD[1] + uy * (PAD[2] - 17) - ux * 7]]); }
+  c.globalAlpha = 1; { const kx = g.stick ? g.stick.x : PAD[0], ky = g.stick ? g.stick.y : PAD[1]; c.fillStyle = g.stick ? '#ffd45c' : 'rgba(255,250,240,.9)'; c.beginPath(); c.arc(kx, ky, 22, 0, 7); c.fill(); c.lineWidth = 3; c.strokeStyle = '#1d1b16'; c.beginPath(); c.arc(kx, ky, 22, 0, 7); c.stroke(); }
+  c.fillStyle = sprinting ? 'rgba(255,212,92,.95)' : 'rgba(29,27,22,.6)'; c.beginPath(); c.arc(SPRINT[0], SPRINT[1], SPRINT[2], 0, 7); c.fill();
+  c.lineWidth = 5; c.strokeStyle = 'rgba(255,250,240,.35)'; c.beginPath(); c.arc(SPRINT[0], SPRINT[1], SPRINT[2], 0, 7); c.stroke();
+  c.strokeStyle = g.stamina < 25 ? '#ff7a5a' : '#4aa0dc'; c.beginPath(); c.arc(SPRINT[0], SPRINT[1], SPRINT[2], -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.stamina / 100); c.stroke();
+  words(c, 'SPRINT', SPRINT[0], SPRINT[1] + 6, 17, sprinting ? '#1d1b16' : '#fffaf0', sprinting ? '#fff2b0' : '#1d1b16');
+  if (t < 9) words(c, 'Steer with the pad, hold SPRINT to run', 180, 96, 13, '#fffaf0', '#1d1b16');
+  if (t < 7) words(c, 'Green rings: eat them. Red rings: run!', 180, 118, 15, '#fffaf0', '#1d1b16');
 }
