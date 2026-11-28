@@ -153,3 +153,5 @@ function route() {
 }
 addEventListener('hashchange', route);
 route();
+// Works offline once it has been opened. (Skipped on file:// and local test servers that block it.)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => {});

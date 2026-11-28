@@ -57,7 +57,7 @@ export default {
         const over = Math.max(0, this.taps - this.best), time = this.now - this.roundStart, bonus = Math.max(0, Math.round(250 * (1 - time / (level.seconds / level.rounds))));
         const pts = Math.max(100, 700 - over * 40 - this.hints * 100 + bonus);
         this.score += pts; this.roundScores.push(pts); this.say(over === 0 ? `Perfect! +${pts}` : `Solved! +${pts}`, over === 0 ? GREAT : GOOD); this.sfx(over === 0 ? 'win' : 'ding'); this.fx.burst(this.now, 180, 250, ['#f5c542', '#ffffff'], { n: 22, speed: 220 });
-        this.banner = over === 0 ? 'Perfect!' : 'Solved!'; this.bannerAt = this.now; this.done = this.now;
+        this.done = this.now;
       },
       lock() { this.gems = 0; },
       update(dt, t) {

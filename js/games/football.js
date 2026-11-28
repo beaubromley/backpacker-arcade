@@ -83,18 +83,18 @@ export default {
       },
       endPlay(text, color, yardsTo, kind) {
         const to = yardsTo ?? this.los;
-        this.phase = 'dead'; this.phaseAt = this.now; this.announce(text); this.say(text, color);
+        this.phase = 'dead'; this.phaseAt = this.now; this.announce(text);
         const yards = Math.round((to - this.los) / YD);
         if (kind === 'turnover') { this.nextDrive('Turnover!'); return; }
         if (yards > 0) { this.score += yards * 10; this.yards += yards; }
-        if (to >= GOAL) { this.tds++; this.score += 400; this.say('TOUCHDOWN!', GREAT); this.announce('TOUCHDOWN!'); this.sfx('win'); this.fx.burst(this.now, 180, 200, ['#f5c542', '#ffffff', '#1f5f9e', '#c8412b'], { n: 40, speed: 260 }); this.phaseAt = this.now + 0.8; this.nextDrive(null, true); return; }
+        if (to >= GOAL) { this.tds++; this.score += 400; this.announce('TOUCHDOWN!'); this.sfx('win'); this.fx.burst(this.now, 180, 200, ['#f5c542', '#ffffff', '#1f5f9e', '#c8412b'], { n: 40, speed: 260 }); this.phaseAt = this.now + 0.8; this.nextDrive(null, true); return; }
         this.los = Math.max(40, to);
-        if (this.los >= this.gain) { this.firsts++; this.score += 60; this.dn = 1; this.gain = this.los + 90; this.announce('First down!'); this.say('First down!', GREAT); this.sfx('coin'); }
+        if (this.los >= this.gain) { this.firsts++; this.score += 60; this.dn = 1; this.gain = this.los + 90; this.announce('First down!'); this.sfx('coin'); }
         else { this.dn++; if (this.dn > 4) { this.nextDrive('Turned over on downs'); } }
       },
       nextDrive(text, keep) {
         this.drive++; this.los = 225; this.dn = 1; this.gain = 315;
-        if (text) { this.announce(text); this.say(text, BAD); if (!keep) this.sfx('buzz'); }
+        if (text) { this.announce(text); if (!keep) this.sfx('buzz'); }
       },
       update(dt, t) {
         this.camY += (clamp((this.phase === 'run' && this.runner ? this.runner.y - 250 : this.phase === 'air' ? this.camY : this.los - 40), 0, GOAL - 360) - this.camY) * Math.min(1, dt * 4);

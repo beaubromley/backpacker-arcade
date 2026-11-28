@@ -45,7 +45,7 @@ export default {
           const pts = ring < 10 ? 10 - ring : 0;
           this.shots.push({ x: f.tx, y: f.ty, off: this.tgt, pts });
           this.score += pts + (d < ringW * 0.5 ? 2 : 0); if (d < ringW * 0.5) this.x10++;
-          this.banner = pts ? (d < ringW * 0.5 ? 'BULLSEYE!' : `${pts} points`) : 'Missed!'; this.bannerAt = t; this.say(this.banner, pts >= 9 ? GREAT : pts ? GOOD : BAD);
+          this.banner = pts ? (d < ringW * 0.5 ? 'BULLSEYE!' : `${pts} points`) : 'Missed!'; this.bannerAt = t;
           this.sfx(pts >= 9 ? 'win' : pts ? 'thud' : 'buzz'); if (pts >= 9) this.fx.burst(t, f.tx, f.ty, ['#f5d442', '#ffffff'], { n: 12, speed: 160 });
           this.windDir = rand() < 0.5 ? -1 : 1;
           if (this.fired >= level.arrows) { this.end(true); this.outro = 1.4; }

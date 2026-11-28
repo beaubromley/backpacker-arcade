@@ -1,0 +1,98 @@
+# Backpacker Arcade
+
+A low-poly browser arcade: **21 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
+Family friendly, made for ages 10 and up, no sign-up, no ads, no accounts. It is a plain static site (HTML, CSS and ES modules),
+so it runs on a phone, a laptop, or any static host.
+
+Everything is drawn in code with flat low-poly facets (no image files for the games) and every sound is synthesized, so there is nothing to download.
+
+## The games
+
+| Game | Type | What it is |
+| --- | --- | --- |
+| Touchdown Drive | Sports | Retro top-down football: read the defense, throw to an open receiver, steer the run |
+| Flip Zone | Sports | Trampoline: pump for height, tuck into backflips, stick the landing for the judges |
+| Strike Zone | Sports | Ten-frame bowling with real scoring |
+| Penalty Kicks | Sports | Flick the ball past a keeper who sometimes reads you |
+| Puck Duel | Sports | Air hockey against an AI that gets better each level |
+| Putt Party | Sports | Nine mini golf holes with sand, water, bumpers and windmills |
+| Monster Smash | Action, upgrades | A spring-suspension monster truck: crush cars, hit ramps, land flips |
+| Rex Run | Action, upgrades | A dinosaur outruns a wall of doom: jump, duck, dodge meteors, grab eggs |
+| Sky Glider | Action, upgrades | A propeller plane that trades speed for height: rings, coins, birds, storms, mountains |
+| Sky Hopper | Action | Bounce up a mountain of ledges, springs and cranky bats |
+| Lily Leap | Action | A frog crosses traffic and a river to fill the lily pads |
+| Dodge Arena | Action | Survive a ring of incoming dodgeballs |
+| Snip Shop | Skill | A salon with scissors, clippers, brush, dryer, curlers, sprayer and dye |
+| Bullseye | Skill | Archery with wind, sway and a breath meter |
+| Claw Grab | Skill | A claw machine where big prizes slip |
+| Deep Sea Haul | Skill | Fish from a boat, avoid jellyfish and sharks |
+| Catapult Crush | Skill | Slingshot boulders into towers and pop the grumbles |
+| Block Bash | Puzzle | Brick breaker with power-ups |
+| Bubble Burst | Puzzle | Bubble shooter with wall bounces and dropping clusters |
+| Lamp Lights | Puzzle | Lights-out boards, solved optimally by the game to score your taps |
+| Beat Rail | Rhythm | Four-lane rhythm game with a synthesized backing beat |
+
+Every game has several levels. Earn a star on a level to unlock the next. Scores, stars, gems and upgrades are saved in the browser (`localStorage`) on that device.
+Gems earned in any game buy upgrades in Monster Smash, Rex Run and Sky Glider.
+
+## Run it
+
+```sh
+npm start          # serves the folder at http://localhost:8080
+```
+
+There is no build step. Open `http://localhost:8080/?unlock` to open every level while testing.
+
+## Tests
+
+```sh
+npm test               # headless: every level of every game runs with random input and scripted draws, checks nothing throws or goes NaN
+npm run test:browser   # real browser (Playwright): home page, each game through the 3-2-1, play, pause, quit, results, saved scores
+node tests/browser.mjs --shots   # also saves a screenshot of every game into ./shots
+```
+
+The `tests/*bot.mjs` files are autopilots for the games with real physics or search (truck, dino, plane, football, trampoline, golf and more).
+They were used to check that every level can be finished and to set the star thresholds. Run one with `node tests/monsterbot.mjs`, for example.
+
+## How it is put together
+
+```
+index.html            page shell
+css/style.css         the printed-card look: cream paper, ink outlines, bold condensed headings
+js/main.js            home page, game pages, level select, upgrade shops, 3-2-1, results, routing (#/g/<id>)
+js/engine.js          runs one level: fixed 120 Hz steps, touch/mouse/keyboard (multi-touch), pause, end of round
+js/kit.js             board size (360 x 520), seeded random, small math, the common game base
+js/lowpoly.js         the drawing kit: facet-lit gems, blocks, beams, skies, ridges, effects
+js/count.js           the full-screen 3, 2, 1, GO
+js/sound.js           synthesized effects
+js/store.js           saved scores, stars, gems, upgrades, settings
+js/games/*.js         one file per game; js/games/index.js lists them
+```
+
+### Adding a game
+
+Create `js/games/mygame.js` that exports a definition, and add it to the list in `js/games/index.js`:
+
+```js
+export default {
+  id: 'mygame', title: 'My Game', tag: 'Skill', color: '#c8412b',
+  blurb: 'One line for the card.', how: 'How to play, for the 3-2-1 screen.', keys: 'Keyboard hint.',
+  levels: [{ name: 'Level one', seconds: 45, stars: [100, 250, 400] }],   // stars: score needed for 1, 2, 3
+  upgrades: [{ id: 'power', name: 'Power', desc: '...', max: 5, cost: l => 30 + l * 30 }],   // optional shop
+  make(level, rand, up) {                      // rand is a seeded random(); up holds bought upgrade levels
+    return base({ update(dt, t) {}, draw(c) {}, down(x, y, id) {}, move(x, y) {}, up(x, y, from, id) {}, key(code, on) {} });
+  },
+};
+```
+
+A game is plain logic plus a `draw(c)` on a 360 x 520 board. Set `this.finished` (via `this.end(win)`) to end early, ask for sounds with `this.sfx('name')`,
+show messages with `this.say('text')` or `this.gain(points, 'text')`, and set `this.gems` in `lock()` to pay out gems. The headless test will pick the new game up automatically.
+
+## Deploying
+
+It is just files. Vercel, Netlify, Cloudflare Pages and GitHub Pages all work with no configuration: point them at the repository root.
+On a phone, "Add to Home Screen" installs it as a full-screen app that works offline after the first visit (`manifest.webmanifest` and `sw.js`).
+
+## Ideas for later
+
+Global leaderboards (needs a small backend), daily challenges using a date seed, more levels, ghost replays, and gamepad support.

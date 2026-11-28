@@ -47,6 +47,7 @@ h2.section small { font: 600 13px var(--body); text-transform: none; letter-spac
 .trail .card { flex-direction: row; }
 .trail .card canvas { width: 40%; aspect-ratio: auto; border-bottom: 0; border-right: 2px solid var(--ink); object-fit: cover; }
 .trail .card h3 { font-size: 30px; }
+.trail .card .badge { top: 40px; left: 8px; right: auto; }
 .trail .card .blurb { font-size: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 14px; align-items: center; }
 .chips h2 { margin-right: 8px; font-size: 24px; }

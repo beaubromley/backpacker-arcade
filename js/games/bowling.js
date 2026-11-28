@@ -98,7 +98,7 @@ export default {
         this.rolls.push(knocked); this.knocked = knocked; this.score = tally(this.rolls);
         const f = this.frame, strike = knocked === 10 || (this.roll === 1 && this.pins.filter(p => !p.down).length === 0), spare = this.roll === 2 && this.pins.every(p => p.down) && !strike;
         this.banner = strike ? 'STRIKE!' : this.pins.every(p => p.down) ? 'Spare!' : knocked === 0 ? 'Gutter ball' : `${knocked} down`; this.bannerAt = t;
-        this.say(this.banner, strike ? GREAT : knocked === 0 ? BAD : GOOD); this.sfx(strike ? 'win' : knocked ? 'ding' : 'buzz');
+        this.sfx(strike ? 'win' : knocked ? 'ding' : 'buzz');
         if (strike) this.fx.burst(t, 180, 200, ['#f5c542', '#ffffff', '#1f5f9e'], { n: 26, speed: 230 });
         this.state = 'between'; this.stateAt = t; this.lastStrike = strike; this.lastSpare = spare;
         void f;

@@ -62,7 +62,7 @@ export default {
               this.fx.burst(t, tx, ty + 40, ['#ffffff', '#f5c542', '#2f6b43'], { n: 22, speed: 220 });
             }
             if (color === BAD) { this.streak = 0; this.sfx('buzz'); }
-            this.results[this.taken - 1] = color === GREAT; this.score += pts; this.banner = text; this.bannerAt = t; this.say(text, color);
+            this.results[this.taken - 1] = color === GREAT; this.score += pts; this.banner = text; this.bannerAt = t;
             this.state = 'after'; this.stateAt = t;
           }
         }
