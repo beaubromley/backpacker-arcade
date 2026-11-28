@@ -68,10 +68,10 @@ const STYLES = {
 const BUZZ_LEN = 28;
 
 // ---- Tools
-const TOOLS = ['scissors', 'clippers', 'brush', 'dryer', 'curlers', 'sprayer', 'dye'];
-const LABEL = { scissors: 'Scissors', clippers: 'Clippers', brush: 'Brush', dryer: 'Hair dryer', curlers: 'Curlers', sprayer: 'Water sprayer', dye: 'Hair dye' };
-const RADIUS = { scissors: 7, clippers: 15, brush: 17, dryer: 32, curlers: 16, sprayer: 28, dye: 17 };
-const JOBS = { brush: ['Brush', 'brush'], cut: ['Cut', 'scissors'], beard: ['Beard', 'scissors'], buzz: ['Buzz', 'clippers'], dry: ['Dry', 'dryer'], curl: ['Curl', 'curlers', 'sprayer'], dye: ['Dye', 'dye'] };
+const TOOLS = ['scissors', 'clippers', 'brush', 'dryer', 'curlers', 'sprayer', 'dye', 'shampoo', 'tonic'];
+const LABEL = { scissors: 'Scissors', clippers: 'Clippers', brush: 'Brush', dryer: 'Hair dryer', curlers: 'Curlers', sprayer: 'Water sprayer', dye: 'Hair dye', shampoo: 'Shampoo', tonic: 'Hair tonic' };
+const RADIUS = { scissors: 7, clippers: 15, brush: 17, dryer: 32, curlers: 16, sprayer: 28, dye: 17, shampoo: 22, tonic: 26 };
+const JOBS = { brush: ['Brush', 'brush'], cut: ['Cut', 'scissors'], beard: ['Beard', 'scissors'], buzz: ['Buzz', 'clippers'], dry: ['Dry', 'dryer'], curl: ['Curl', 'curlers', 'sprayer'], dye: ['Dye', 'dye'], undye: ['Redye', 'dye'], wash: ['Wash', 'shampoo', 'sprayer'] };
 const DYES = ['#2fa3b5', '#e0508a', '#6d4fa3', '#2f7dd1', '#e8a02c', '#3fae5a'];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const rgbStr = (v, k = 1, mix = 0) => `rgb(${v.map(x => Math.round(clamp((x + (255 - x) * mix) * k, 0, 255))).join(',')})`;
@@ -80,7 +80,7 @@ const SLOT = 42, BAR_Y = 474, DONE = { x: 304, w: 52 };
 
 export default {
   id: 'snip', title: 'Snip Shop', tag: 'Skill', color: '#2c6b73', deep: true,
-  blurb: 'Run a salon. Scissors, clippers, brush, dryer, curlers, sprayer and dye: haircuts, beards, a sasquatch, and a freestyle chair.',
+  blurb: 'Run a salon. Scissors, clippers, brush, dryer, curlers, sprayer, shampoo and dye: haircuts, beards, a sasquatch who wants everything, and a freestyle chair.',
   how: 'Read the order card at the top, pick tools from the bar, and finish every job. On the freestyle level there is no card: use any tool, any way, and earn style points. Tap Done when you are happy.',
   keys: 'Mouse or touch. Keys 1 to 7 pick tools, Enter finishes.',
   levels: [
@@ -91,7 +91,7 @@ export default {
     { name: 'The Undercut', who: 'Riley', hair: '#3b2a24', skin: '#8f5f44', jobs: { brush: 1, buzz: 1, cut: 'layers' }, tol: 13, seconds: 75, stars: [400, 620, 780] },
     { name: 'Full Makeover', who: 'Quinn', hair: '#6d4fa3', skin: '#e8b58e', jobs: { brush: 1, buzz: 1, cut: 'slant', curl: 1, dry: 1, dye: '#e0508a' }, tol: 13, seconds: 110, stars: [420, 660, 860] },
     { name: 'Smooth Operator', who: 'Boris', bald: true, beard: true, hair: '#3b2a24', beardColor: '#3b2a24', skin: '#d99d73', jobs: { brush: 1, buzz: 1, beard: 'goatee' }, tol: 16, seconds: 80, stars: [380, 600, 780] },
-    { name: 'Sasquatch Spa', who: 'Sasquatch', beard: true, fur: true, wet: true, tangle: 1, hair: '#6b4a2e', beardColor: '#6b4a2e', skin: '#7a5638', jobs: { brush: 1, cut: 'bob', beard: 'neat', dry: 1 }, tol: 16, seconds: 130, stars: [400, 640, 820] },
+    { name: 'Sasquatch Spa', who: 'Sasquatch', beard: true, fur: true, tangle: 1, hair: '#6b4a2e', beardColor: '#6b4a2e', skin: '#7a5638', jobs: { wash: 1, brush: 1, cut: 'bob', beard: 'neat', curl: 1, dry: 1, dye: '#2fa3b5', undye: 1 }, tol: 16, seconds: 240, stars: [400, 640, 820] },
     { name: 'Freestyle', who: 'Alex', free: true, beard: true, hair: '#7a4b2a', beardColor: '#7a4b2a', skin: '#e8b58e', jobs: {}, tol: 16, seconds: 110, stars: [300, 500, 680] },
   ],
   make(level, rand) {
@@ -101,19 +101,22 @@ export default {
     const buzz = Boolean(level.jobs.buzz);
     const want = S.map(st => (st.kind === 'beard' ? BEARD_STYLES[level.jobs.beard] : STYLES[level.jobs.cut])?.(st) ?? 0);
     const len = S.map(st => st.full), hairRgb = hexRgb(level.hair), beardRgb = hexRgb(level.beardColor ?? level.hair), orig = S.map(st => (st.kind === 'beard' ? beardRgb : hairRgb).slice());
-    const wet = S.map(() => level.wet ? 1 : 0), curl = S.map(() => 0);
+    const wet = S.map(() => level.wet ? 1 : 0), curl = S.map(() => 0), foam = S.map(() => 0), soap = S.map(() => 0);
     const tangle = S.map(() => level.jobs.brush ? Math.min(1, level.tangle ?? 0.75 + rand() * 0.25) : 0), col = S.map(st => (st.kind === 'beard' ? beardRgb : hairRgb).slice());
     const target = level.jobs.dye ? hexRgb(level.jobs.dye) : null;
-    const swatches = free ? DYES.slice() : target ? DYES.filter(d => d !== level.jobs.dye).slice(0, 3).concat(level.jobs.dye).sort((a, b) => (a < b) - 0.5 + (rand() - 0.5)) : [];
+    const swatches = free ? DYES.slice() : target ? DYES.filter(d => d !== level.jobs.dye).slice(0, 3).concat(level.jobs.dye, level.jobs.undye ? [level.hair] : []).sort((a, b) => (a < b) - 0.5 + (rand() - 0.5)) : [];
     const avg = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+    const slot = Math.min(SLOT, Math.floor((DONE.x - 8) / tools.length));
     const g = base({
-      S, free, used: new Set(), orig, len, want, wet, curl, tangle, col, tools, swatches, jobs, tool: tools[0], pos: { x: CX, y: 120 }, using: false, last: null, dye: swatches[0] ?? '#2fa3b5',
+      S, free, used: new Set(), orig, foam, soap, slot, mindAt: null, len, want, wet, curl, tangle, col, tools, swatches, jobs, tool: tools[0], pos: { x: CX, y: 120 }, using: false, last: null, dye: swatches[0] ?? '#2fa3b5',
       seenWet: Boolean(level.wet), touched: {}, nicks: 0, nickAt: -9, snipAt: -9, mood: 'calm', moodAt: -9, final: false, locks: [], done: {}, hint: '', hintAt: -9, tick: 0, level,
       measure(job) {
         switch (job) {
           case 'brush': return clamp(1 - avg(tangle) * 1.05, 0, 1);
           case 'dry': return this.seenWet ? clamp(1 - avg(wet) * 1.05, 0, 1) : 0;
           case 'curl': return clamp(avg(curl) * 1.1, 0, 1);
+          case 'wash': return clamp(avg(soap.map((v, i) => Math.min(1, v * 1.05) * (1 - foam[i]))) * 1.03, 0, 1);
+          case 'undye': return this.done.dye ? clamp(1 - avg(col.map((c, i) => Math.hypot(c[0] - orig[i][0], c[1] - orig[i][1], c[2] - orig[i][2]))) / 200, 0, 1) : 0;
           case 'dye': return clamp(1 - avg(col.map(c => Math.hypot(c[0] - target[0], c[1] - target[1], c[2] - target[2]))) / 200, 0, 1);
           case 'cut': { let n = 0, good = 0; S.forEach((st, i) => { if (st.kind !== 'head' || (buzz && st.buzzy)) return; n++; if (Math.abs(len[i] - want[i]) <= level.tol) good++; }); return good / n; }
           case 'beard': { let n = 0, good = 0; S.forEach((st, i) => { if (st.kind !== 'beard' || (buzz && st.buzzy)) return; n++; if (Math.abs(len[i] - want[i]) <= level.tol + 10) good++; }); return n ? good / n : 1; }
@@ -127,16 +130,19 @@ export default {
         return { tools: this.used.size, dye, curl: clamp(avg(curl) * 1.4, 0, 1), cut: clamp(0.5 * (sd / 0.16) + 0.5 * ((1 - mean) / 0.45), 0, 1) };
       },
       calc() {
-        if (free) { const f = this.freeParts(); return Math.max(0, Math.round(Math.min(7, f.tools) * 70 + f.dye * 150 + f.curl * 60 + f.cut * 150 - this.nicks * 40)); }
-        let sum = 0, weight = 0; for (const j of jobs) { const w = j === 'cut' || j === 'beard' ? 2 : 1; sum += w * this.measure(j); weight += w; } return Math.max(0, Math.round(900 * sum / weight - this.nicks * 40));
+        if (free) { const f = this.freeParts(); return Math.max(0, Math.round(Math.min(9, f.tools) * 55 + f.dye * 150 + f.curl * 60 + f.cut * 150 - this.nicks * 40)); }
+        let sum = 0, weight = 0; for (const j of jobs) { const w = j === 'cut' || j === 'beard' ? 2 : 1; sum += w * this.prog(j); weight += w; } return Math.max(0, Math.round(900 * sum / weight - this.nicks * 40));
       },
+      // Progress on a job as shown to the player. Once the customer has changed his mind, the first dye job counts as done for good.
+      prog(j) { return j === 'dye' && jobs.includes('undye') && this.done.dye ? 1 : this.measure(j); },
       hud() { return free ? `Style ${Math.round(this.score)}` : `Jobs ${Object.values(this.done).filter(Boolean).length}/${jobs.length}`; },
       update(dt) {
         this.tick++;
         if (!this.seenWet && this.tick % 12 === 0 && avg(wet) > 0.5) this.seenWet = true;
         if (!this.final && this.tick % 6 === 0) {
           this.score = this.calc();
-          for (const j of jobs) if (!this.done[j] && this.measure(j) >= (j === 'cut' || j === 'buzz' ? 0.85 : 0.9)) { this.done[j] = true; this.say(`${JOBS[j][0]} done!`); this.sfx('ding'); }
+          for (const j of jobs) if (!this.done[j] && this.measure(j) >= (j === 'cut' || j === 'buzz' || j === 'beard' ? 0.85 : 0.9)) { this.done[j] = true; this.say(`${JOBS[j][0]} done!`); this.sfx('ding'); if (j === 'dye' && jobs.includes('undye')) this.mindAt = this.now + 1.3; }
+        if (this.mindAt !== null && this.now >= this.mindAt) { this.mindAt = null; this.mood = 'worried'; this.moodAt = this.now; this.say('Wait... I changed my mind!', BAD); this.sfx('buzz'); }
         }
         if (this.using && !this.final && this.tick % 4 === 0) this.area(dt * 4);
         for (const k of this.locks) { k.x += k.vx * dt; k.y += k.vy * dt; k.vy += 380 * dt; k.rot += k.spin * dt; }
@@ -157,7 +163,7 @@ export default {
       down(x, y) {
         if (y >= BAR_Y - 2) {
           if (x >= DONE.x) return this.end(true);
-          return this.pick(tools[Math.floor((x - 4) / SLOT)]);
+          return this.pick(tools[Math.floor((x - 4) / slot)]);
         }
         if (this.tool === 'dye' && y > BAR_Y - 42) { const k = Math.floor((x - 8) / 40); if (swatches[k]) { this.dye = swatches[k]; this.sfx('click'); } return; }
         this.using = true; this.place(x, y); this.last = { ...this.pos };
@@ -209,12 +215,14 @@ export default {
       // Tools that work while held: sprayer, dryer, curlers and dye.
       area(dt) {
         const tool = this.tool, R = RADIUS[tool], { x, y } = this.pos;
-        if (!['sprayer', 'dryer', 'curlers', 'dye'].includes(tool)) return;
+        if (!['sprayer', 'dryer', 'curlers', 'dye', 'shampoo', 'tonic'].includes(tool)) return;
         let hit = 0, dry = 0;
         for (let i = 0; i < S.length; i++) {
           if (!this.near(i, x, y, R, 2)) continue;
           hit++;
-          if (tool === 'sprayer') wet[i] = Math.min(1, wet[i] + dt * 2.4);
+          if (tool === 'sprayer') { wet[i] = Math.min(1, wet[i] + dt * 2.4); foam[i] = Math.max(0, foam[i] - dt * 2.2); }
+          else if (tool === 'shampoo') { foam[i] = Math.min(1, foam[i] + dt * 2.4); soap[i] = Math.max(soap[i], foam[i]); wet[i] = Math.min(1, wet[i] + dt * 0.8); }
+          else if (tool === 'tonic') len[i] = Math.min(S[i].full, len[i] + dt * 110);
           else if (tool === 'dryer') { if (wet[i] > 0) dry++; wet[i] = Math.max(0, wet[i] - dt * 1.6); }
           else if (tool === 'curlers') { if (wet[i] > 0.3) curl[i] = Math.min(1, curl[i] + dt * 1.1); else this.say2('Curlers need damp hair. Spray it first!'); }
           else if (tool === 'dye') for (let k = 0; k < 3; k++) col[i][k] += (hexRgb(this.dye)[k] - col[i][k]) * Math.min(1, dt * 3.2);
@@ -226,6 +234,8 @@ export default {
           if (tool === 'dryer') this.sfx('dryer');
           if (tool === 'curlers' && hit) this.sfx('curl');
           if (tool === 'dye' && hit) this.sfx('dye');
+          if (tool === 'shampoo') { this.sfx('spray'); this.fx.burst(this.now, x, y, ['#ffffff', '#cfe9ff'], { n: 3, speed: 60, gravity: 100, size: 5, life: 0.7, up: 20 }); }
+          if (tool === 'tonic' && hit) { this.sfx('dye'); this.fx.burst(this.now, x, y, ['#7ae0a4', '#ffffff'], { n: 2, speed: 50, gravity: -60, size: 4, life: 0.6, up: 10 }); }
         }
         void dry;
       },
@@ -327,6 +337,19 @@ function drawTool(c, tool, t, on, dye) {
       poly(c, '#7fd0ff', [[-15, -34], [15, -34], [15, -84], [-15, -84]]); poly(c, '#b9e6ff', [[-15, -34], [-5, -34], [-5, -84], [-15, -84]]);
       poly(c, '#2a3a5c', [[10, -20], [20, -18], [16, -30]]);
       break;
+    case 'shampoo':
+      poly(c, '#f4f4f0', [[-3, -2], [3, -2], [4, -12], [-4, -12]]);
+      poly(c, '#7b4fa3', [[-14, -12], [14, -12], [15, -62], [-15, -62]]); poly(c, '#9b72c4', [[-14, -12], [0, -12], [0, -62], [-15, -62]]);
+      poly(c, '#f6fbff', [[-9, -30], [9, -30], [9, -46], [-9, -46]]); poly(c, '#7b4fa3', [[-4, -34], [4, -34], [4, -42], [-4, -42]]);
+      beam(c, '#cfd5df', 0, -62, 0, -76, 6, 6); beam(c, '#cfd5df', 0, -76, 12, -76, 5, 5);
+      if (on) for (let k = 0; k < 3; k++) gem(c, '#ffffff', (k - 1) * 8, 6 + ((t * 40 + k * 9) % 18), 4, 4, { sides: 6, depth: 0 });
+      break;
+    case 'tonic':
+      poly(c, '#2f8a4a', [[-5, -62], [5, -62], [5, -72], [-5, -72]]);
+      poly(c, '#3fae5a', [[-13, -10], [13, -10], [11, -58], [-11, -58]]); poly(c, '#5fcb7c', [[-13, -10], [0, -10], [0, -58], [-11, -58]]);
+      poly(c, '#f5fff5', [[-8, -26], [8, -26], [8, -44], [-8, -44]]); poly(c, '#3fae5a', [[-1.6, -41], [1.6, -41], [1.6, -29], [-1.6, -29]]); poly(c, '#3fae5a', [[-6, -37], [6, -37], [6, -33], [-6, -33]]);
+      if (on) for (let k = 0; k < 4; k++) { const u = (t * 2 + k * 0.25) % 1; c.globalAlpha = 1 - u; gem(c, '#7ae0a4', (k - 1.5) * 8, 4 + u * 30, 3, 3, { sides: 5, depth: 0 }); } c.globalAlpha = 1;
+      break;
     case 'dye':
       beam(c, '#2a3a5c', 0, -34, 0, -86, 9, 8);
       poly(c, '#cfd5df', [[-8, -34], [8, -34], [8, -42], [-8, -42]]);
@@ -344,7 +367,6 @@ function scene(c, g, level) {
   [['#e8604c', 26], ['#f5c542', 52], ['#7fd0ff', 78], ['#9be39a', 100]].forEach(([col, x], i) => { gem(c, col, x + 8, 114 - i % 2 * 4, 8, 12, { sides: 6, depth: 0.25 }); poly(c, shade(col, -0.25), [[x + 3, 123], [x + 13, 123], [x + 13, 128], [x + 3, 128]]); });
   poly(c, '#f5e9c8', [[270, 110], [340, 110], [340, 176], [270, 176]]); poly(c, '#e0a526', [[278, 118], [332, 118], [305, 170]]); poly(c, '#c8412b', [[278, 118], [305, 170], [278, 170]]);
   for (let r = 0; r < 4; r++) for (let k = -1; k < 10; k++) poly(c, (k + r) % 2 ? '#e9e1cf' : '#6f8f96', [[k * 40 + r * 14 - 14, 420 + r * 28], [k * 40 + r * 14 + 26, 420 + r * 28], [k * 40 + r * 18 + 28, 448 + r * 28], [k * 40 + r * 18 - 16, 448 + r * 28]]);
-  gem(c, '#8a2f2a', CX, CY + 40, 118, 150, { sides: 10, depth: 0.15 });
   // Hair behind the shoulders.
   c.lineCap = 'round'; c.lineJoin = 'round';
   for (let i = 0; i < g.S.length; i += 2) { if (g.S[i].kind !== 'head') continue; c.strokeStyle = rgbStr(g.col[i], 0.55 - 0.1 * g.wet[i]); strand(c, g, i, t, 11, g.S[i].side * -6); }
@@ -384,6 +406,7 @@ function scene(c, g, level) {
     BEARD.forEach((st, k) => { const p = st.pts[0]; k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); c.lineTo(CX + RX * 0.66, CY + 36); c.lineTo(CX, CY + 46); c.lineTo(CX - RX * 0.66, CY + 36); c.closePath(); c.fill(); c.globalAlpha = 1;
     c.lineCap = 'round'; c.lineJoin = 'round';
     for (let i = 0; i < g.S.length; i++) { if (g.S[i].kind !== 'beard') continue; c.strokeStyle = rgbStr(g.col[i], 1 - 0.3 * g.wet[i] + ((i * 7) % 5 - 2) * 0.04); strand(c, g, i, t, 8); }
+    for (let i = 0; i < g.S.length; i++) { if (g.S[i].kind !== 'beard' || g.foam[i] < 0.05) continue; c.globalAlpha = Math.min(0.9, g.foam[i] * 0.95); c.strokeStyle = '#f6fbff'; strand(c, g, i, t, 9); }
     for (let i = 3; i < g.S.length; i += 6) { if (g.S[i].kind !== 'beard') continue; c.globalAlpha = 0.22 + 0.35 * g.wet[i]; c.strokeStyle = '#ffffff'; strand(c, g, i, t, 2, -1); }
     c.globalAlpha = 1;
   }
@@ -396,6 +419,7 @@ function scene(c, g, level) {
   if (g.jobs.buzz && !g.done.buzz) { c.globalAlpha = 0.4 + 0.2 * Math.sin(t * 5); c.strokeStyle = '#ffd45c'; g.S.forEach((st, i) => { if (st.buzzy && g.len[i] > BUZZ_LEN + 6) { const top = Math.min(18, Math.floor(g.len[i] / STEP)); c.beginPath(); for (let j = 0; j <= top; j++) { const p = bent(st, j, 0, 0, 0, i); j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); } c.lineWidth = 16; c.stroke(); } }); c.globalAlpha = 1; }
   for (let i = 0; i < g.S.length; i++) { if (g.S[i].kind !== 'head') continue; c.strokeStyle = rgbStr(g.col[i], 1 - 0.3 * g.wet[i] + ((i * 7) % 5 - 2) * 0.04); strand(c, g, i, t, 9); }
   c.globalAlpha = 0.28 + 0.3 * g.wet[0]; c.strokeStyle = '#ffffff';
+  for (let i = 0; i < g.S.length; i++) { if (g.S[i].kind !== 'head' || g.foam[i] < 0.05) continue; c.globalAlpha = Math.min(0.9, g.foam[i] * 0.95); c.strokeStyle = '#f6fbff'; strand(c, g, i, t, 11); }
   for (let i = 4; i < g.S.length; i += 7) { if (g.S[i].kind !== 'head') continue; c.globalAlpha = 0.25 + 0.35 * g.wet[i]; strand(c, g, i, t, 2.2, -1); }
   c.globalAlpha = 1;
   for (const k of g.locks) {
@@ -416,16 +440,16 @@ function scene(c, g, level) {
   words(c, `${level.who}: ${level.name}`, CX, 24, 17, '#fffaf0', '#1d1b16');
   const jobs = g.jobs, cw = Math.min(56, (W - 16) / jobs.length - 3), x0 = CX - (jobs.length * (cw + 3) - 3) / 2;
   jobs.forEach((j, k) => {
-    const x = x0 + k * (cw + 3), m = g.measure(j), done = g.done[j];
-    poly(c, done ? '#1f7a4a' : 'rgba(29,27,22,.72)', [[x, 34], [x + cw, 34], [x + cw, 58], [x, 58]]);
+    const x = x0 + k * (cw + 3), m = g.prog(j), done = g.done[j], hidden = j === 'undye' && !g.done.dye;
+    poly(c, done ? '#1f7a4a' : hidden ? 'rgba(29,27,22,.42)' : 'rgba(29,27,22,.72)', [[x, 34], [x + cw, 34], [x + cw, 58], [x, 58]]);
     c.fillStyle = done ? '#7ae0a4' : '#ffd45c'; c.fillRect(x + 2, 55, (cw - 4) * m, 2.5);
-    words(c, JOBS[j][0], x + cw / 2 + (j === 'dye' ? 4 : 0), 51, 12.5, '#fffaf0');
-    if (j === 'dye') { c.fillStyle = level.jobs.dye; c.beginPath(); c.arc(x + 8, 46, 4.5, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 1.2; c.stroke(); }
+    words(c, hidden ? '?' : JOBS[j][0], x + cw / 2 + (j === 'dye' ? 4 : 0), 51, cw < 46 ? 10.5 : 12.5, '#fffaf0');
+    if (j === 'dye' || (j === 'undye' && g.done.dye)) { c.fillStyle = j === 'dye' ? level.jobs.dye : level.hair; c.beginPath(); c.arc(x + 8, 46, 4.5, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 1.2; c.stroke(); }
   });
   if (g.free) {
     // No order card in freestyle: seven tool lights and a style meter instead.
-    const f = g.freeParts(), pips = TOOLS.map((tl, k) => ({ tl, on: g.used.has(tl), x: CX - 3 * 26 + k * 26 }));
-    poly(c, 'rgba(29,27,22,.72)', [[CX - 112, 34], [CX + 112, 34], [CX + 112, 66], [CX - 112, 66]]);
+    const f = g.freeParts(), pips = TOOLS.map((tl, k) => ({ tl, on: g.used.has(tl), x: CX - 4 * 24 + k * 24 }));
+    poly(c, 'rgba(29,27,22,.72)', [[CX - 118, 34], [CX + 118, 34], [CX + 118, 66], [CX - 118, 66]]);
     for (const p of pips) { c.fillStyle = p.on ? '#ffd45c' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(p.x, 45, 8, 0, 7); c.fill(); c.save(); c.translate(p.x, 52); c.scale(0.16, 0.16); drawTool(c, p.tl, 0, false, g.dye); c.restore(); }
     words(c, `Style ${Math.round(g.score)}  -  try every tool!`, CX, 62, 11, '#fffaf0');
   }
@@ -443,9 +467,9 @@ function scene(c, g, level) {
     // Toolbar.
     poly(c, 'rgba(29,27,22,.88)', [[0, BAR_Y - 2], [W, BAR_Y - 2], [W, H], [0, H]]);
     g.tools.forEach((tool, k) => {
-      const sx = 4 + k * SLOT, sel = tool === g.tool;
-      poly(c, sel ? '#e0a526' : '#3a3f4d', [[sx, BAR_Y + 2], [sx + SLOT - 3, BAR_Y + 2], [sx + SLOT - 3, H - 4], [sx, H - 4]]);
-      c.save(); c.translate(sx + (SLOT - 3) / 2, H - 8); c.scale(0.4, 0.4); drawTool(c, tool, 0, false, g.dye); c.restore();
+      const sx = 4 + k * g.slot, sel = tool === g.tool;
+      poly(c, sel ? '#e0a526' : '#3a3f4d', [[sx, BAR_Y + 2], [sx + g.slot - 3, BAR_Y + 2], [sx + g.slot - 3, H - 4], [sx, H - 4]]);
+      c.save(); c.translate(sx + (g.slot - 3) / 2, H - 8); c.scale(g.slot < 38 ? 0.34 : 0.4, g.slot < 38 ? 0.34 : 0.4); drawTool(c, tool, 0, false, g.dye); c.restore();
       words(c, String(k + 1), sx + 8, BAR_Y + 14, 10, sel ? '#1d1b16' : '#9aa3b2');
     });
     const ready = Object.keys(g.jobs).every(j => g.done[j]);
