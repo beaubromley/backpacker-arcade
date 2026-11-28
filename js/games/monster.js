@@ -2,9 +2,8 @@
 import { shade, poly, gem, gradient, words } from '../lowpoly.js';
 import { makeCamera, project, Scene3D, box, wheel, wedge, xform } from '../mesh.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
-import { halves } from '../halves.js';
 
-const TAU = Math.PI * 2, GRAV = 34, A = 200, B = 300, WALL = 6;
+const TAU = Math.PI * 2, GRAV = 34, A = 230, B = 340, APRON = 64, EDGE = 12;
 const norm = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 const CAR_COLORS = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f08a3c', '#e8e8ee'];
 const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea'];
@@ -12,7 +11,7 @@ const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea']
 export default {
   id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
   blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
-  how: 'Hold the left or right half of the screen to steer. Tap to hop, drag down to brake and drift, hold a second finger for nitro. In the air, drag up to dive forward and down to tip back; the halves roll you.',
+  how: 'Touch anywhere and drag to steer (pull down to brake and drift). Use the big HOP and NITRO buttons. In the air the same stick flips and rolls you: up dives forward, down tips back, sideways rolls.',
   keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
   levels: [
     { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [4000, 9000, 15000] },
@@ -33,10 +32,10 @@ export default {
     // ---- The arena: ramps, car piles and dirt hills, laid out from the seed.
     const ramps = [], cars = [], hills = [], taken = [[0, -B + 60, 50]];
     const free = (x, z, r) => taken.every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) > r + tr);
-    const spot = r => { for (let i = 0; i < 60; i++) { const x = (rand() * 2 - 1) * (A - 40), z = (rand() * 2 - 1) * (B - 50); if (free(x, z, r)) { taken.push([x, z, r]); return [x, z]; } } return null; };
+    const spot = (r, mx = 40, mz = 50) => { for (let i = 0; i < 80; i++) { const x = (rand() * 2 - 1) * (A - mx), z = (rand() * 2 - 1) * (B - mz); if (free(x, z, r)) { taken.push([x, z, r]); return [x, z]; } } return null; };
     for (let i = 0; i < level.ramps + level.mega; i++) {
-      const mega = i >= level.ramps, h = mega ? 30 + rand() * 10 : 13 + rand() * 8, len = h * 2.8, yaw = (rand() < 0.5 ? 0 : Math.PI) + (rand() - 0.5) * 0.5, p = spot(len / 2 + 24);
-      // The spot is the middle of the ramp, so its whole length stays clear of everything else.
+      // Ramps sit well inside the arena and point toward the middle, so there is always room to land.
+      const mega = i >= level.ramps, h = mega ? 30 + rand() * 10 : 13 + rand() * 8, len = h * 2.8, p = spot(len / 2 + 24, 120, 190), yaw = ((p?.[1] ?? 0) > 0 ? Math.PI : 0) + (rand() - 0.5) * 0.5;
       if (p) ramps.push({ x: p[0] - Math.sin(yaw) * len / 2, z: p[1] - Math.cos(yaw) * len / 2, yaw, w: mega ? 38 : 28, len, h, mega });
     }
     for (let i = 0; i < level.hills; i++) { const p = spot(30); if (p) hills.push({ x: p[0], z: p[1], r: 24 + rand() * 12, h: 4 + rand() * 3 }); }
@@ -65,26 +64,27 @@ export default {
         }
       }
     };
-    addStand(-A - WALL, -B - WALL, -A - WALL, B + WALL, -1, 0); addStand(A + WALL, -B - WALL, A + WALL, B + WALL, 1, 0);
-    addStand(-A - WALL, B + WALL, A + WALL, B + WALL, 0, 1); addStand(-A - WALL, -B - WALL, A + WALL, -B - WALL, 0, -1);
+    const SA = A + APRON, SB = B + APRON;
+    addStand(-SA, -SB, -SA, SB, -1, 0); addStand(SA, -SB, SA, SB, 1, 0); addStand(-SA, SB, SA, SB, 0, 1); addStand(-SA, -SB, SA, -SB, 0, -1);
+    // The wall around the floor, in red and white blocks.
+    for (let k = 0, i = -A; i < A; i += 30, k++) for (const sz of [-1, 1]) for (const f of box(i + 15, 0, sz * (B + 3), 30, 5.5, 5, k % 2 ? '#e8e8ee' : '#c8412b')) stands.push(f);
+    for (let k = 0, i = -B; i < B; i += 30, k++) for (const sx of [-1, 1]) for (const f of box(sx * (A + 3), 0, i + 15, 5, 5.5, 30, k % 2 ? '#e8e8ee' : '#c8412b')) stands.push(f);
     for (const f of stands) { f.cx = f.pts.reduce((s, p) => s + p[0], 0) / f.pts.length; f.cz = f.pts.reduce((s, p) => s + p[2], 0) / f.pts.length; }
     const g = base({
       level, ramps, cars, hills, terrain, stands,
       x: 0, z: -B + 60, y: 0, yaw: 0, vx: 0, vz: 0, vy: 0, pitch: 0, roll: 0, grounded: true, air: 0, accP: 0, accR: 0, accY: 0, wreck: 0, nitro: tank, tank, combo: 1, comboAt: -9, crushed: 0, flips: 0, drift: 0, driftPts: 0,
       susp: [0, 0, 0, 0], spin: 0, steerVis: 0, cam: makeCamera(), camYaw: 0, camY: 8, dust: [], pad: new Set(), stick: null, hopWant: false, ovr: null, shake: 0, lastLand: -9, speedNow: 0, fov: 300,
       hud() { return `Combo x${this.combo}`; },
-      // One finger: hold the left or right half to steer (and roll in the air). A quick tap hops. Drag down to brake on the
-      // ground, or up and down to flip in the air. A second finger anywhere is nitro.
+      // A control stick wherever you touch: drag to steer, and drag down to brake. In the air the same stick flips and rolls.
+      // While driving there are two big buttons, HOP and NITRO.
       down(x, y, id) {
-        if (this.stick) { this.pad.add('nitro:' + id); return; }
-        this.stick = { id, x0: x, y0: y, x, y, t0: this.now };
+        if (this.grounded && Math.hypot(x - 294, y - 436) < 62) { this.pad.add('nitro:' + id); return; }
+        if (this.grounded && Math.hypot(x - 66, y - 436) < 56) { this.hopWant = true; this.hopFlash = this.now; return; }
+        if (this.stick) return;
+        this.stick = { id, x0: x, y0: y, x, y };
       },
       move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
-      up(x, y, from, id) {
-        const s = this.stick;
-        if (s && s.id === id) { if (Math.hypot(s.x - s.x0, s.y - s.y0) < 14 && this.now - s.t0 < 0.22) this.hopWant = true; this.stick = null; }
-        this.pad.delete('nitro:' + id);
-      },
+      up(x, y, from, id) { if (this.stick && this.stick.id === id) this.stick = null; this.pad.delete('nitro:' + id); },
       key(code, on) { if (on && code === 'KeyZ') this.hopWant = true; },
       lock() { this.gems = Math.floor(this.score / 150); },
       inputs(dt = 1 / 120) {
@@ -93,11 +93,12 @@ export default {
         // Flight-stick style: up sends the nose down, down tips it back.
         let pitch = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
         let brake = k.has('ArrowDown') || k.has('KeyS'), nitro = k.has('Space') || this.pad.size > 0;
-        // On the ground, touch steering eases in and out so a held half turns smoothly. In the air it is exact, so letting go stops the turn.
-        const rawSide = s ? (s.x < W / 2 ? -1 : 1) : 0;
-        this.ts = this.grounded ? (this.ts ?? 0) + (rawSide - (this.ts ?? 0)) * Math.min(1, dt * 9) : rawSide;
+        // The stick: how far you drag from where you touched, up to 50 pixels. On the ground it steers (smoothly) and a pull
+        // down brakes. In the air it is exact, so letting go stops the turn and keeps the rotation.
+        const sx = s ? clamp((s.x - s.x0) / 50, -1, 1) : 0, sy = s ? clamp((s.y - s.y0) / 50, -1, 1) : 0;
+        this.ts = this.grounded ? (this.ts ?? 0) + (sx - (this.ts ?? 0)) * Math.min(1, dt * 10) : sx;
         steer += this.ts;
-        if (s) { const dy = s.y - s.y0; if (this.grounded) { if (dy > 32) brake = true; } else pitch += clamp(dy / 45, -1, 1); }
+        if (s) { if (this.grounded) { if (sy > 0.7) brake = true; } else pitch += sy; }
         const o = { steer: clamp(steer, -1, 1), pitch: clamp(pitch, -1, 1), brake, nitro, spin: k.has('KeyX') ? 1 : 0, hop: this.hopWant };
         return this.ovr ? { ...o, ...this.ovr } : o;
       },
@@ -135,8 +136,8 @@ export default {
         // Move, with arena walls and ramp backs in the way.
         let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
         if (this.grounded && terrain(nx, nz) - this.y > 4.5) { this.vx *= -0.2; this.vz *= -0.2; nx = this.x; nz = this.z; this.sfx('thud'); this.shake = 0.3; }
-        if (Math.abs(nx) > A - 8) { nx = Math.sign(nx) * (A - 8); this.vx *= -0.4; this.vz *= 0.8; this.hitWall(t); }
-        if (Math.abs(nz) > B - 8) { nz = Math.sign(nz) * (B - 8); this.vz *= -0.4; this.vx *= 0.8; this.hitWall(t); }
+        if (Math.abs(nx) > A - EDGE) { nx = Math.sign(nx) * (A - EDGE); this.vx *= -0.4; this.vz *= 0.8; this.hitWall(t); }
+        if (Math.abs(nz) > B - EDGE) { nz = Math.sign(nz) * (B - EDGE); this.vz *= -0.4; this.vx *= 0.8; this.hitWall(t); }
         this.x = nx; this.z = nz;
         // Up and down.
         const ghn = terrain(this.x, this.z);
@@ -240,17 +241,18 @@ function scene(c, g, level) {
   const sc = new Scene3D(cam);
   // The dirt floor: tiles with a few painted lines for a sense of speed.
   const ground = new Scene3D(cam);
-  for (let tx = -A; tx < A; tx += 34) for (let tz = -B; tz < B; tz += 34) {
-    if (Math.hypot(tx + 17 - g.x, tz + 17 - g.z) > 330) continue;
-    const k = ((Math.floor(tx / 34) * 7 + Math.floor(tz / 34) * 13) % 5 + 5) % 5;
-    ground.face([[tx, 0, tz], [tx + 34, 0, tz], [tx + 34, 0, tz + 34], [tx, 0, tz + 34]], ['#a8794b', '#b0804f', '#a07245', '#b38453', '#9c6e42'][k]);
+  const GX = A + APRON, GZ = B + APRON;
+  for (let tx = -Math.ceil(GX / 34) * 34; tx < GX; tx += 34) for (let tz = -Math.ceil(GZ / 34) * 34; tz < GZ; tz += 34) {
+    if (Math.hypot(tx + 17 - g.x, tz + 17 - g.z) > 340) continue;
+    const k = ((Math.floor(tx / 34) * 7 + Math.floor(tz / 34) * 13) % 5 + 5) % 5, inside = tx + 34 <= A && tx >= -A && tz + 34 <= B && tz >= -B;
+    ground.face([[tx, 0, tz], [tx + 34, 0, tz], [tx + 34, 0, tz + 34], [tx, 0, tz + 34]], inside ? ['#a8794b', '#b0804f', '#a07245', '#b38453', '#9c6e42'][k] : ['#8b8f98', '#838790', '#91959e', '#868a93', '#7d818a'][k]);
   }
   for (let z = -B + 20; z < B; z += 60) ground.face([[-A, 0.05, z], [A, 0.05, z], [A, 0.05, z + 1.2], [-A, 0.05, z + 1.2]], '#d9b88a');
   ground.flush(c);
   // Walls, stands and light towers.
   const cs = Math.sin(cam.yaw), cc = Math.cos(cam.yaw);
   for (const f of g.stands) { const d = (f.cx - cam.x) * cs + (f.cz - cam.z) * cc; if (d < -10 || d > 420) continue; sc.face(f.pts, f.color); }
-  for (const [lx, lz] of [[-A - 30, -B - 30], [A + 30, -B - 30], [-A - 30, B + 30], [A + 30, B + 30]]) { sc.add([...box(0, 0, 0, 3, 95, 3, '#8a93a3'), ...box(0, 92, 0, 14, 7, 5, night ? '#fff6c0' : '#dfe6f0')], { x: lx, y: 0, z: lz }); }
+  for (const [lx, lz] of [[-A - APRON - 30, -B - APRON - 30], [A + APRON + 30, -B - APRON - 30], [-A - APRON - 30, B + APRON + 30], [A + APRON + 30, B + APRON + 30]]) { sc.add([...box(0, 0, 0, 3, 95, 3, '#8a93a3'), ...box(0, 92, 0, 14, 7, 5, night ? '#fff6c0' : '#dfe6f0')], { x: lx, y: 0, z: lz }); }
   // Ramps, hills and cars.
   for (const r of g.ramps) sc.add(wedge(r.w, r.len, r.h, r.mega ? '#e0a526' : '#d9d9e0', r.mega ? '#c8412b' : '#e8604c'), { x: r.x, y: 0, z: r.z, yaw: r.yaw });
   for (const h of g.hills) { const pts = []; for (let i = 0; i < 10; i++) pts.push([h.x + Math.cos(i / 10 * TAU) * h.r, 0, h.z + Math.sin(i / 10 * TAU) * h.r]); for (let i = 0; i < 10; i++) { const j = (i + 1) % 10; sc.face([pts[i], pts[j], [h.x, h.h, h.z]], i % 2 ? '#a07245' : '#b38453'); } }
@@ -273,8 +275,14 @@ function scene(c, g, level) {
   // HUD: nitro, speed and the on-screen buttons.
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 12, 120, 9); c.fillStyle = '#4aa0dc'; c.fillRect(20, 12, 120 * g.nitro / g.tank, 9); words(c, 'NITRO', 80, 36, 11, '#fffaf0', '#1d1b16');
   words(c, `${Math.round(g.speedNow * 1.6)} km/h`, 300, 24, 15, '#fffaf0', '#1d1b16');
-  const side = g.stick ? (g.stick.x < W / 2 ? -1 : 1) : 0;
-  halves(c, g.now, g.grounded ? 'STEER LEFT' : 'ROLL LEFT', g.grounded ? 'STEER RIGHT' : 'ROLL RIGHT', side < 0, side > 0, 'Tap: hop    Drag down: brake    Second finger: nitro');
-  if (g.pad.size) words(c, 'NITRO!', 180, 440, 20, '#ffd45c', '#1d1b16');
-  if (!g.grounded && g.now > 1) words(c, 'Up: dive forward. Down: tip back. Sideways: roll.', 180, 120, 15, 'rgba(255,250,240,.9)', '#1d1b16');
+  // Controls on screen: big buttons while driving, and the stick wherever it was touched.
+  const btn = (x, y, r, label, on) => { c.globalAlpha = on ? 0.95 : 0.55; gem(c, on ? '#ffd45c' : '#1d1b16', x, y, r, r, { sides: 16, depth: 0.2 }); gem(c, on ? '#ffe99a' : '#3a3f4d', x, y, r * 0.8, r * 0.8, { sides: 16, depth: 0.2 }); c.globalAlpha = 1; words(c, label, x, y + 7, r > 52 ? 20 : 19, on ? '#1d1b16' : '#fffaf0', on ? undefined : '#1d1b16'); };
+  if (g.grounded) { btn(66, 436, 46, 'HOP', g.now - (g.hopFlash ?? -9) < 0.2); btn(294, 436, 54, 'NITRO', g.pad.size > 0); }
+  if (g.stick) {
+    const s = g.stick, kx = clamp(s.x, s.x0 - 50, s.x0 + 50), ky = clamp(s.y, s.y0 - 50, s.y0 + 50);
+    c.globalAlpha = 0.45; c.lineWidth = 4; c.strokeStyle = '#fffaf0'; c.beginPath(); c.arc(s.x0, s.y0, 50, 0, 7); c.stroke(); c.globalAlpha = 0.9; gem(c, '#fffaf0', kx, ky, 17, 17, { sides: 12, depth: 0.2 }); c.globalAlpha = 1;
+    if (!g.grounded) { words(c, 'DIVE', s.x0, s.y0 - 62, 12, '#fffaf0', '#1d1b16'); words(c, 'TIP BACK', s.x0, s.y0 + 72, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 - 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 + 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); }
+  } else if (g.now < 9) words(c, g.grounded ? 'Touch anywhere and drag to steer' : 'Touch and drag to flip and roll', 180, 330, 16, '#fffaf0', '#1d1b16');
+  if (g.pad.size) words(c, 'NITRO!', 180, 400, 22, '#ffd45c', '#1d1b16');
+  if (!g.grounded && g.now > 1 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', 180, 120, 14, 'rgba(255,250,240,.92)', '#1d1b16');
 }

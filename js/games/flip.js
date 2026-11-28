@@ -30,7 +30,7 @@ export default {
   ],
   make(level, rand) {
     return base({
-      level, h: 0, vy: 520, vin: 520, crouchS: 0, stretch: 0, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, bend: false, bendIds: new Set(), bendAt: -9, letGoAt: -9, touchAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
+      level, h: 0, vy: 520, vin: 520, crouchS: 0, stretch: 0, xo: 0, landX: 0, landAt: -9, perfectAt: -9, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, bend: false, bendIds: new Set(), bendAt: -9, letGoAt: -9, touchAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
       hud() { return `Jump ${Math.min(level.jumps, this.jump + 1)}/${level.jumps}`; },
       down(x, y, id) {
         if (x < W / 2) this.bendDown(id);
@@ -60,6 +60,7 @@ export default {
         }
         if (this.onMat) {
           // On the mat: it sags, then throws you back up.
+          this.xo += (0 - this.xo) * Math.min(1, dt * 8);
           this.matT += dt; this.dip = Math.sin(clamp(this.matT / MAT, 0, 1) * Math.PI) * 22 * clamp(this.vin / 700, 0.4, 1.4) * (this.bend ? 1.15 : 0.9);
           if (this.matT >= MAT) this.launch();
           return;
@@ -77,14 +78,19 @@ export default {
         const n = Math.abs(norm(this.a)), spins = Math.round(Math.abs(this.rot) / TAU), flipped = Math.abs(this.rot) > TAU * 0.8;
         let quality = n < 0.38 ? 3 : n < 0.75 ? 2 : n < 1.25 ? 1 : 0, text;
         if (quality === 0) { this.wipe(); return; }
+        // Land crooked and you land off to the side. Land dead straight and you get a bonus.
+        this.xo = clamp(norm(this.a) * 40, -48, 48); this.landX = this.xo; this.landAt = t;
+        const perfect = n < 0.14, bonus = perfect ? (flipped ? 150 + 120 * spins : 40) : 0;
+        if (perfect) { this.perfectAt = t; this.score += bonus; this.sfx('coin'); }
         if (flipped) {
           const mult = [0, 0.3, 0.7, 1][quality], combo = quality === 3 ? Math.min(3, this.combo + 1) : 0, pts = Math.round(spins * 450 * mult * (1 + 0.5 * (this.combo)) + this.apex / 10 * 3);
           this.combo = combo; this.flips += spins; this.score += pts;
           text = quality === 3 ? (spins > 1 ? `Double flip stuck! +${pts}` : `Stuck it! +${pts}`) : quality === 2 ? `Nice landing +${pts}` : `Sloppy +${pts}`;
+          if (bonus) text += `  PERFECT +${bonus}`;
           this.card = { text, q: quality }; this.cardAt = t; this.crowd = quality === 3 ? 1.2 : 0.5;
           this.say(text, quality === 3 ? GREAT : quality === 2 ? GOOD : BAD);
           this.sfx(quality === 3 ? 'win' : 'ding'); if (quality === 3) this.fx.burst(t, CX, MAT_Y - 30, ['#f5c542', '#ffffff', '#e0508a'], { n: 18, speed: 200 });
-        } else { this.score += Math.round(this.apex / 10); this.combo = quality === 3 ? this.combo : 0; }
+        } else { this.score += Math.round(this.apex / 10); this.combo = quality === 3 ? this.combo : 0; if (bonus) { this.card = { text: `Perfect landing +${bonus}`, q: 3 }; this.cardAt = t; } }
         this.a = norm(this.a); this.w = 0; this.rot = 0; this.apex = 0;
         if (quality === 1) this.vin *= 0.8;
         if (this.jump >= level.jumps) { this.finalJump = true; }
@@ -170,22 +176,29 @@ function scene(c, g, level) {
   for (const x of [left, right]) gem(c, '#e0508a', x, mat + 2, 7, 7, { sides: 6, depth: 0.2 });
   // Shadow shrinks with height. Then the kid.
   const feet = mat + (g.onMat ? dip : -g.h);
-  shadow(c, CX, mat + 26, clamp(34 - g.h / 9, 8, 34), 6, 0.2);
-  if (g.fall > 0) { c.save(); c.translate(CX, mat + dip - 8); c.rotate(-1.5); c.translate(-CX, -(mat + dip - 8)); kid(c, g, CX, mat + dip - 8); c.restore(); }
-  else kid(c, g, CX, feet);
+  // A target in the middle of the mat, bright for a moment after a perfect landing.
+  const glowP = clamp(1 - (t - g.perfectAt) / 0.9, 0, 1);
+  c.globalAlpha = 0.5 + 0.5 * glowP; c.lineWidth = 3 + glowP * 3; c.strokeStyle = glowP ? '#ffd45c' : 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(CX, mat + dip * 0.9 + 1, 26 + glowP * 8, 5 + glowP * 2, 0, 0, 7); c.stroke(); c.globalAlpha = 1;
+  const kx = CX + g.xo;
+  shadow(c, kx, mat + 26, clamp(34 - g.h / 9, 8, 34), 6, 0.2);
+  if (g.fall > 0) { c.save(); c.translate(kx, mat + dip - 8); c.rotate(-1.5); c.translate(-kx, -(mat + dip - 8)); kid(c, g, kx, mat + dip - 8); c.restore(); }
+  else kid(c, g, kx, feet);
+  if (g.onMat && Math.abs(g.landX) > 6 && t - g.landAt < 0.4) words(c, g.landX < 0 ? '< off centre' : 'off centre >', kx, mat - 74, 12, '#fffaf0', '#1d1b16');
   // Height meter, judges' card and pump timing hint.
   poly(c, 'rgba(29,27,22,.5)', [[330, 60], [342, 60], [342, 400], [330, 400]]); const hm = clamp((g.h + (g.onMat ? 0 : 0)) / 340, 0, 1); poly(c, '#f5c542', [[331, 400 - 340 * hm], [341, 400 - 340 * hm], [341, 400], [331, 400]]);
   if (g.card && t - g.cardAt < 1.5) { c.globalAlpha = clamp(1.5 - (t - g.cardAt), 0, 1); words(c, g.card.text, 180, 110, 22, g.card.q === 3 ? '#ffd45c' : '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
   halves(c, t, 'BEND, LET GO', 'HOLD: FLIP', g.bend, g.holding, 'Hold to bend any time in the air. Let go in the green.');
   if (g.bend && !g.fall) {
-    // The release bar: it appears the moment you bend. The marker counts down to touchdown, then rides the mat; let go in the green.
-    const lead = 0.8, total = lead + MAT, x0 = 70, w = 220, y = 112, zc = (lead + MAT * SWEET) / total, zw = Math.max(0.03, level.window * 0.5 / total);
-    const tl = g.onMat ? -g.matT : (g.vy + Math.sqrt(g.vy * g.vy + 2 * GRAV * Math.max(0, g.h))) / GRAV, pos = clamp((lead - tl) / total, 0, 1);
-    poly(c, 'rgba(29,27,22,.7)', [[x0 - 4, y - 9], [x0 + w + 4, y - 9], [x0 + w + 4, y + 9], [x0 - 4, y + 9]]);
-    poly(c, '#7ae0a4', [[x0 + w * (zc - zw), y - 6], [x0 + w * (zc + zw), y - 6], [x0 + w * (zc + zw), y + 6], [x0 + w * (zc - zw), y + 6]]);
-    poly(c, 'rgba(255,255,255,.55)', [[x0 + w * lead / total - 1, y - 9], [x0 + w * lead / total + 1, y - 9], [x0 + w * lead / total + 1, y + 9], [x0 + w * lead / total - 1, y + 9]]);
-    poly(c, '#ffffff', [[x0 + w * pos - 3, y - 12], [x0 + w * pos + 3, y - 12], [x0 + w * pos + 3, y + 12], [x0 + w * pos - 3, y + 12]]);
-    words(c, 'LAND', x0 + w * lead / total, y + 26, 11, 'rgba(255,255,255,.8)', '#1d1b16'); words(c, 'LET GO', x0 + w * zc, y - 16, 12, '#7ae0a4', '#1d1b16');
+    // The release bar: it appears the moment you bend. The marker counts down to touchdown, then rides the mat. Let go in the green.
+    const lead = 0.8, total = lead + MAT, x0 = 50, w = 260, y = 118, zc = (lead + MAT * SWEET) / total, zw = Math.max(0.04, level.window * 0.5 / total);
+    const tl = g.onMat ? -g.matT : (g.vy + Math.sqrt(g.vy * g.vy + 2 * GRAV * Math.max(0, g.h))) / GRAV, pos = clamp((lead - tl) / total, 0, 1), inZone = Math.abs(pos - zc) < zw;
+    poly(c, 'rgba(29,27,22,.78)', [[x0 - 5, y - 15], [x0 + w + 5, y - 15], [x0 + w + 5, y + 15], [x0 - 5, y + 15]]);
+    poly(c, inZone ? '#b9ffd4' : '#7ae0a4', [[x0 + w * (zc - zw), y - 11], [x0 + w * (zc + zw), y - 11], [x0 + w * (zc + zw), y + 11], [x0 + w * (zc - zw), y + 11]]);
+    poly(c, 'rgba(255,255,255,.6)', [[x0 + w * lead / total - 1.5, y - 15], [x0 + w * lead / total + 1.5, y - 15], [x0 + w * lead / total + 1.5, y + 15], [x0 + w * lead / total - 1.5, y + 15]]);
+    poly(c, inZone ? '#2f8a4a' : '#ffffff', [[x0 + w * pos - 4, y - 19], [x0 + w * pos + 4, y - 19], [x0 + w * pos + 4, y + 19], [x0 + w * pos - 4, y + 19]]);
+    words(c, 'LAND', x0 + w * lead / total, y + 34, 12, 'rgba(255,255,255,.85)', '#1d1b16'); words(c, 'LET GO', x0 + w * zc, y - 22, 13, '#7ae0a4', '#1d1b16');
+    // And a cue you cannot miss on the trampoline itself: it glows and says so when the moment comes.
+    if (inZone) { c.globalAlpha = 0.5 + 0.4 * Math.sin(t * 30); c.lineWidth = 6; c.strokeStyle = '#7ae0a4'; c.beginPath(); c.ellipse(CX, mat + 4, 96, 16, 0, 0, 7); c.stroke(); c.globalAlpha = 1; words(c, 'LET GO!', kx, mat - 96, 30, '#7ae0a4', '#1d1b16'); }
   }
   words(c, `Flips ${g.flips}  Combo x${g.combo + 1}`, 180, 34, 15, '#fffaf0', '#1d1b16');
 }
