@@ -1,5 +1,5 @@
 // Monster Smash: a 3D stadium. Drive a monster truck from behind, crush cars, launch off ramps, and land flips, rolls and spins.
-import { shade, poly, gem, gradient, words } from '../lowpoly.js';
+import { shade, poly, gem, gradient, words, ease } from '../lowpoly.js';
 import { makeCamera, project, Scene3D, box, wheel, wedge, xform } from '../mesh.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
 
@@ -11,7 +11,7 @@ const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea']
 export default {
   id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
   blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
-  how: 'Touch anywhere and drag to steer (pull down to brake and drift). Use the big HOP and NITRO buttons; hop at the very top of a ramp for extra air. In the air the same stick flips and rolls you: up dives forward, down tips back, sideways rolls. Hold SPIN to turn around and land backwards, then drive in reverse. Every trick in one jump chains the combo higher.',
+  how: 'Touch anywhere and drag to steer (pull down to brake and drift). Use the big HOP and NITRO buttons; hop at the very top of a ramp for extra air. In the air the same stick flips and rolls you: up dives forward, down tips back, sideways rolls. Hold SPIN to turn around and land backwards, then drive in reverse. Every trick in one jump chains the combo higher (up to x10), and landings in a row build a streak. Land crooked and the truck bounces around: it either lands it or ends up upside down.',
   keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
   levels: [
     { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [4000, 9000, 15000] },
@@ -72,9 +72,9 @@ export default {
     for (const f of stands) { f.cx = f.pts.reduce((s, p) => s + p[0], 0) / f.pts.length; f.cz = f.pts.reduce((s, p) => s + p[2], 0) / f.pts.length; }
     const g = base({
       level, ramps, cars, hills, terrain, stands,
-      x: 0, z: -B + 60, y: 0, yaw: 0, vx: 0, vz: 0, vy: 0, pitch: 0, roll: 0, grounded: true, air: 0, accP: 0, accR: 0, accY: 0, wreck: 0, nitro: tank, tank, combo: 1, comboAt: -9, crushed: 0, flips: 0, drift: 0, driftPts: 0,
+      x: 0, z: -B + 60, y: 0, yaw: 0, vx: 0, vz: 0, vy: 0, pitch: 0, roll: 0, grounded: true, air: 0, accP: 0, accR: 0, accY: 0, wreck: 0, tumble: null, streak: 0, bestStreak: 0, pops: [], pulse: -9, wp: 0, wr: 0, nitro: tank, tank, combo: 1, comboAt: -9, crushed: 0, flips: 0, drift: 0, driftPts: 0,
       susp: [0, 0, 0, 0], spin: 0, steerVis: 0, cam: makeCamera(), camYaw: 0, camY: 8, dust: [], pad: new Set(), stick: null, hopWant: false, ovr: null, shake: 0, lastLand: -9, speedNow: 0, fov: 300,
-      hud() { return `Combo x${this.combo}`; },
+      hud() { return ''; },
       // A control stick wherever you touch: drag to steer, and drag down to brake. In the air the same stick flips and rolls.
       // While driving there are two big buttons, HOP and NITRO; in the air the lower one becomes SPIN.
       down(x, y, id) {
@@ -104,7 +104,7 @@ export default {
       },
       update(dt, t) {
         const inp = this.inputs(dt); this.hopWant = false;
-        if (this.wreck > 0) { this.wreckStep(dt); this.camera(dt); return; }
+        if (this.tumble) { this.tumbleStep(dt, t); this.camera(dt); return; }
         const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
         const gh = terrain(this.x, this.z);
         let sp = this.vx * fx + this.vz * fz;
@@ -125,11 +125,12 @@ export default {
           this.vx = nfx * along + slx * keep; this.vz = nfz * along + slz * keep;
           const lat = Math.abs(this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw));
           if (lat > 12 && Math.abs(sp) > 25) { this.drift += dt; this.driftPts += dt * 60; if (Math.floor(t * 12) % 2 === 0) this.puff(this.x - fx * 6, 0.5, this.z - fz * 6, 2); if (this.drift > 0.4) this.fx.say(t, `Drift ${Math.round(this.driftPts)}`, GOOD); }
-          else { if (this.driftPts > 60) { this.gain(Math.round(this.driftPts), `Drift +${Math.round(this.driftPts)}`, GOOD); } this.drift = 0; this.driftPts = 0; }
+          else { if (this.driftPts > 60) { this.award(Math.round(this.driftPts), 'Drift', ''); } this.drift = 0; this.driftPts = 0; }
           if (inp.hop) { this.hop(t); this.grounded = false; this.air = 0; this.accP = this.accR = this.accY = 0; }
         } else {
           // In the air: flips, rolls and spins. Whatever rotation you give the truck, it keeps when you let go.
           const rate = 6.2;
+          this.lastWp = inp.pitch * rate; this.lastWr = inp.steer * rate * 0.9;
           if (inp.pitch) { this.pitch += inp.pitch * rate * dt; this.accP += inp.pitch * rate * dt; }
           if (inp.steer) { this.roll += inp.steer * rate * 0.9 * dt; this.accR += inp.steer * rate * 0.9 * dt; }
           if (inp.spin) { const d = (inp.spinDir ?? (inp.steer || 1)) * 4.2 * dt; this.yaw += d; this.accY += d; }
@@ -176,6 +177,7 @@ export default {
         }
         this.spin += sp / 4.4 * dt; this.steerVis += (inp.steer * 0.45 - this.steerVis) * Math.min(1, dt * 10);
         for (let i = 0; i < 4; i++) this.susp[i] += (0 - this.susp[i]) * Math.min(1, dt * 7) - (this.grounded ? 0 : 0);
+        if (!this.grounded) this.comboAt = Math.max(this.comboAt, t - 1.2);
         if (t - this.comboAt > 2.2) this.combo = 1;
         this.shake = Math.max(0, this.shake - dt);
         for (const d of this.dust) { d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.vy -= 8 * dt; }
@@ -204,43 +206,110 @@ export default {
       hitWall(t) { if (t - (this.wallAt ?? -9) > 0.4) { this.wallAt = t; this.sfx('thud'); this.shake = 0.35; } const sp = Math.hypot(this.vx, this.vz); if (sp > 6 && !this.rev) this.yaw += norm(Math.atan2(this.vx, this.vz) - this.yaw) * 0.6; },
       puff(x, y, z, n) { for (let i = 0; i < n; i++) this.dust.push({ x, y, z, vx: (rand() - 0.5) * 8, vy: 4 + rand() * 4, vz: (rand() - 0.5) * 8, t: this.now, life: 0.7, size: 3 + rand() * 3 }); },
       smash(c, t) {
-        c.crushed = t; this.crushed++; this.combo = Math.min(8, this.combo + 1); this.comboAt = t;
-        this.gain(80 * this.combo, this.combo > 1 ? `Crush x${this.combo}!` : 'Crunch!', this.combo > 2 ? GREAT : GOOD); this.sfx('crash'); this.shake = 0.3; this.nitro = Math.min(this.tank, this.nitro + 8);
+        c.crushed = t; this.crushed++; this.combo = Math.min(10, this.combo + 1); this.comboAt = t; this.pulse = t;
+        this.award(80 * this.combo, this.combo > 1 ? `Crush x${this.combo}` : 'Crunch', ''); this.sfx('crash'); this.shake = 0.3; this.nitro = Math.min(this.tank, this.nitro + 8);
         this.puff(c.x, 3, c.z, 8); const p = project(this.cam, c.x, 3, c.z); if (p) this.fx.burst(t, p.x, p.y, [c.color, '#ffffff', '#4a4a52', '#f5c542'], { n: 14, speed: 160 });
         const s = Math.hypot(this.vx, this.vz) * 0.94, d = Math.hypot(this.vx, this.vz) || 1; this.vx *= s / d; this.vz *= s / d;
       },
+      // Touchdown. A clean landing scores right away; anything crooked starts a tumble where the truck bounces and rocks until it
+      // comes to rest, and then it either landed it (on its wheels) or is upside down.
       land(t, gh) {
         const slope = Math.atan2(terrain(this.x + Math.sin(this.yaw) * 6, this.z + Math.cos(this.yaw) * 6) - terrain(this.x - Math.sin(this.yaw) * 6, this.z - Math.cos(this.yaw) * 6), 12);
         const pe = Math.abs(norm(this.pitch - slope)), re = Math.abs(norm(this.roll)), flips = Math.abs(this.accP) > 4.9 ? Math.round(Math.abs(this.accP) / TAU) : 0, rolls = Math.abs(this.accR) > 4.9 ? Math.round(Math.abs(this.accR) / TAU) : 0, spins = Math.abs(this.accY) > 5.2 ? Math.round(Math.abs(this.accY) / TAU) : 0;
-        const air = this.air; this.grounded = true; this.vyLast = 0;
-        const hard = this.vy < -34;
-        if (pe > tol + 0.25 || re > tol + 0.25) { this.wipeout(t); return; }
-        this.pitch = norm(this.pitch); this.roll = norm(this.roll);
+        const air = this.air, hard = this.vy < -34;
         const hs = Math.hypot(this.vx, this.vz), backwards = hs > 12 && this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw) < -0.5 * hs;
-        if (backwards) { this.rev = true; this.revAt = t; }
         // Every trick in the jump is its own link in the chain: each one is worth its points times the combo, then bumps the combo up one.
         const tricks = [];
         for (let k = 0; k < flips; k++) tricks.push([this.accP > 0 ? 'Backflip' : 'Frontflip', 500]);
         for (let k = 0; k < rolls; k++) tricks.push(['Barrel roll', 400]);
         for (let k = 0; k < spins; k++) tricks.push(['360 spin', 300]);
         if (backwards) tricks.push(['Backwards', 350]);
-        const pts = tricks.length;
-        if (pts) {
-          let total = 0; for (const [, v] of tricks) { total += v * this.combo; this.combo = Math.min(8, this.combo + 1); }
-          total += Math.round(air * 40);
-          const names = tricks.map(k => k[0]).reduce((a, n) => { const e = a.find(x => x[0] === n); e ? e[1]++ : a.push([n, 1]); return a; }, []).map(([n, c]) => c > 1 ? `${n} x${c}` : n).join(' + ');
-          this.gain(total, `${names}! +${total}`, GREAT); if (tricks.length > 1) this.say(`${tricks.length} trick combo! x${this.combo}`, GREAT);
-          this.flips += flips; this.sfx('win'); this.comboAt = t; this.nitro = Math.min(this.tank, this.nitro + 12 * tricks.length);
-        }
-        else if (air > 1.0) { const b = Math.round((air - 0.9) * 120); this.gain(b, `Big air +${b}`, GREAT); this.sfx('thud'); }
-        else this.sfx('thud');
-        this.shake = hard ? 0.4 : 0.2; this.puff(this.x, 1, this.z, 10); this.lastLand = t; this.accP = this.accR = this.accY = 0; this.air = 0;
-        const p = project(this.cam, this.x, 2, this.z); if (p && (hard || pts)) this.fx.burst(t, p.x, p.y, ['#d9b070', '#ffffff'], { n: 12, speed: 150 });
+        const info = { tricks, air, backwards, hard, flips };
+        this.vyLast = 0; this.lastLand = t; this.accP = this.accR = this.accY = 0; this.air = 0;
+        if (Math.max(pe, re) <= 0.3) { this.grounded = true; this.pitch = norm(this.pitch); this.roll = norm(this.roll); this.finish(t, info, 1, false); return; }
+        // Off a little or a lot: bounce. The bigger the miss, the wilder the bounce.
+        const miss = Math.max(pe, re), esP = norm(this.pitch - slope), esR = norm(this.roll), kick = clamp(miss, 0.3, 2.4);
+        this.tumble = { t: 0, phase: 'bounce', info, bounces: 0, rest: 0 };
+        // The wheels that hit first rock the truck toward level, and whatever spin it had in the air carries on.
+        this.vy = Math.max(6, -this.vy * 0.4 + 4 * kick); this.wp = (this.lastWp ?? 0) * 0.6 - Math.sin(2 * esP) * 1.8; this.wr = (this.lastWr ?? 0) * 0.6 - Math.sin(2 * esR) * 1.8;
+        this.sfx('thud'); this.shake = 0.4; this.puff(this.x, 1, this.z, 10);
       },
-      wipeout(t) { this.wreck = 1.5; this.combo = 1; this.say('Wipeout!', BAD); this.sfx('crash'); this.shake = 0.6; this.wreckSpin = [this.pitch, this.roll]; this.puff(this.x, 2, this.z, 14); this.vx *= 0.3; this.vz *= 0.3; this.grounded = true; this.accP = this.accR = this.accY = 0; },
-      wreckStep(dt) {
-        this.wreck -= dt; this.pitch += 5 * dt; this.roll += 3 * dt; this.vx *= 1 - 2 * dt; this.vz *= 1 - 2 * dt; this.x += this.vx * dt; this.z += this.vz * dt; this.y = terrain(this.x, this.z);
-        if (this.wreck <= 0) { this.pitch = 0; this.roll = 0; this.grounded = true; this.vx = Math.sin(this.yaw) * 20; this.vz = Math.cos(this.yaw) * 20; this.air = 0; }
+      tumbleStep(dt, t) {
+        const T = this.tumble;
+        T.t += dt;
+        if (T.phase === 'bounce') {
+          this.vy -= GRAV * dt; this.y += this.vy * dt;
+          this.pitch += this.wp * dt; this.roll += this.wr * dt;
+          let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
+          if (Math.abs(nx) > A - EDGE) { nx = Math.sign(nx) * (A - EDGE); this.vx *= -0.4; }
+          if (Math.abs(nz) > B - EDGE) { nz = Math.sign(nz) * (B - EDGE); this.vz *= -0.4; }
+          if (terrain(nx, nz) - this.y > 4.5) { nx = this.x; nz = this.z; this.vx *= -0.3; this.vz *= -0.3; }
+          this.x = nx; this.z = nz;
+          const gh = terrain(this.x, this.z), touching = this.y <= gh + 0.4;
+          if (this.y <= gh) {
+            this.y = gh;
+            if (this.vy < -7) {
+              const sp = -this.vy; this.vy = sp * 0.46; T.bounces++; this.shake = Math.min(0.5, sp / 60); this.sfx('thud'); this.puff(this.x, 1, this.z, 5);
+              this.vx *= 0.84; this.vz *= 0.84; this.wp += (rand() - 0.5) * 2.4 * Math.min(1, sp / 30); this.wr += (rand() - 0.5) * 2.4 * Math.min(1, sp / 30);
+            } else this.vy = 0;
+          }
+          if (touching) {
+            // On the ground the truck rocks toward whichever way up is nearest: wheels down or roof down.
+            const k = 30 + 4 * shk, damp = Math.max(0, 1 - 3.4 * dt);
+            this.wp += -Math.sin(2 * this.pitch) * k * dt * 0.5; this.wr += -Math.sin(2 * this.roll) * k * dt * 0.5; this.wp *= damp; this.wr *= damp;
+            const f = Math.max(0, 1 - 1.3 * dt); this.vx *= f; this.vz *= f;
+          } else { this.wp *= 1 - 0.2 * dt; this.wr *= 1 - 0.2 * dt; }
+          const calm = touching && this.vy < 1 && Math.abs(this.wp) < 0.9 && Math.abs(this.wr) < 0.9;
+          T.rest = calm ? T.rest + dt : 0;
+          if (T.rest > 0.15 || T.t > 4.5) {
+            this.pitch = norm(this.pitch); this.roll = norm(this.roll);
+            const up = Math.cos(this.pitch) * Math.cos(this.roll);
+            if (up > 0.2) {
+              // Landed it, after all that.
+              this.tumble = null; this.grounded = true; this.wp = this.wr = 0;
+              if (T.bounces >= 2) this.award(250 * T.bounces, 'Saved it!', 'big'); this.finish(t, T.info, 0.75, T.bounces >= 2);
+            } else {
+              // Upside down: the streak and combo are gone. Sit there a moment, then roll back onto the wheels.
+              T.phase = 'flop'; T.at = T.t; this.wreck = 2.4; this.combo = 1; this.streak = 0; this.vx = this.vz = 0; this.vy = 0;
+              this.say('Upside down!', BAD); this.sfx('crash'); this.shake = 0.5; this.puff(this.x, 2, this.z, 12);
+            }
+          }
+        } else if (T.phase === 'flop') {
+          this.wreck -= dt;
+          if (T.t - T.at > 1.1) { T.phase = 'right'; T.at = T.t; T.p0 = this.pitch; T.r0 = this.roll; T.axis = Math.abs(this.roll) >= Math.abs(this.pitch) ? 'roll' : 'pitch'; }
+        } else {
+          this.wreck -= dt;
+          const u = clamp((T.t - T.at) / 0.8, 0, 1), e = u * u * (3 - 2 * u), a0 = T.axis === 'roll' ? T.r0 : T.p0, end = (a0 >= 0 ? 1 : -1) * TAU, v = a0 + (end - a0) * e;
+          if (T.axis === 'roll') { this.roll = v; this.pitch = T.p0 * (1 - e); } else { this.pitch = v; this.roll = T.r0 * (1 - e); }
+          this.y = terrain(this.x, this.z) + Math.sin(u * Math.PI) * 5;
+          if (u >= 1) { this.pitch = this.roll = 0; this.tumble = null; this.wreck = 0; this.grounded = true; this.air = 0; this.vx = Math.sin(this.yaw) * 20; this.vz = Math.cos(this.yaw) * 20; this.sfx('boing'); this.puff(this.x, 1, this.z, 8); }
+        }
+      },
+      // Score a finished landing: tricks, big air, the landing streak.
+      finish(t, info, factor, saved) {
+        const { tricks, air, backwards, hard, flips } = info;
+        if (backwards) { this.rev = true; this.revAt = t; }
+        if (tricks.length) {
+          let total = 0; for (const [, v] of tricks) { total += v * this.combo; this.combo = Math.min(10, this.combo + 1); this.pulse = t; }
+          total = Math.round((total + air * 40) * factor);
+          const names = tricks.map(k => k[0]).reduce((a, n) => { const e = a.find(x => x[0] === n); e ? e[1]++ : a.push([n, 1]); return a; }, []).map(([n, c]) => c > 1 ? `${n} x${c}` : n).join(' + ');
+          this.award(total, names, tricks.length > 1 ? 'big' : '');
+          this.flips += flips; this.sfx('win'); this.comboAt = t; this.nitro = Math.min(this.tank, this.nitro + 12 * tricks.length);
+        } else if (air > 1.0) { const b = Math.round((air - 0.9) * 120 * factor); this.award(b, 'Big air', ''); this.sfx('thud'); }
+        else this.sfx('thud');
+        // Every landing that sticks keeps the streak alive, and long streaks pay.
+        if (tricks.length || air > 1.0) {
+          this.streak++; this.bestStreak = Math.max(this.bestStreak ?? 0, this.streak);
+          if (this.streak >= 2) { const b = 100 * Math.min(this.streak, 10); this.award(b, `${this.streak} landings in a row`, this.streak >= 5 ? 'big' : ''); }
+        }
+        this.shake = Math.max(this.shake, hard ? 0.4 : 0.2); this.puff(this.x, 1, this.z, 10);
+        const p = project(this.cam, this.x, 2, this.z); if (p && (hard || tricks.length || saved)) this.fx.burst(t, p.x, p.y, ['#d9b070', '#ffffff', '#f5c542'], { n: 12 + tricks.length * 4, speed: 150 });
+      },
+      // Score popups: the bigger the points, the bigger the number; the colour follows the combo.
+      award(points, text, size) {
+        this.score = Math.max(0, this.score + points);
+        this.pops.push({ t: this.now, name: text, pts: points, big: size === 'big', tier: this.combo });
+        if (this.pops.length > 4) this.pops.shift();
       },
       camera(dt) {
         const cam = this.cam, speed = this.speedNow ?? 0;
@@ -259,6 +328,31 @@ export default {
   },
 };
 
+// Combo colours climb from white through gold and orange to red, magenta and, at the cap, ice blue.
+const TIERS = ['#fffaf0', '#fffaf0', '#fffaf0', '#ffd45c', '#ffd45c', '#ff9a3c', '#ff9a3c', '#ff5a3c', '#ff4fd8', '#b06cff', '#5ce1ff'];
+const tierColor = n => TIERS[clamp(Math.round(n), 1, 10)];
+function hudCombo(c, g) {
+  const t = g.now, col = tierColor(g.combo), age = t - g.pulse, bump = age < 0.35 ? 1 + 0.45 * Math.sin(age / 0.35 * Math.PI) : 1;
+  // The combo number grows with the combo and shakes at the top.
+  if (g.combo > 1) {
+    const left = clamp(1 - (t - g.comboAt) / 2.2, 0, 1), size = (18 + g.combo * 2.4) * bump, jig = g.combo >= 10 ? Math.sin(t * 40) * 1.5 : 0, y = 52 + size * 0.8;
+    words(c, g.combo >= 10 ? 'COMBO MAX' : 'COMBO', 180 + jig, 42, 11, col, '#1d1b16');
+    words(c, `x${g.combo}`, 180 + jig, y, size, col, '#1d1b16');
+    c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(145, y + 7, 70, 5); c.fillStyle = col; c.fillRect(145, y + 7, 70 * (g.grounded ? left : 1), 5);
+  }
+  if (g.streak >= 2) words(c, `STREAK ${g.streak}`, 62, 62, 12 + Math.min(6, g.streak), g.streak >= 5 ? '#ffd45c' : '#fffaf0', '#1d1b16');
+  // Score popups drift up and fade, low on the left of the screen. Bigger points mean a bigger number.
+  let row = 0;
+  for (let i = g.pops.length - 1; i >= 0; i--) {
+    const p = g.pops[i], u = (t - p.t) / 1.8; if (u > 1) continue;
+    const size = clamp(18 + Math.sqrt(Math.max(0, p.pts)) * 0.5, 18, 38) * (p.big ? 1.12 : 1), pc = tierColor(p.tier), y = 410 - row * 52 - ease(u * 1.4) * 22;
+    c.globalAlpha = Math.min(1, (1 - u) * 3);
+    words(c, p.name, 112, y - size * 0.75, p.big ? 14 : 12, '#fffaf0', '#1d1b16');
+    words(c, `+${p.pts}`, 112, y + size * 0.2, size * (1 + 0.25 * Math.max(0, 1 - u * 8)), pc, '#1d1b16');
+    row++;
+  }
+  c.globalAlpha = 1;
+}
 function truckFaces(g) {
   const red = '#d0432b', dark = '#2a2f3d', glass = '#8fd0f0', trim = '#f5c542', f = [];
   f.push(...box(0, 5.0, 0, 8.4, 1.4, 15, dark), ...box(0, 6.2, -0.4, 10, 3.0, 15.4, red, '#e8604c'), ...box(0, 9.2, -2.3, 8.8, 3.6, 7.2, '#b83a26', '#d0432b'));
@@ -304,8 +398,7 @@ function scene(c, g, level) {
   for (const car of g.cars) { const d = (car.x - cam.x) * cs + (car.z - cam.z) * cc; if (d < -8 || d > 360) continue; const crushed = car.crushed >= 0; sc.add(carFaces(car.color, crushed), { x: car.x, y: car.y + (crushed ? 0 : 0), z: car.z, yaw: car.yaw }); }
   // The truck: body tilts with the suspension, wheels spin and steer.
   const pose = { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: g.pitch, roll: g.roll };
-  const live = g.wreck <= 0 || Math.floor(g.now * 10) % 2 === 0;
-  if (live) {
+  {
     sc.add(truckFaces(g), pose);
     const wf = [];
     for (const [sx, sz, st] of [[-1, 5.8, 1], [1, 5.8, 1], [-1, -5.8, 0], [1, -5.8, 0]]) wf.push(...wheel(sx * 6.5, 4.5, sz, 4.5, 3.6, 12, g.spin * (sx), st ? g.steerVis : 0, '#1d1f26', '#cfd5df', '#34373f'));
@@ -320,6 +413,7 @@ function scene(c, g, level) {
   // HUD: nitro, speed and the on-screen buttons.
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 12, 120, 9); c.fillStyle = '#4aa0dc'; c.fillRect(20, 12, 120 * g.nitro / g.tank, 9); words(c, 'NITRO', 80, 36, 11, '#fffaf0', '#1d1b16');
   words(c, `${Math.round(g.speedNow * 1.6)} km/h`, 300, 24, 15, '#fffaf0', '#1d1b16');
+  hudCombo(c, g);
   // Controls on screen: big buttons while driving, and the stick wherever it was touched.
   // Two big flat buttons on the right, away from the stick.
   const btn = (x, y, r, label, on) => { c.fillStyle = on ? 'rgba(255,212,92,.95)' : 'rgba(29,27,22,.55)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = on ? '#fffaf0' : 'rgba(255,250,240,.85)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); words(c, label, x, y + 7, r > 50 ? 20 : 18, on ? '#1d1b16' : '#fffaf0'); };
@@ -330,5 +424,5 @@ function scene(c, g, level) {
     if (!g.grounded) { words(c, 'DIVE', s.x0, s.y0 - 62, 12, '#fffaf0', '#1d1b16'); words(c, 'TIP BACK', s.x0, s.y0 + 72, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 - 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 + 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); }
   } else if (g.now < 9) words(c, g.grounded ? 'Touch anywhere and drag to steer' : 'Touch and drag to flip and roll', 150, 330, 15, '#fffaf0', '#1d1b16');
   if ([...g.pad].some(n => n[0] === 'n')) words(c, 'NITRO!', 180, 400, 22, '#ffd45c', '#1d1b16');
-  if (!g.grounded && g.now > 1 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', 180, 120, 14, 'rgba(255,250,240,.92)', '#1d1b16');
+  if (!g.grounded && g.now > 1 && g.now < 45 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', 180, 300, 14, 'rgba(255,250,240,.92)', '#1d1b16');
 }
