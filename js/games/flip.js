@@ -19,14 +19,14 @@ const SETS = {
 export default {
   id: 'flip', title: 'Flip Zone', tag: 'Sports', color: '#e0508a', deep: true, tapKey: false,
   blurb: 'Pump the trampoline for height, tuck into backflips, and stick every landing for the judges.',
-  how: 'Left thumb: hold to bend your legs as you land, then let go just after the bounce to jump higher. Right thumb: hold in the air to flip, let go to land.',
+  how: 'Left thumb: hold to bend your legs any time in the air, then let go in the green on the bar, just after you land, to jump higher. Right thumb: hold in the air to flip, let go to land.',
   keys: 'Hold space to bend your knees as you land, let go just after the bounce. Hold right arrow or X in the air to flip.',
   levels: [
-    { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.16, decay: 0.93, seconds: 60, stars: [600, 2000, 4000] },
-    { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.14, decay: 0.92, seconds: 70, stars: [900, 2800, 5800] },
-    { name: 'Beach Party', set: 'beach', jumps: 12, vmax: 920, window: 0.12, decay: 0.91, seconds: 70, stars: [1200, 4000, 8400] },
-    { name: 'Circus Tent', set: 'tent', jumps: 14, vmax: 980, window: 0.1, decay: 0.9, seconds: 80, stars: [1600, 5000, 10000] },
-    { name: 'Olympic Arena', set: 'arena', jumps: 14, vmax: 1040, window: 0.085, decay: 0.89, seconds: 80, stars: [2000, 5000, 10000] },
+    { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.24, decay: 0.93, seconds: 60, stars: [600, 2000, 4000] },
+    { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.21, decay: 0.92, seconds: 70, stars: [900, 2800, 5800] },
+    { name: 'Beach Party', set: 'beach', jumps: 12, vmax: 920, window: 0.18, decay: 0.91, seconds: 70, stars: [1200, 4000, 8400] },
+    { name: 'Circus Tent', set: 'tent', jumps: 14, vmax: 980, window: 0.15, decay: 0.9, seconds: 80, stars: [1600, 5000, 10000] },
+    { name: 'Olympic Arena', set: 'arena', jumps: 14, vmax: 1040, window: 0.13, decay: 0.89, seconds: 80, stars: [2000, 5000, 10000] },
   ],
   make(level, rand) {
     return base({
@@ -176,13 +176,16 @@ function scene(c, g, level) {
   // Height meter, judges' card and pump timing hint.
   poly(c, 'rgba(29,27,22,.5)', [[330, 60], [342, 60], [342, 400], [330, 400]]); const hm = clamp((g.h + (g.onMat ? 0 : 0)) / 340, 0, 1); poly(c, '#f5c542', [[331, 400 - 340 * hm], [341, 400 - 340 * hm], [341, 400], [331, 400]]);
   if (g.card && t - g.cardAt < 1.5) { c.globalAlpha = clamp(1.5 - (t - g.cardAt), 0, 1); words(c, g.card.text, 180, 110, 22, g.card.q === 3 ? '#ffd45c' : '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
-  halves(c, t, 'BEND, LET GO', 'HOLD: FLIP', g.bend, g.holding, 'Hold as you land. Let go just after the bounce.');
-  if (g.onMat && !g.fall) {
-    // A little timing bar while the mat has hold of you: the green patch is the moment to let go.
-    const u = clamp(g.matT / MAT, 0, 1), x0 = 130, w = 100, y = MAT_Y - 78, zw = Math.max(5, w * level.window / MAT * 0.5);
-    poly(c, 'rgba(29,27,22,.6)', [[x0 - 3, y - 6], [x0 + w + 3, y - 6], [x0 + w + 3, y + 6], [x0 - 3, y + 6]]);
-    poly(c, g.bend ? '#7ae0a4' : '#3a7a5a', [[x0 + w * SWEET - zw, y - 4], [x0 + w * SWEET + zw, y - 4], [x0 + w * SWEET + zw, y + 4], [x0 + w * SWEET - zw, y + 4]]);
-    poly(c, '#ffffff', [[x0 + w * u - 2, y - 9], [x0 + w * u + 2, y - 9], [x0 + w * u + 2, y + 9], [x0 + w * u - 2, y + 9]]);
+  halves(c, t, 'BEND, LET GO', 'HOLD: FLIP', g.bend, g.holding, 'Hold to bend any time in the air. Let go in the green.');
+  if (g.bend && !g.fall) {
+    // The release bar: it appears the moment you bend. The marker counts down to touchdown, then rides the mat; let go in the green.
+    const lead = 0.8, total = lead + MAT, x0 = 70, w = 220, y = 112, zc = (lead + MAT * SWEET) / total, zw = Math.max(0.03, level.window * 0.5 / total);
+    const tl = g.onMat ? -g.matT : (g.vy + Math.sqrt(g.vy * g.vy + 2 * GRAV * Math.max(0, g.h))) / GRAV, pos = clamp((lead - tl) / total, 0, 1);
+    poly(c, 'rgba(29,27,22,.7)', [[x0 - 4, y - 9], [x0 + w + 4, y - 9], [x0 + w + 4, y + 9], [x0 - 4, y + 9]]);
+    poly(c, '#7ae0a4', [[x0 + w * (zc - zw), y - 6], [x0 + w * (zc + zw), y - 6], [x0 + w * (zc + zw), y + 6], [x0 + w * (zc - zw), y + 6]]);
+    poly(c, 'rgba(255,255,255,.55)', [[x0 + w * lead / total - 1, y - 9], [x0 + w * lead / total + 1, y - 9], [x0 + w * lead / total + 1, y + 9], [x0 + w * lead / total - 1, y + 9]]);
+    poly(c, '#ffffff', [[x0 + w * pos - 3, y - 12], [x0 + w * pos + 3, y - 12], [x0 + w * pos + 3, y + 12], [x0 + w * pos - 3, y + 12]]);
+    words(c, 'LAND', x0 + w * lead / total, y + 26, 11, 'rgba(255,255,255,.8)', '#1d1b16'); words(c, 'LET GO', x0 + w * zc, y - 16, 12, '#7ae0a4', '#1d1b16');
   }
   words(c, `Flips ${g.flips}  Combo x${g.combo + 1}`, 180, 34, 15, '#fffaf0', '#1d1b16');
 }
