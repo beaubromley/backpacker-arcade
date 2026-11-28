@@ -30,10 +30,10 @@ const defend = offset => {
   g.od = { pos: 40, first: 50, down: 1, over: false }; g.startDefense();
   while (g.dp.kind !== 'pass') g.startDefense();
   let got = null;
-  run(g, 8, g => { const dp = g.dp; if (dp.thrown && dp.ball && !dp.result) { dp.me.x = dp.ball.tx + offset; dp.me.y = dp.ball.ty; } if (dp.result && !got) got = dp.result.kind; });
+  run(g, 4.3, g => { const dp = g.dp; if (dp.thrown && dp.ball && !dp.result) { dp.me.x = dp.ball.tx + offset; dp.me.y = dp.ball.ty; } if (dp.result && !got) got = dp.result.kind; });
   return { got, g };
 };
-const near = defend(0), off = defend(12);
+const near = defend(0), off = defend(11);
 check(near.got === 'int' && near.g.myInts === 1 && near.g.myKnocks === 0, `on the ball: interception (${near.got})`);
 check(off.got === 'knock' && off.g.myKnocks === 1 && off.g.myInts === 0, `close to the ball: knockdown, counted apart from interceptions (${off.got})`);
 {

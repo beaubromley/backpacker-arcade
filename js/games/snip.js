@@ -77,9 +77,9 @@ const FEAT = [];
 for (const side of [-1, 1]) {
   for (let i = 0; i < 10; i++) FEAT.push(tuft('ear', side, [CX + side * (RX + 4), CY + 8 + i * 1.6], side > 0 ? rad(-30 + i * 9) : rad(210 - i * 9), 38 + (i % 4) * 5, side > 0 ? 0.03 : -0.03));
   for (let i = 0; i < 7; i++) FEAT.push(tuft('nose', side, [CX + side * 6, CY + 32], rad(90 + side * (8 + i * 7)), 32 + (i % 3) * 5, side * 0.015));
-  for (let i = 0; i < 16; i++) { const u = i / 15, bx = CX + side * 28 - 15 + 30 * u, by = CY + 4 - 16 - 5 * Math.sin(Math.PI * u); FEAT.push(tuft('brow', side, [bx, by], rad(-90 + (u - 0.5) * 80 * side + (i % 3) * 4), 46 + 20 * Math.sin(Math.PI * u) + (i % 3) * 5, (u - 0.5) * 0.045 * side)); }
+  for (let i = 0; i < 9; i++) { const u = i / 8, bx = CX + side * 28 - 14 + 28 * u, by = CY + 4 - 16 - 4 * Math.sin(Math.PI * u); FEAT.push(tuft('brow', side, [bx, by], rad(-90 + (u - 0.5) * 60 * side + (i % 3) * 3), 32 + 12 * Math.sin(Math.PI * u) + (i % 3) * 3, (u - 0.5) * 0.04 * side)); }
 }
-const FEAT_WIDTH = { ear: 4, nose: 3, brow: 6.5 };
+const FEAT_WIDTH = { ear: 4, nose: 3, brow: 5 };
 
 // ---- Tools
 const TOOLS = ['scissors', 'clippers', 'razor', 'brush', 'dryer', 'curlers', 'sprayer', 'dye', 'shampoo', 'tonic'];
@@ -114,7 +114,7 @@ export default {
     const S = level.old ? FEAT : level.bald ? BEARD : level.beard ? HEAD.concat(BEARD) : HEAD, free = Boolean(level.free);
     const jobs = Object.keys(level.jobs), tools = free ? TOOLS.slice() : TOOLS.filter(t => jobs.some(j => JOBS[j].slice(1).includes(t)));
     const buzz = Boolean(level.jobs.buzz || level.jobs.shave);
-    const want = S.map(st => st.kind === 'brow' ? 26 : (st.kind === 'beard' ? BEARD_STYLES[level.jobs.beard] : STYLES[level.jobs.cut])?.(st) ?? 0);
+    const want = S.map(st => st.kind === 'brow' ? 20 : (st.kind === 'beard' ? BEARD_STYLES[level.jobs.beard] : STYLES[level.jobs.cut])?.(st) ?? 0);
     const len = S.map(st => st.full), hairRgb = hexRgb(level.hair), beardRgb = hexRgb(level.beardColor ?? level.hair), orig = S.map(st => (st.kind === 'beard' ? beardRgb : hairRgb).slice());
     const wet = S.map(() => level.wet ? 1 : 0), curl = S.map(() => 0), foam = S.map(() => 0), soap = S.map(() => 0);
     const tangle = S.map(() => level.jobs.brush ? Math.min(1, level.tangle ?? 0.75 + rand() * 0.25) : 0), col = S.map(st => (st.kind === 'beard' ? beardRgb : hairRgb).slice());
