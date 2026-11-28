@@ -1,6 +1,6 @@
 # Backpacker Arcade
 
-A low-poly browser arcade: **22 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
+A low-poly browser arcade: **23 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
 Family friendly, made for ages 10 and up, no sign-up, no ads, no accounts. It is a plain static site (HTML, CSS and ES modules),
 so it runs on a phone, a laptop, or any static host.
 
@@ -14,6 +14,7 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Flip Zone | Sports, upgrades | Trampoline: bend and release for height, tuck into backflips, stick a centred landing; spend gems on springier legs and a faster spin |
 | Strike Zone | Sports | Ten-frame bowling with real scoring |
 | Penalty Kicks | Sports | Flick the ball past a keeper who sometimes reads you |
+| Home Run Derby | Sports | Timing baseball: read the pitch, swing as it arrives, string home runs together |
 | Puck Duel | Sports | Air hockey against an AI that gets better each level |
 | Putt Party | Sports | Nine mini golf holes with sand, water, bumpers and windmills |
 | Monster Smash | Action, upgrades | A 3D stadium monster truck driven from behind: crush cars, hit ramps, land flips, rolls and spins |
