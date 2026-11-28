@@ -54,4 +54,13 @@ check(outside.got !== 'int' && outside.got !== 'knock' || outside.g.myInts === 0
   check(near === 4 && avg(runY) > avg(passY) + 10, `your run call keeps players near the line, your pass call drops them back (${runY.map(Math.round)} vs ${passY.map(Math.round)})`);
   g = fresh(); g.startDefense(); check(g.phase === 'dcall' && g.dp.blockers.length + g.dp.recs.length + 2 <= g.dp.mates.length + 3, 'before the snap you choose the defense, and they are not outnumbering you');
 }
+// Run plays are not instant tackles: a touch is a grab you have half a second to shake with spin, arm or burst.
+{
+  const g = fresh(); g.phase = 'play'; g.phaseAt = g.now; g.handoff(); g.dirOvr = 0; let t = 0;
+  while (g.phase === 'run' && t < 10) { g.now += STEP; t += STEP; g.update(STEP, g.now); }
+  check(t > 0.6, `a run straight into the defense lasts more than half a second (${t.toFixed(2)}s)`);
+  const h = fresh(); h.phase = 'play'; h.phaseAt = h.now; h.handoff(); h.dirOvr = 0; h.def = [{ k: 'rush', x: h.runner.x, y: h.runner.y + 5, speed: 0, stun: 0 }]; let sawGrab = false, freed = false;
+  for (let k = 0; k < 2 / STEP && h.phase === 'run'; k++) { h.now += STEP; h.runner.react = 0; h.update(STEP, h.now); if (h.runner.grabAt != null) { sawGrab = true; if (!freed && h.now - h.runner.grabAt > 0.15) { h.spin(); freed = true; } } }
+  check(sawGrab && freed && h.phase === 'run', 'a defender who touches the runner only grabs him, and a spin breaks free');
+}
 console.log(bad ? 'FAILED' : 'ok'); process.exit(bad ? 1 : 0);
