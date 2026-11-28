@@ -49,13 +49,11 @@ function card(def, i, wide) {
 function home() {
   stopAll(); document.title = NAME;
   const totalStars = defs.reduce((n, d) => n + earned(d), 0), maxStars = defs.reduce((n, d) => n + totalOf(d), 0);
-  const big = defs.filter(d => d.deep), list = defs.filter(d => filter === 'All' || d.tag === filter);
-  const grid = el('div', { className: 'grid' }, list.map((d, i) => card(d, i + big.length)));
-  const chips = el('div', { className: 'chips' }, el('h2', {}, 'All Stops'), ['All', ...TAGS].map(t => el('button', { className: t === filter ? 'on' : '', onclick: () => { filter = t; home(); } }, t)));
+  const list = defs.filter(d => filter === 'All' || d.tag === filter);
+  const grid = el('div', { className: 'grid' }, list.map((d, i) => card(d, i)));
+  const chips = el('div', { className: 'chips' }, el('h2', {}, 'All Games'), ['All', ...TAGS].map(t => el('button', { className: t === filter ? 'on' : '', onclick: () => { filter = t; home(); } }, t)));
   app.replaceChildren(el('div', { className: 'wrap' },
     header(`${defs.length} games. ${totalStars} of ${maxStars} stars collected.`),
-    big.length && el('h2', { className: 'section' }, 'Trailheads', el('small', {}, 'Bigger games with upgrades and long runs')),
-    big.length && el('div', { className: 'trail' }, big.map((d, i) => card(d, i))),
     chips, grid, footer()));
 }
 

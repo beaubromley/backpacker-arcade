@@ -43,12 +43,6 @@ h2.section small { font: 600 13px var(--body); text-transform: none; letter-spac
 .card .meta { margin-top: auto; padding-top: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tag { position: absolute; top: 8px; left: 8px; padding: 2px 8px; font: 800 12px var(--display); letter-spacing: 1px; text-transform: uppercase; color: #fffaf0; background: var(--ink); border-radius: 3px; }
 .badge { position: absolute; top: 8px; right: 8px; padding: 2px 8px; font: 800 12px var(--display); letter-spacing: 1px; text-transform: uppercase; background: var(--gold); border: 2px solid var(--ink); border-radius: 3px; }
-.trail { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
-.trail .card { flex-direction: row; }
-.trail .card canvas { width: 40%; aspect-ratio: auto; border-bottom: 0; border-right: 2px solid var(--ink); object-fit: cover; }
-.trail .card h3 { font-size: 30px; }
-.trail .card .badge { top: 40px; left: 8px; right: auto; }
-.trail .card .blurb { font-size: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 14px; align-items: center; }
 .chips h2 { margin-right: 8px; font-size: 24px; }
 .chips button { border-radius: 20px; padding: 6px 16px; min-height: 38px; }
@@ -126,7 +120,6 @@ canvas.board { display: block; width: 100%; aspect-ratio: 360 / 520; border: 3px
 
 @media (max-width: 520px) {
   .top .sub { display: none; }
-  .trail { grid-template-columns: 1fr; }
   .card h3 { font-size: 21px; }
 }
 @media (prefers-reduced-motion: reduce) { .card, .countdown.go, .result .rate .star { animation: none; transition: none; } .confetti { display: none; } }
@@ -161,7 +154,6 @@ button { border-color: var(--bark); background: var(--card); }
 .card h3 { color: var(--pine); }
 .tag { background: var(--bark); color: #fbf5e4; border-radius: 3px; box-shadow: 0 2px 0 rgba(0,0,0,.35); }
 .badge { background: var(--gold); border-color: var(--bark); color: var(--ink); border-radius: 12px; }
-.trail .card canvas { border-right: 3px solid var(--bark); }
 .star.on .a { fill: #f2b632; } .star.on .b { fill: #d9871c; }
 footer { position: relative; margin-top: 56px; padding-top: 18px; border-top: 5px solid var(--pine); opacity: 1; color: var(--bark); }
 footer::before { content: ''; position: absolute; left: 0; right: 0; top: -35px; height: 30px; background: url(../assets/pines.svg) repeat-x left bottom / auto 30px; }
@@ -200,5 +192,4 @@ canvas.board { border: 4px solid var(--bark); box-shadow: 0 0 0 2px #d9c79a, 0 8
 .result .final { color: var(--red); text-shadow: 3px 3px 0 rgba(90,61,37,.35); }
 @media (max-width: 520px) { h2.section::before, .chips h2::before { width: 24px; height: 24px; } }
 
-.card .info, .trail .card .info { min-width: 0; }
-.trail .card h3 { font-size: clamp(20px, 4.6vw, 25px); overflow-wrap: break-word; }
+.card .info { min-width: 0; }
