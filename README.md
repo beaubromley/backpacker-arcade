@@ -11,7 +11,7 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Game | Type | What it is |
 | --- | --- | --- |
 | Touchdown Drive | Sports | Retro top-down football: read the defense, throw to an open receiver, steer the run |
-| Flip Zone | Sports | Trampoline: pump for height, tuck into backflips, stick the landing for the judges |
+| Flip Zone | Sports, upgrades | Trampoline: bend and release for height, tuck into backflips, stick a centred landing; spend gems on springier legs and a faster spin |
 | Strike Zone | Sports | Ten-frame bowling with real scoring |
 | Penalty Kicks | Sports | Flick the ball past a keeper who sometimes reads you |
 | Puck Duel | Sports | Air hockey against an AI that gets better each level |

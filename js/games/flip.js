@@ -28,7 +28,12 @@ export default {
     { name: 'Circus Tent', set: 'tent', vmax: 980, window: 0.15, decay: 0.9, seconds: 60, stars: [2800, 8500, 19000] },
     { name: 'Olympic Arena', set: 'arena', vmax: 1040, window: 0.13, decay: 0.89, seconds: 60, stars: [3300, 10000, 22000] },
   ],
-  make(level, rand) {
+  upgrades: [
+    { id: 'legs', name: 'Springy legs', desc: 'A stronger push off the mat, so every bounce goes higher.', max: 5, cost: l => [25, 50, 90, 140, 200][l] },
+    { id: 'spin', name: 'Fast spin', desc: 'Tuck tighter and rotate faster, for more flips in the air.', max: 5, cost: l => [25, 50, 90, 140, 200][l] },
+  ],
+  make(level, rand, up = {}) {
+    const legs = up.legs ?? 0, spinUp = up.spin ?? 0;
     return base({
       level, h: 0, vy: 570, vin: 570, crouchS: 0, stretch: 0, xo: 0, landX: 0, landAt: -9, perfectAt: -9, a: 0, w: 0, onMat: true, matT: 0, dip: 0, bend: false, bendIds: new Set(), bendAt: -9, letGoAt: -9, touchAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
       hud() { return `Jumps ${this.jump}`; },
@@ -67,7 +72,7 @@ export default {
         }
         // In the air.
         this.vy -= GRAV * dt; this.h += this.vy * dt; this.apex = Math.max(this.apex, this.h);
-        if (flip && this.h > 12) this.w = Math.min(10.5, this.w + 46 * dt); else this.w *= 1 - Math.min(1, 7 * dt);
+        if (flip && this.h > 12) this.w = Math.min(10.5 * (1 + 0.1 * spinUp), this.w + 46 * (1 + 0.1 * spinUp) * dt); else this.w *= 1 - Math.min(1, 7 * dt);
         this.a += this.w * dt; this.rot += this.w * dt;
         this.dip = Math.max(0, this.dip - 60 * dt);
         if (this.h <= 0 && this.vy < 0) this.land(t);
@@ -109,7 +114,7 @@ export default {
           else if (off < win) { v = this.vin * 0.98 + 48; this.say('Good pump', GOOD); this.sfx('boing'); }
           else if (off < win * 1.8) v = this.vin * 0.96;
         }
-        this.stretch = 1; this.vy = clamp(v, 490, level.vmax); this.onMat = false; this.h = 1; this.letGoAt = -9; this.a = norm(this.a);
+        this.stretch = 1; this.vy = clamp(v * (1 + 0.045 * legs), 490 * (1 + 0.03 * legs), level.vmax * (1 + 0.05 * legs)); this.onMat = false; this.h = 1; this.letGoAt = -9; this.a = norm(this.a);
       },
       draw(c) { scene(c, this, level); },
     });
