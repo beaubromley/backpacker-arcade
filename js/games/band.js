@@ -7,13 +7,15 @@ import { clock } from '../sound.js';
 const HORIZON = 190, HIT = 440, LOOK = 2.0, LEAD = 2.6, PX = 170, PLAYHEAD = 92;
 const midi = n => 440 * 2 ** ((n - 69) / 12);
 const PENT = [0, 3, 5, 7, 10];
-const PROGS = [[[45, 1], [41, 0], [48, 0], [43, 0]], [[45, 1], [43, 0], [41, 0], [40, 0]]];
+const PROGS = [[[45, 1], [41, 0], [48, 0], [43, 0]], [[45, 1], [43, 0], [41, 0], [40, 0]], [[40, 1], [36, 0], [43, 0], [38, 0]], [[47, 1], [43, 0], [40, 0], [45, 0]]];
 const GROOVES = [
   { kick: [0, 2], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
   { kick: [0, 1.5, 2], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
   { kick: [0, 0.5, 2, 2.75], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
+  { kick: [0, 0.75, 1.5, 2, 2.5], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], crashEvery: 4 },
+  { kick: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
 ];
-const BASS_PATS = [[[0, 0], [0.5, 0], [1.5, 0], [2, 7], [3, 5], [3.5, 7]], [[0, 0], [1, 0], [2, 12], [2.5, 10], [3, 7]], [[0, 0], [0.75, 0], [1.5, 7], [2, 0], [3, 12]]];
+const BASS_PATS = [[[0, 0], [0.5, 0], [1, 7], [1.5, 0], [2, 0], [2.5, 10], [3, 7], [3.5, 5]], [[0, 0], [1, 12], [1.5, 10], [2, 7], [3, 5], [3.5, 7]], [[0, 0], [0.5, 0], [1.5, 0], [2, 7], [3, 5], [3.5, 7]], [[0, 0], [1, 0], [2, 12], [2.5, 10], [3, 7]], [[0, 0], [0.75, 0], [1.5, 7], [2, 0], [3, 12]]];
 const KITS = {
   drums: [['KICK', '#e8412b'], ['SNARE', '#f5c542'], ['HAT', '#4aa0dc'], ['CRASH', '#5cbf6a']],
   bass: [['ROOT', '#e8412b'], ['5TH', '#f5c542'], ['7TH', '#4aa0dc'], ['OCT', '#5cbf6a']],
@@ -37,7 +39,7 @@ function compose(level, rand) {
     for (const o of groove.snare) full.drums.push({ b: b0 + o, k: 'snare' });
     for (const o of groove.hat) full.drums.push({ b: b0 + o, k: 'hat' });
     if (bar % 8 === 0) full.drums.push({ b: b0, k: 'crash' });
-    for (const [o, semi] of BASS_PATS[(sec + (level.seed ?? 0)) % 3]) full.bass.push({ b: b0 + o, semi, midi: root - 12 + semi });
+    for (const [o, semi] of BASS_PATS[(sec + (level.seed ?? 0)) % BASS_PATS.length]) full.bass.push({ b: b0 + o, semi, midi: root - 12 + semi });
     for (const r of riffs[bar % 4]) full.guitar.push({ b: b0 + r.off, deg: r.deg, midi: root + 12 + PENT[r.deg] });
     if (bar % 4 !== 3) { let o = rand() < 0.5 ? 0 : 1; while (o < 3.5) { const len = [1, 2, 1][Math.floor(rand() * 3)]; idx = clamp(idx + Math.floor(rand() * 5) - 2, 0, 9); const m = 57 + 12 * Math.floor(idx / 5) + PENT[idx % 5]; full.vox.push({ b: b0 + o, len: Math.min(len, 4 - o), p: (m - 57) / 22, midi: m }); o += len + (rand() < 0.5 ? 0 : 0.5); } }
     for (const iv of [0, minor ? 3 : 4, 7]) auto.pad.push({ b: b0, len: 4, midi: root + 12 + iv });
@@ -60,13 +62,30 @@ function playerNotes(level, song, rand) {
     for (const e of f.guitar) if (e.b % 1 === 0.5 && keep(dens * 0.8)) push(e.t, 2, 'guitar', midi(e.midi), 0.5);
     for (const e of f.vox) if (keep(dens)) push(e.t, 3, 'vox', midi(e.midi), e.d);
   }
+  // Guitar solos: whole bars of single notes walking up and down the five lanes, stair steps and zig-zags with the odd skip, and never a chord.
+  const isSolo = bar => level.mode === 'guitar' && level.solo && bar >= level.solo.from && (bar - level.solo.from) % level.solo.period < level.solo.len;
+  if (level.mode === 'guitar' && level.solo) {
+    const so = level.solo, step = so.step ?? 0.5, count = Math.floor(4 / step), prog = PROGS[level.prog ?? 0]; let lane = 2, dir = 1;
+    for (let bar = 0; bar < level.bars; bar++) {
+      if (!isSolo(bar)) continue;
+      const w0 = bar * 4 * song.beat, w1 = (bar + 1) * 4 * song.beat, root = prog[bar % 4][0];
+      for (let i = out.length - 1; i >= 0; i--) if (out[i].t >= w0 - 0.2 && out[i].t < w1 + 0.15) out.splice(i, 1);
+      for (let i = 0; i < count; i++) {
+        out.push({ t: w0 + i * step * song.beat, lane, kind: 'guitar', freq: midi(root + 12 + PENT[lane]), len: Math.max(0.12, step * song.beat * 0.9), hit: false, miss: false });
+        const prev = lane; if (rand() < 0.14) dir = -dir; lane += dir * (rand() < 0.18 ? 2 : 1);
+        if (lane > 4) { lane = 8 - lane; dir = -1; } if (lane < 0) { lane = -lane; dir = 1; }
+        if (lane === prev) lane = prev < 4 ? prev + 1 : prev - 1;
+        lane = Math.max(0, Math.min(4, lane));
+      }
+    }
+  }
   // Runs: stair steps up and down, zig-zags, skips and two-note hits, in the last two beats of some bars. They replace the plain notes there.
   if (level.runs && ['drums', 'bass', 'guitar'].includes(level.mode)) {
     const nl = level.mode === 'guitar' ? 5 : 4, step = level.runStep ?? 0.5, count = Math.floor(2 / step), kinds = ['kick', 'snare', 'hat', 'crash'], semis = [0, 7, 10, 12], prog = PROGS[level.prog ?? 0];
     const SKIPS = nl === 5 ? [[0, 3, 1, 4, 2], [4, 1, 3, 0, 2]] : [[0, 2, 1, 3], [3, 1, 2, 0], [0, 3, 1, 2]];
     const noteFor = (bar, lane, t) => { const root = prog[bar % 4][0]; return level.mode === 'guitar' ? { t, lane, kind: 'guitar', freq: midi(root + 12 + PENT[lane]), len: 0.4 } : level.mode === 'bass' ? { t, lane, kind: 'bass', freq: midi(root - 12 + semis[lane]), len: 0.3 } : { t, lane, kind: kinds[lane], freq: 0, len: kinds[lane] === 'crash' ? 0.6 : 0.2 }; };
     for (let bar = 0; bar < level.bars; bar++) {
-      if (bar % (level.runEvery ?? 4) !== (level.runEvery ?? 4) - 1) continue;
+      if (bar % (level.runEvery ?? 4) !== (level.runEvery ?? 4) - 1 || isSolo(bar)) continue;
       const w0 = (bar * 4 + 4 - count * step) * song.beat, w1 = (bar + 1) * 4 * song.beat, type = level.runs[Math.floor(rand() * level.runs.length)];
       for (let i = out.length - 1; i >= 0; i--) if (out[i].t >= w0 - 0.01 && out[i].t < w1 - 0.01) out.splice(i, 1);
       const seq = [];
@@ -89,7 +108,7 @@ function playerNotes(level, song, rand) {
 
 export default {
   id: 'band', title: 'Circuit Jam', tag: 'Rhythm', color: '#e0508a', deep: true, tapKey: false,
-  blurb: 'Join a robot band. Play drums, bass, guitar or vocals, then take on the whole band. Miss notes and the crowd turns on you.',
+  blurb: 'Join a robot band. Play drums, bass, guitar or vocals, shred a guitar solo, then take on the whole band. Miss notes and the crowd turns on you.',
   how: 'Tap lanes as the notes reach the glowing line, using two thumbs: never more than two notes at once, but expect stair steps, zig-zags and skips. In Voice Box, slide up and down to follow the pitch. Misses drain the CROWD bar and an empty bar fails the song. Overdrive fills as you hit notes, switches on by itself for double points, and protects you from failing.',
   keys: 'D F J K (and L for five lanes), or the arrow keys. In Voice Box use the up and down arrows.',
   levels: [
@@ -99,6 +118,10 @@ export default {
     { name: 'Voice Box', mode: 'vocals', bpm: 104, bars: 16, density: 1, groove: 0, seed: 0, stars: [500, 900, 1320] },
     { name: 'Full Circuit', mode: 'band', bpm: 116, bars: 20, density: 0.7, groove: 2, prog: 1, seed: 1, stars: [3300, 5900, 8500] },
     { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [4700, 8300, 12000] },
+    { name: 'Turbo Beat', mode: 'drums', bpm: 148, bars: 36, density: 0.9, groove: 3, prog: 2, seed: 3, runs: ['up', 'down', 'zig', 'skip'], runStep: 0.25, runEvery: 2, stars: [11000, 20000, 28500] },
+    { name: 'Solo Spotlight', mode: 'guitar', bpm: 126, bars: 28, density: 0.8, groove: 1, prog: 2, seed: 4, solo: { from: 2, period: 4, len: 2, step: 0.5 }, stars: [3100, 5600, 8000] },
+    { name: 'Shred Alley', mode: 'guitar', bpm: 150, bars: 34, density: 0.9, groove: 4, prog: 3, seed: 5, solo: { from: 1, period: 4, len: 3, step: 0.25 }, stars: [9300, 16700, 24000] },
+    { name: 'Overdrive Finale', mode: 'band', bpm: 164, bars: 40, density: 0.85, groove: 3, prog: 3, seed: 6, stars: [9000, 16000, 23000] },
   ].map(l => ({ ...l, seconds: Math.ceil(LEAD + l.bars * 4 * 60 / l.bpm + 1.8) })),
   make(level, rand) {
     const song = compose(level, rand), vocals = level.mode === 'vocals', kit = KITS[level.mode] ?? KITS.band, n = kit.length;
