@@ -1,6 +1,6 @@
 # Backpacker Arcade
 
-A low-poly browser arcade: **24 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
+A low-poly browser arcade: **26 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
 Family friendly, made for ages 10 and up, no sign-up, no ads, no accounts. It is a plain static site (HTML, CSS and ES modules),
 so it runs on a phone, a laptop, or any static host.
 
@@ -25,6 +25,8 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Lily Leap | Action | A frog crosses traffic and a river to fill the lily pads |
 | Dodge Arena | Action | Survive a ring of incoming dodgeballs |
 | Snip Shop | Skill | A salon with scissors, clippers, brush, dryer, curlers, sprayer and dye |
+| Polish Parlor | Skill | A nail salon: file, polish, gems and top coat |
+| Cupcake Cafe | Skill | A bakery: batter, frosting, sprinkles and toppers |
 | Bullseye | Skill | Archery with wind, sway and a breath meter |
 | Claw Grab | Skill | A claw machine where big prizes slip |
 | Deep Sea Haul | Skill | Fish from a boat, avoid jellyfish and sharks |

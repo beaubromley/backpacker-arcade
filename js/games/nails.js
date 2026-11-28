@@ -1,0 +1,205 @@
+// Polish Parlor: a nail salon. Read the order card, pick tools from the bar and give the customer a manicure:
+// file the tips smooth, paint every nail without smudging, stick on gems, and finish with a shiny top coat.
+import { shade, poly, gem, beam, gradient, words, shadow } from '../lowpoly.js';
+import { W, H, base, clamp, BAD, GREAT } from '../kit.js';
+
+const BAR_Y = 474, SLOT = 52, DONE = { x: 304, w: 52 };
+const NAILS = [[62, 292, 37, 47], [121, 238, 33, 43], [180, 216, 33, 44], [239, 236, 33, 43], [298, 286, 31, 40]]; // x, tip y, half... see nailGeo
+const GX = 6, GY = 8;
+const COLORS = ['#e0508a', '#6d4fa3', '#2fa3b5', '#e8a02c', '#c8412b', '#3fae5a', '#f4efe3', '#2a2f3d'];
+const COLOR_NAME = { '#e0508a': 'Pink', '#6d4fa3': 'Purple', '#2fa3b5': 'Teal', '#e8a02c': 'Gold', '#c8412b': 'Red', '#3fae5a': 'Green', '#f4efe3': 'White', '#2a2f3d': 'Black' };
+const GEMS = ['#7fd0ff', '#ff9ac9', '#ffe06a'];
+const TOOLS = ['file', 'polish', 'gem', 'topcoat'];
+const WORD = { file: 'File', polish: 'Polish', gem: 'Gems', topcoat: 'Shine' };
+const JOBS = { shape: ['File', 'file'], color: ['Polish', 'polish'], gems: ['Gems', 'gem'], shine: ['Shine', 'topcoat'] };
+const RADIUS = { file: 12, polish: 9, gem: 10, topcoat: 15 };
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+
+// Where a nail sits: centre x, bottom y, half width and height.
+const nailGeo = i => { const [x, tip, hw, h] = NAILS[i]; return { x, top: tip, bottom: tip + h * 0.9, hw: hw * 0.5, h: h * 0.9 }; };
+const inNail = (i, x, y) => { const n = nailGeo(i), dx = Math.abs(x - n.x) / n.hw; if (dx > 1 || y > n.bottom) return false; return y >= n.top + n.hw * 0.9 * (1 - Math.sqrt(1 - dx * dx)); };
+// The outline: straight sides, a round tip. A rough tip has zig-zag chips along it.
+function nailPoints(i, rough) {
+  const n = nailGeo(i), pts = [[n.x - n.hw, n.bottom]];
+  for (let k = 0; k <= 12; k++) { const t = -1 + k / 6, dx = t * n.hw, round = n.top + n.hw * 0.9 * (1 - Math.sqrt(Math.max(0, 1 - t * t))); pts.push([n.x + dx, round + (k % 2 ? 1 : -1) * rough * 3.6 * (0.5 + (k * 37 % 5) / 5)]); }
+  pts.push([n.x + n.hw, n.bottom]); return pts;
+}
+
+export default {
+  id: 'nails', title: 'Polish Parlor', tag: 'Skill', color: '#e0508a', deep: true,
+  blurb: 'Run a nail salon. File the tips, paint every nail without smudging, add sparkly gems and a shiny top coat.',
+  how: 'Read the order card at the top: each picture is a tool and what it is for. Pick the tool from the bar, drag to file and paint, tap to place gems, then tap the tick when you are done.',
+  keys: 'Mouse or touch. Keys 1 to 4 pick tools, Enter finishes.',
+  levels: [
+    { name: 'First Manicure', who: 'Maya', skin: '#e8b58e', jobs: { shape: 1, color: '#e0508a' }, seconds: 75, stars: [400, 650, 830] },
+    { name: 'Shiny Coat', who: 'Zoe', skin: '#a8714a', jobs: { color: '#6d4fa3', shine: 1 }, seconds: 75, stars: [410, 660, 842] },
+    { name: 'Sparkle Time', who: 'Lily', skin: '#f0c9a5', jobs: { shape: 1, color: '#2fa3b5', gems: 1, shine: 1 }, seconds: 100, stars: [420, 670, 854] },
+    { name: 'Rainbow Fingers', who: 'Ava', skin: '#d99d73', jobs: { color: ['#e0508a', '#e8a02c', '#3fae5a', '#2fa3b5', '#6d4fa3'], shine: 1 }, seconds: 110, stars: [430, 680, 866] },
+    { name: 'Grand Gala', who: 'Priya', skin: '#8f5f44', jobs: { shape: 1, color: '#f4efe3', gems: 2, shine: 1 }, seconds: 120, stars: [440, 690, 878] },
+  ],
+  make(level, rand) {
+    const jobs = Object.keys(level.jobs), tools = TOOLS.filter(t => jobs.some(j => JOBS[j][1] === t)), target = i => Array.isArray(level.jobs.color) ? level.jobs.color[i] : level.jobs.color;
+    const swatches = level.jobs.color ? [...new Set([...(Array.isArray(level.jobs.color) ? level.jobs.color : [level.jobs.color]), ...COLORS])].slice(0, Array.isArray(level.jobs.color) ? 6 : 5).sort((a, b) => COLORS.indexOf(a) - COLORS.indexOf(b)) : [];
+    const rough = NAILS.map(() => level.jobs.shape ? 0.8 + rand() * 0.2 : 0), cells = NAILS.map(() => new Array(GX * GY).fill(null)), shine = NAILS.map(() => 0), gems = NAILS.map(() => []);
+    const need = typeof level.jobs.gems === 'number' ? level.jobs.gems : 0, slot = Math.min(SLOT, Math.floor((DONE.x - 8) / tools.length));
+    const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+    // Which cells of a nail are really nail (the corners of the grid are skin).
+    const cellPos = (i, k) => { const n = nailGeo(i), cx = k % GX, cy = Math.floor(k / GX); return [n.x - n.hw + (cx + 0.5) * (2 * n.hw / GX), n.top + (cy + 0.5) * (n.h / GY)]; };
+    const live = NAILS.map((_, i) => Array.from({ length: GX * GY }, (_, k) => k).filter(k => inNail(i, ...cellPos(i, k))));
+    const g = base({
+      level, jobs, tools, swatches, slot, rough, cells, shine, gems, live, cellPos, tool: tools[0], pos: { x: 180, y: 140 }, using: false, last: null, colorPick: swatches[0] ?? COLORS[0],
+      smudges: [], smudgeN: 0, smudgeAt: -9, done: {}, final: false, tick: 0, snipAt: -9, mood: 'calm', hint: '', hintAt: -9,
+      measure(job) {
+        switch (job) {
+          case 'shape': return clamp(1 - avg(rough) * 1.05, 0, 1);
+          case 'color': return clamp(avg(NAILS.map((_, i) => live[i].filter(k => cells[i][k] === target(i)).length / live[i].length)) * 1.04, 0, 1);
+          case 'gems': return avg(NAILS.map((_, i) => Math.min(1, gems[i].length / Math.max(1, need))));
+          case 'shine': return clamp(avg(NAILS.map((_, i) => shine[i] * (level.jobs.color ? live[i].filter(k => cells[i][k]).length / live[i].length : 1))) * 1.05, 0, 1);
+        }
+      },
+      calc() { let s = 0, w = 0; for (const j of jobs) { s += this.measure(j); w++; } return Math.max(0, Math.round(900 * s / w - this.smudgeN * 30)); },
+      hud() { return `Jobs ${Object.values(this.done).filter(Boolean).length}/${jobs.length}`; },
+      lock() {
+        const left = Math.max(0, (level.seconds - this.now) / level.seconds), m = this.calc() / 900;
+        this.final = true; this.using = false; this.score = Math.round(this.calc() + 100 * left * clamp(m, 0, 1));
+        this.say(m >= 0.85 ? 'Gorgeous!' : m >= 0.5 ? 'Nice nails!' : 'Hmm...', m >= 0.5 ? '#1f7a4a' : BAD); this.sfx(m >= 0.5 ? 'win' : 'buzz'); this.outro = 1.4;
+        if (m >= 0.85) this.fx.burst(this.now, 180, 200, ['#ff9ac9', '#ffe06a', '#7fd0ff', '#ffffff'], { n: 26, speed: 220 });
+      },
+      pick(t) { if (tools.includes(t) && t !== this.tool) { this.tool = t; this.using = false; this.sfx('click'); } },
+      place(x, y) { this.pos.x = clamp(x, 0, W); this.pos.y = clamp(y - (this.touch ? 44 : 0), 0, H - 12); },
+      hover(x, y) { if (!this.finished) this.place(x, y); },
+      down(x, y) {
+        if (y >= BAR_Y - 2) { if (x >= DONE.x) return this.end(true); return this.pick(tools[Math.floor((x - 4) / slot)]); }
+        if (this.tool === 'polish' && y > BAR_Y - 44) { const k = Math.floor((x - 8) / 40); if (swatches[k]) { this.colorPick = swatches[k]; this.sfx('click'); } return; }
+        this.using = true; this.place(x, y); this.last = { ...this.pos }; this.stroke(this.pos.x, this.pos.y, 0, true);
+      },
+      move(x, y) {
+        if (!this.using) return this.place(x, y);
+        this.place(x, y); const a = this.last, b = this.pos, d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(d / 3));
+        for (let k = 1; k <= n; k++) this.stroke(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, d / n, false);
+        this.last = { ...b };
+      },
+      up() { this.using = false; },
+      key(code, on) { if (!on) return; if (code === 'Enter') return this.end(true); const n = /^Digit(\d)$/.exec(code); if (n) this.pick(tools[n[1] - 1]); },
+      stroke(px, py, moved, fresh) {
+        const tool = this.tool, R = RADIUS[tool];
+        if (tool === 'file') {
+          for (let i = 0; i < NAILS.length; i++) { const n = nailGeo(i); if (rough[i] > 0 && Math.abs(px - n.x) < n.hw + R && py > n.top - R && py < n.top + n.hw * 1.6) { rough[i] = Math.max(0, rough[i] - moved * 0.009); if (moved > 1.5 && this.now - this.snipAt > 0.09) { this.snipAt = this.now; this.sfx('brush'); } } }
+        } else if (tool === 'polish') {
+          const col = this.colorPick; let painted = 0, skin = 0;
+          for (let i = 0; i < NAILS.length; i++) {
+            const n = nailGeo(i); if (Math.abs(px - n.x) > n.hw + R + 6 || py < n.top - R - 6 || py > n.bottom + R + 6) continue;
+            for (const k of live[i]) { const [cx, cy] = cellPos(i, k); if (Math.hypot(cx - px, cy - py) < R) { if (cells[i][k] !== col) painted++; cells[i][k] = col; } }
+            // Brush over the edge of the nail, onto skin or a neighbour: a smudge.
+            if (Math.hypot(px - n.x, py - (n.top + n.h / 2)) < n.h) { /* near this nail */ }
+          }
+          let onNail = false; for (let i = 0; i < NAILS.length; i++) if (inNail(i, px, py)) onNail = true;
+          let nearNail = false; for (let i = 0; i < NAILS.length; i++) { const n = nailGeo(i); if (Math.abs(px - n.x) < n.hw + R + 6 && py > n.top - R - 6 && py < n.bottom + R + 6) nearNail = true; }
+          if (!onNail && nearNail && this.now - this.smudgeAt > 0.35) { this.smudgeAt = this.now; this.smudgeN++; this.smudges.push({ x: px, y: py, col, r: 5 + rand() * 3 }); this.mood = 'ouch'; this.say('Smudge!', BAD); this.sfx('hit'); }
+          if (painted && this.now - this.snipAt > 0.1) { this.snipAt = this.now; this.sfx('dye'); }
+          void skin;
+        } else if (tool === 'topcoat') {
+          for (let i = 0; i < NAILS.length; i++) if (inNail(i, px, py) || (Math.abs(px - nailGeo(i).x) < nailGeo(i).hw && Math.abs(py - (nailGeo(i).top + nailGeo(i).h / 2)) < nailGeo(i).h / 2 + R)) { shine[i] = Math.min(1, shine[i] + moved * 0.012 + (fresh ? 0.02 : 0)); }
+        } else if (tool === 'gem' && fresh) {
+          for (let i = 0; i < NAILS.length; i++) if (inNail(i, px, py) && gems[i].length < 4) { gems[i].push({ x: px, y: py, col: GEMS[(gems[i].length + i) % 3] }); this.sfx('ding'); this.fx.burst(this.now, px, py, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 }); return; }
+          this.say2('Tap on a nail'); 
+        }
+      },
+      say2(t) { if (this.now - this.hintAt > 2) { this.hintAt = this.now; this.hint = t; } },
+      update() {
+        this.tick++;
+        if (!this.final && this.tick % 6 === 0) {
+          this.score = this.calc();
+          for (const j of jobs) if (!this.done[j] && this.measure(j) >= (j === 'color' ? 0.85 : 0.9)) { this.done[j] = true; this.say(`${JOBS[j][0]} done!`); this.sfx('ding'); }
+        }
+      },
+      draw(c) { scene(c, this, level); },
+    });
+    return g;
+  },
+};
+
+function drawTool(c, tool, t, on, color) {
+  const OUT = '#1d1b16', out = (col, pts) => { c.lineJoin = 'round'; c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); c.lineWidth = 2; c.strokeStyle = OUT; c.stroke(); };
+  switch (tool) {
+    case 'file': {
+      const sw = on ? Math.sin(t * 30) * 2 : 0; c.save(); c.translate(sw, 0);
+      out('#e9d9b8', [[-9, 0], [9, 0], [8, -86], [-8, -86]]); poly(c, '#c9b88f', [[0, 0], [9, 0], [8, -86], [0, -86]]);
+      for (let k = 0; k < 9; k++) beam(c, '#a8966b', -7, -8 - k * 9, 7, -8 - k * 9, 1.2, 1.2);
+      out('#e0508a', [[-9, -60], [9, -60], [9, -88], [-9, -88]]); c.restore(); break;
+    }
+    case 'polish':
+      out('#2a2f3d', [[-3, 0], [3, 0], [3, -34], [-3, -34]]); out('#cfd5df', [[-1.5, 0], [1.5, 0], [1, -20], [-1, -20]]); gem(c, color, 0, 3, 2.4, 3, { sides: 6, depth: 0 });
+      out('#2a2f3d', [[-9, -34], [9, -34], [9, -52], [-9, -52]]);
+      out(color, [[-15, -52], [15, -52], [16, -90], [-16, -90]]); poly(c, shade(color, 0.3), [[-15, -52], [-4, -52], [-4, -90], [-16, -90]]);
+      out('#f6fbff', [[-9, -64], [9, -64], [9, -80], [-9, -80]]); break;
+    case 'gem':
+      gem(c, '#ffe06a', 0, -4, 11, 11, { sides: 6, depth: 0.4 }); gem(c, '#ffffff', -3, -7, 3, 3, { sides: 5, depth: 0 });
+      out('#e8d9b0', [[-4, -14], [4, -14], [3, -56], [-3, -56]]); out('#d9577f', [[-10, -56], [10, -56], [8, -90], [-8, -90]]); break;
+    case 'topcoat':
+      out('#2a2f3d', [[-3, 0], [3, 0], [3, -30], [-3, -30]]); out('#cfd5df', [[-9, -30], [9, -30], [9, -42], [-9, -42]]);
+      out('#bfe9ff', [[-14, -42], [14, -42], [15, -88], [-15, -88]]); poly(c, '#eefaff', [[-14, -42], [-4, -42], [-4, -88], [-15, -88]]);
+      for (let k = 0; k < 3; k++) star4(c, -6 + k * 7, -58 - k * 10, 4); break;
+  }
+  if (on && tool === 'topcoat') for (let k = 0; k < 4; k++) { const u = (t * 3 + k * 0.25) % 1; c.globalAlpha = 1 - u; star4(c, (k - 1.5) * 8, 4 + u * 24, 3.4); } c.globalAlpha = 1;
+}
+function star4(c, x, y, r) { poly(c, '#ffffff', [[x, y - r], [x + r * 0.3, y - r * 0.3], [x + r, y], [x + r * 0.3, y + r * 0.3], [x, y + r], [x - r * 0.3, y + r * 0.3], [x - r, y], [x - r * 0.3, y - r * 0.3]]); }
+
+function scene(c, g, level) {
+  const t = g.now, skin = level.skin;
+  // A pink parlor: wall, shelf of polish, table.
+  c.fillStyle = gradient(c, 0, 420, '#f5c9d8', '#f0a9c2'); c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 7; i++) poly(c, i % 2 ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.04)', [[i * 60 - 20, 0], [i * 60 + 24, 0], [i * 60 - 6, 420]]);
+  poly(c, '#8a5a3a', [[14, 128], [130, 128], [134, 138], [10, 138]]);
+  COLORS.slice(0, 5).forEach((col, i) => { poly(c, shade(col, -0.35), [[22 + i * 22, 125], [34 + i * 22, 125], [34 + i * 22, 112], [22 + i * 22, 112]]); poly(c, col, [[20 + i * 22, 112], [36 + i * 22, 112], [34 + i * 22, 96], [22 + i * 22, 96]]); poly(c, '#2a2f3d', [[25 + i * 22, 96], [31 + i * 22, 96], [31 + i * 22, 88], [25 + i * 22, 88]]); });
+  poly(c, '#fff2f6', [[0, 400], [W, 400], [W, H], [0, H]]); poly(c, '#f7d7e2', [[0, 400], [W, 400], [W, 408], [0, 408]]);
+  // The hand: a palm and five fingers (a towel under it).
+  poly(c, '#ffffff', [[16, 330], [344, 330], [352, 474], [8, 474]]); poly(c, '#f2e6ec', [[16, 330], [344, 330], [348, 344], [12, 344]]);
+  const fing = [[62, 292, 40], [121, 238, 38], [180, 216, 38], [239, 236, 38], [298, 286, 35]];
+  poly(c, shade(skin, -0.06), [[26, 380], [60, 330], [300, 330], [338, 372], [330, 474], [34, 474]]);
+  fing.forEach(([x, tip, w]) => { poly(c, shade(skin, -0.05), [[x - w / 2, 350], [x - w / 2, tip + 18], [x, tip - 6], [x + w / 2, tip + 18], [x + w / 2, 350]]); gem(c, skin, x, tip + 14, w / 2, w / 2.2, { sides: 10, depth: 0.12 }); poly(c, shade(skin, 0.08), [[x - w / 2 + 3, 350], [x - w / 2 + 3, tip + 20], [x - w / 2 + 11, tip + 12], [x - w / 2 + 11, 350]]); });
+  for (let i = 0; i < 5; i++) {
+    const n = nailGeo(i), pts = nailPoints(i, g.rough[i]);
+    poly(c, '#f4cfc4', pts);
+    c.save(); c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.clip();
+    for (const k of g.live[i]) { const col = g.cells[i][k]; if (!col) continue; const [cx, cy] = g.cellPos(i, k); c.fillStyle = col; c.fillRect(cx - n.hw / GX - 0.6, cy - n.h / GY / 2 - 0.6, 2 * n.hw / GX + 1.2, n.h / GY + 1.2); }
+    c.globalAlpha = 0.18; poly(c, '#ffffff', [[n.x - n.hw, n.top], [n.x - n.hw * 0.2, n.top], [n.x - n.hw * 0.8, n.bottom], [n.x - n.hw, n.bottom]]); c.globalAlpha = 1;
+    if (g.shine[i] > 0.02) { c.globalAlpha = Math.min(0.85, g.shine[i] * 0.8); poly(c, '#ffffff', [[n.x - n.hw * 0.7, n.top + 4], [n.x - n.hw * 0.25, n.top + 2], [n.x - n.hw * 0.55, n.bottom - 4], [n.x - n.hw * 0.75, n.bottom - 4]]); gem(c, '#ffffff', n.x + n.hw * 0.4, n.top + n.h * 0.3, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1; }
+    c.restore();
+    c.lineWidth = 1.6; c.strokeStyle = 'rgba(120,70,60,.45)'; c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.stroke();
+    for (const gm of g.gems[i]) { gem(c, gm.col, gm.x, gm.y, 6, 6, { sides: 6, depth: 0.4 }); star4(c, gm.x - 2, gm.y - 2, 2); }
+  }
+  for (const s of g.smudges) { c.globalAlpha = 0.8; gem(c, s.col, s.x, s.y, s.r, s.r * 0.8, { sides: 7, depth: 0 }); } c.globalAlpha = 1;
+  // Header: customer and the order card, pictures with words.
+  words(c, `${level.who}: ${level.name}`, 180, 24, 17, '#fffaf0', '#8a2f5a');
+  const jobs = g.jobs, cw = Math.min(58, (W - 16) / jobs.length - 4), x0 = 180 - (jobs.length * (cw + 4) - 4) / 2;
+  jobs.forEach((j, k) => {
+    const x = x0 + k * (cw + 4), done = g.done[j], tool = JOBS[j][1], col = j === 'color' ? (Array.isArray(level.jobs.color) ? level.jobs.color[0] : level.jobs.color) : '#e0508a';
+    poly(c, done ? '#1f7a4a' : 'rgba(80,30,60,.82)', [[x, 32], [x + cw, 32], [x + cw, 94], [x, 94]]);
+    c.save(); c.translate(x + cw / 2, 72); c.scale(0.4, 0.4); drawTool(c, tool, 0, false, col); c.restore();
+    if (j === 'color' && Array.isArray(level.jobs.color)) level.jobs.color.forEach((cc, q) => { c.fillStyle = cc; c.beginPath(); c.arc(x + 8 + q * 11, 40, 4.4, 0, 7); c.fill(); });
+    else if (j === 'color') { c.fillStyle = col; c.beginPath(); c.arc(x + cw - 9, 42, 6, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 1.4; c.stroke(); }
+    if (j === 'gems') words(c, `x${typeof level.jobs.gems === 'number' ? level.jobs.gems : 1}`, x + cw - 10, 44, 11, '#ffe06a');
+    words(c, JOBS[j][0], x + cw / 2, 89, 10, '#fffaf0');
+    c.fillStyle = done ? '#7ae0a4' : '#ffd45c'; c.fillRect(x + 2, 91, (cw - 4) * g.measure(j), 2.5);
+    if (done) { c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + cw - 18, 56); c.lineTo(x + cw - 12, 62); c.lineTo(x + cw - 3, 48); c.stroke(); }
+  });
+  if (!g.final) {
+    const { x, y } = g.pos, on = g.using;
+    c.save(); c.translate(x, y); drawTool(c, g.tool, t, on, g.colorPick); c.restore();
+    c.lineWidth = 1.6; c.strokeStyle = on ? '#ffd45c' : 'rgba(255,255,255,.7)'; c.setLineDash([4, 4]); c.beginPath(); c.arc(x, y, RADIUS[g.tool], 0, 7); c.stroke(); c.setLineDash([]);
+    if (g.tool === 'polish') g.swatches.forEach((col, k) => {
+      const sx = 8 + k * 40, sel = col === g.colorPick; poly(c, sel ? '#ffffff' : '#1d1b16', [[sx - 3, BAR_Y - 44], [sx + 35, BAR_Y - 44], [sx + 35, BAR_Y - 10], [sx - 3, BAR_Y - 10]]); poly(c, col, [[sx, BAR_Y - 41], [sx + 32, BAR_Y - 41], [sx + 32, BAR_Y - 13], [sx, BAR_Y - 13]]); words(c, COLOR_NAME[col], sx + 16, BAR_Y - 22, 8.5, col === '#f4efe3' || col === '#e8a02c' ? '#1d1b16' : '#ffffff');
+    });
+    poly(c, 'rgba(60,20,45,.9)', [[0, BAR_Y - 2], [W, BAR_Y - 2], [W, H], [0, H]]);
+    g.tools.forEach((tool, k) => {
+      const sx = 4 + k * g.slot, sel = tool === g.tool; poly(c, sel ? '#ffd45c' : '#5a2c4a', [[sx, BAR_Y + 2], [sx + g.slot - 3, BAR_Y + 2], [sx + g.slot - 3, H - 4], [sx, H - 4]]);
+      words(c, WORD[tool], sx + (g.slot - 3) / 2, H - 10, 10, sel ? '#1d1b16' : '#f6dce8');
+      c.save(); c.translate(sx + (g.slot - 3) / 2, H - 20); c.scale(0.27, 0.27); drawTool(c, tool, 0, false, g.colorPick); c.restore();
+    });
+    c.strokeStyle = '#fffaf0'; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round'; poly(c, Object.keys(g.jobs).length && g.jobs.every(j => g.done[j]) ? '#1f7a4a' : '#e8604c', [[DONE.x, BAR_Y + 2], [DONE.x + DONE.w, BAR_Y + 2], [DONE.x + DONE.w, H - 4], [DONE.x, H - 4]]);
+    c.beginPath(); c.moveTo(DONE.x + 12, BAR_Y + 22); c.lineTo(DONE.x + 23, BAR_Y + 33); c.lineTo(DONE.x + 41, BAR_Y + 12); c.stroke(); words(c, 'DONE', DONE.x + DONE.w / 2, BAR_Y + 46, 11, '#fffaf0');
+    if (t - g.hintAt < 2) words(c, g.hint, 180, 172, 15, '#fffaf0', '#8a2f5a');
+    else if (t < 6) { c.globalAlpha = clamp(6 - t, 0, 1); words(c, 'Pick a tool, then work on the nails', 180, 172, 14, '#fffaf0', '#8a2f5a'); c.globalAlpha = 1; }
+  }
+}
