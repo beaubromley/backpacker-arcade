@@ -1,256 +1,266 @@
-// Monster Smash: drive a big truck over car rows and off ramps. Crush, fly, flip, and cross the finish line.
-import { shade, poly, gem, beam, gradient, sky, ridge, cloud, shadow, words } from '../lowpoly.js';
-import { W, H, base, clamp, lerp, wrap, random, GOOD, BAD, GREAT } from '../kit.js';
+// Monster Smash: a 3D stadium. Drive a monster truck from behind, crush cars, launch off ramps, and land flips, rolls and spins.
+import { shade, poly, gem, gradient, words } from '../lowpoly.js';
+import { makeCamera, project, Scene3D, box, wheel, wedge, xform } from '../mesh.js';
+import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
 
-const S = 0.8, GROUND = 430, GRAV = 900, SCREEN_X = 110;
-const R = 13, WB = 27, AXLE = 11, INERTIA = 2100, CAR_W = 52, CAR_H = 22, FLAT = 7;
-const smooth = u => { const v = clamp(u, 0, 1); return v * v * (3 - 2 * v); };
-
-const PALETTES = {
-  yard: { top: '#8fcbe8', bottom: '#fde7c4', far: '#b9a58f', near: '#9c7e62', dirt: '#a8794b', grass: '#6aa14f' },
-  desert: { top: '#f5b36b', bottom: '#fde3b0', far: '#e49a6c', near: '#c9785a', dirt: '#d9a064', grass: '#c8b05a' },
-  quarry: { top: '#9fb4c6', bottom: '#e1e8ee', far: '#8fa1b3', near: '#6f8195', dirt: '#8a7f78', grass: '#7d9a6e' },
-  canyon: { top: '#e98a64', bottom: '#fbd5a0', far: '#c4624a', near: '#9e4a3b', dirt: '#b5654a', grass: '#b08d4e' },
-  stadium: { top: '#1f2547', bottom: '#4b4f87', far: '#343a6b', near: '#2a2f58', dirt: '#6a4a38', grass: '#4f8f5a' },
-};
+const TAU = Math.PI * 2, GRAV = 42, A = 170, B = 250, WALL = 6;
+const norm = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
+const CAR_COLORS = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f08a3c', '#e8e8ee'];
+const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea'];
 
 export default {
   id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
-  blurb: 'Crush cars, launch off ramps and land backflips in a huge truck. Spend gems to upgrade it.',
-  how: 'Hold the right side to drive and tilt back in the air. Hold the left side to brake and tilt forward.',
-  keys: 'Right arrow or D to drive, left arrow or A to brake. Do not land on the roof.',
+  blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
+  how: 'Drag left and right to steer. In the air, drag to flip and roll. Tap HOP, hold BRAKE for drifts, hold NITRO to blast.',
+  keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up and down to flip, left and right to roll, X to spin.',
   levels: [
-    { name: 'Junkyard Jam', length: 6000, seconds: 80, pal: 'yard', jump: 0.2, row: 0.55, rampH: 30, rowMax: 4, stars: [1800, 3600, 5400] },
-    { name: 'Dirt Derby', length: 8000, seconds: 90, pal: 'desert', jump: 0.3, row: 0.5, rampH: 48, rowMax: 5, stars: [3000, 6000, 9000] },
-    { name: 'Quarry Crush', length: 10000, seconds: 100, pal: 'quarry', jump: 0.35, row: 0.45, rampH: 60, rowMax: 6, stars: [3000, 6000, 9000] },
-    { name: 'Canyon Run', length: 12000, seconds: 110, pal: 'canyon', jump: 0.4, row: 0.4, rampH: 72, rowMax: 7, stars: [3500, 7000, 10500] },
-    { name: 'Stadium Showdown', length: 14000, seconds: 120, pal: 'stadium', jump: 0.45, row: 0.4, rampH: 84, rowMax: 8, stars: [4800, 9600, 14400] },
+    { name: 'Warm-Up Lap', ramps: 3, groups: 3, hills: 2, mega: 0, seconds: 90, stars: [2000, 5000, 9000] },
+    { name: 'Car Crusher', ramps: 3, groups: 7, hills: 2, mega: 0, seconds: 90, stars: [2500, 5500, 9500] },
+    { name: 'Mega Ramp Show', ramps: 3, groups: 4, hills: 3, mega: 2, seconds: 90, stars: [2500, 5500, 9500] },
+    { name: 'Night Stadium', ramps: 4, groups: 6, hills: 3, mega: 1, night: true, seconds: 90, stars: [2500, 5500, 10000] },
+    { name: 'Grand Finale', ramps: 5, groups: 7, hills: 4, mega: 2, night: true, seconds: 100, stars: [2500, 6000, 11000] },
   ],
   upgrades: [
     { id: 'engine', name: 'Engine', desc: 'More power and a higher top speed.', max: 5, cost: l => [30, 60, 100, 160, 240][l] },
-    { id: 'tires', name: 'Big tires', desc: 'More grip on dirt and steep ramps.', max: 5, cost: l => [25, 50, 90, 140, 200][l] },
-    { id: 'shocks', name: 'Shocks', desc: 'Softer landings and less bottoming out.', max: 5, cost: l => [25, 50, 90, 140, 200][l] },
+    { id: 'tires', name: 'Big tires', desc: 'More grip, so tighter turns and fewer slides.', max: 5, cost: l => [25, 50, 90, 140, 200][l] },
+    { id: 'shocks', name: 'Shocks', desc: 'Forgiving landings, even when you come down crooked.', max: 5, cost: l => [25, 50, 90, 140, 200][l] },
+    { id: 'nitro', name: 'Nitro tank', desc: 'A bigger tank that refills faster.', max: 5, cost: l => [25, 50, 90, 140, 200][l] },
   ],
   make(level, rand, up = {}) {
-    const eng = up.engine ?? 0, tir = up.tires ?? 0, shk = up.shocks ?? 0;
-    const power = 560 * (1 + 0.12 * eng), mu = 1.15 * (1 + 0.07 * tir), kS = 62, cS = 7 + 1.4 * shk, cap = 13 + 2.5 * shk;
-    // ---- The course: ramps, hills, and rows of cars, laid out from the seed.
-    const feats = [], cars = [], carColors = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f08a3c', '#eaeaea'];
-    const addRow = (x0, n) => { for (let k = 0; k < n; k++) cars.push({ x: x0 + k * (CAR_W + 6), color: carColors[Math.floor(rand() * carColors.length)], crushed: -1, kind: Math.floor(rand() * 3) }); return x0 + n * (CAR_W + 6); };
-    let x = 520;
-    while (x < level.length - 500) {
-      const roll = rand();
-      if (roll < level.jump) {
-        const h = 24 + rand() * level.rampH, len = h * 3.4, span = len + 26 + h * 1.15;
-        feats.push({ k: 'ramp', x, len, h, span });
-        const n = 2 + Math.floor(rand() * 3 + level.rowMax / 3);
-        x = addRow(x + span + 14, n) + 160 + rand() * 120;
-      } else if (roll < level.jump + level.row) x = addRow(x, 2 + Math.floor(rand() * (level.rowMax - 1))) + 200 + rand() * 160;
-      else { const h = 18 + rand() * 30, w = 150 + rand() * 90; feats.push({ k: 'hill', x, len: w, h }); x += w + 220 + rand() * 120; }
+    const eng = up.engine ?? 0, tir = up.tires ?? 0, shk = up.shocks ?? 0, nit = up.nitro ?? 0;
+    const maxS = 64 * (1 + 0.07 * eng), accel = 52 * (1 + 0.1 * eng), grip = 6 * (1 + 0.1 * tir), tol = 0.75 + 0.1 * shk, tank = 100 + 20 * nit;
+    // ---- The arena: ramps, car piles and dirt hills, laid out from the seed.
+    const ramps = [], cars = [], hills = [], taken = [[0, -B + 60, 50]];
+    const free = (x, z, r) => taken.every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) > r + tr);
+    const spot = r => { for (let i = 0; i < 60; i++) { const x = (rand() * 2 - 1) * (A - 40), z = (rand() * 2 - 1) * (B - 50); if (free(x, z, r)) { taken.push([x, z, r]); return [x, z]; } } return null; };
+    for (let i = 0; i < level.ramps + level.mega; i++) { const mega = i >= level.ramps, h = mega ? 20 + rand() * 6 : 8 + rand() * 6, p = spot(mega ? 70 : 46); if (p) ramps.push({ x: p[0], z: p[1], yaw: (rand() < 0.5 ? 0 : Math.PI) + (rand() - 0.5) * 0.5, w: mega ? 34 : 26, len: h * 3.4, h, mega }); }
+    for (let i = 0; i < level.hills; i++) { const p = spot(30); if (p) hills.push({ x: p[0], z: p[1], r: 24 + rand() * 12, h: 4 + rand() * 3 }); }
+    for (let i = 0; i < level.groups; i++) {
+      const p = spot(36); if (!p) continue; const yaw = (rand() - 0.5) * 1.2 + (rand() < 0.5 ? 0 : Math.PI / 2), n = 3 + Math.floor(rand() * 4), pyramid = rand() < 0.35;
+      for (let k = 0; k < n; k++) cars.push({ x: p[0] + Math.cos(yaw) * (k - n / 2) * 7, z: p[1] - Math.sin(yaw) * (k - n / 2) * 7, yaw: yaw + Math.PI / 2, y: 0, color: CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)], crushed: -1 });
+      if (pyramid) for (let k = 1; k < n - 1; k++) cars.push({ x: p[0] + Math.cos(yaw) * (k - n / 2) * 7, z: p[1] - Math.sin(yaw) * (k - n / 2) * 7, yaw: yaw + Math.PI / 2, y: 4.6, color: CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)], crushed: -1 });
     }
-    const terrain = px => {
+    const terrain = (x, z) => {
       let h = 0;
-      for (const f of feats) {
-        const d = px - f.x;
-        if (d < 0 || d > (f.span ?? f.len)) continue;
-        if (f.k === 'ramp') h += d <= f.len ? f.h * d / f.len : d <= f.len + 26 ? f.h : f.h * (1 - (d - f.len - 26) / (f.h * 1.15));
-        else h += f.h * Math.sin(Math.PI * d / f.len) ** 2;
-      }
-      return GROUND - h;
-    };
-    // Height of the cars at a point. Physics sees a car flat the moment it is crushed; drawing eases it down.
-    const carH = (px, now, drawing) => {
-      let h = 0;
-      for (const car of cars) {
-        const dx = Math.abs(px - car.x);
-        if (dx > CAR_W / 2 + 8) continue;
-        const ch = car.crushed < 0 ? CAR_H : drawing ? FLAT + (CAR_H - FLAT) * Math.max(0, 1 - (now - car.crushed) / 0.18) : FLAT;
-        h = Math.max(h, ch * smooth((CAR_W / 2 + 7 - dx) / 12));
-      }
+      for (const r of ramps) { const dx = x - r.x, dz = z - r.z, u = dx * Math.sin(r.yaw) + dz * Math.cos(r.yaw), v = dx * Math.cos(r.yaw) - dz * Math.sin(r.yaw); if (u >= 0 && u <= r.len && Math.abs(v) <= r.w / 2) h = Math.max(h, r.h * u / r.len); }
+      for (const o of hills) { const d = Math.hypot(x - o.x, z - o.z); if (d < o.r) h = Math.max(h, o.h * (0.5 + 0.5 * Math.cos(Math.PI * d / o.r))); }
       return h;
     };
+    // The stands never change, so build them once.
+    const stands = [], dark = level.night;
+    const addStand = (x0, z0, x1, z1, nx, nz) => {
+      const len = Math.hypot(x1 - x0, z1 - z0), steps = Math.ceil(len / 14), dx = (x1 - x0) / steps, dz = (z1 - z0) / steps;
+      for (let i = 0; i < steps; i++) {
+        const ax = x0 + dx * i, az = z0 + dz * i, bx = ax + dx, bz = az + dz;
+        stands.push({ pts: [[ax, 0, az], [bx, 0, bz], [bx, 5.5, bz], [ax, 5.5, az]], color: i % 2 ? '#e8e8ee' : '#c8412b' });
+        for (let t = 0; t < 3; t++) {
+          const o0 = 8 + t * 9, o1 = o0 + 9, y0 = 6 + t * 8, y1 = y0 + 8;
+          stands.push({ pts: [[ax + nx * o0, y0, az + nz * o0], [bx + nx * o0, y0, bz + nz * o0], [bx + nx * o1, y1, bz + nz * o1], [ax + nx * o1, y1, az + nz * o1]], color: shade(CROWD[(i * 3 + t * 5) % 6], dark ? -0.35 : 0) });
+          stands.push({ pts: [[ax + nx * o0, y0 - 1, az + nz * o0], [bx + nx * o0, y0 - 1, bz + nz * o0], [bx + nx * o0, y0, bz + nz * o0], [ax + nx * o0, y0, az + nz * o0]], color: dark ? '#2a2f45' : '#6a7080' });
+        }
+      }
+    };
+    addStand(-A - WALL, -B - WALL, -A - WALL, B + WALL, -1, 0); addStand(A + WALL, -B - WALL, A + WALL, B + WALL, 1, 0);
+    addStand(-A - WALL, B + WALL, A + WALL, B + WALL, 0, 1); addStand(-A - WALL, -B - WALL, A + WALL, -B - WALL, 0, -1);
+    for (const f of stands) { f.cx = f.pts.reduce((s, p) => s + p[0], 0) / f.pts.length; f.cz = f.pts.reduce((s, p) => s + p[2], 0) / f.pts.length; }
     const g = base({
-      level, feats, cars, terrain, carH,
-      x: 0, y: GROUND - 40, vx: 0, vy: 0, a: 0, w: 0, wheelSpin: 0, camY: -90, pedal: 0, ptr: 0, comp: [0, 0],
-      air: 0, rot: 0, combo: 0, comboAt: -9, crushed: 0, flips: 0, crashed: false, contact: [0, 0], push: 0, lives: 3, safe: 0, anchorX: 0, anchorT: 0,
-      ground(px) { return terrain(px) - carH(px, this.now); },
-      pct() { return Math.round(100 * clamp(this.x / level.length, 0, 1)); },
-      hud() { return `${this.pct()}%  Lives ${this.lives}`; },
-      down(px) { this.ptr = px > W / 2 ? 1 : -1; },
-      move(px) { this.ptr = px > W / 2 ? 1 : -1; },
-      up() { this.ptr = 0; },
-      lock() { this.gems = Math.floor(this.score / 70) + (this.win ? 15 : 0); },
+      level, ramps, cars, hills, terrain, stands,
+      x: 0, z: -B + 60, y: 0, yaw: 0, vx: 0, vz: 0, vy: 0, pitch: 0, roll: 0, grounded: true, air: 0, accP: 0, accR: 0, accY: 0, wreck: 0, nitro: tank, tank, combo: 1, comboAt: -9, crushed: 0, flips: 0, drift: 0, driftPts: 0,
+      susp: [0, 0, 0, 0], spin: 0, steerVis: 0, cam: makeCamera(), camYaw: 0, camY: 8, dust: [], pad: new Set(), stick: null, hopWant: false, ovr: null, shake: 0, lastLand: -9, speedNow: 0, fov: 300,
+      hud() { return `Combo x${this.combo}`; },
+      down(x, y, id) {
+        if (y > 452) { if (x < 120) this.pad.add('brake:' + id); else if (x > 240) this.pad.add('nitro:' + id); else this.hopWant = true; return; }
+        this.stick = { id, x0: x, y0: y, x, y };
+      },
+      move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
+      up(x, y, from, id) { if (this.stick && this.stick.id === id) this.stick = null; this.pad.delete('brake:' + id); this.pad.delete('nitro:' + id); },
+      key(code, on) { if (on && code === 'KeyZ') this.hopWant = true; },
+      lock() { this.gems = Math.floor(this.score / 150); },
+      inputs() {
+        const k = this.keys, s = this.stick;
+        let steer = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
+        let pitch = (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0) - (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0);
+        let brake = k.has('ArrowDown') || k.has('KeyS') || [...this.pad].some(p => p.startsWith('brake')), nitro = k.has('Space') || [...this.pad].some(p => p.startsWith('nitro'));
+        if (s) { steer += clamp((s.x - s.x0) / 45, -1, 1); pitch += clamp((s.y0 - s.y) / 45, -1, 1); }
+        const o = { steer: clamp(steer, -1, 1), pitch: clamp(pitch, -1, 1), brake, nitro, spin: k.has('KeyX') ? 1 : 0, hop: this.hopWant };
+        return this.ovr ? { ...o, ...this.ovr } : o;
+      },
       update(dt, t) {
-        const k = this.keys;
-        this.pedal = this.ptr || ((k.has('ArrowRight') || k.has('KeyD') || k.has('Space') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0));
-        const ca = Math.cos(this.a), sa = Math.sin(this.a);
-        let ax = 0, ay = GRAV, torque = 0, touching = 0;
-        const speed = Math.hypot(this.vx, this.vy);
-        ax -= 0.0034 * speed * this.vx; ay -= 0.0034 * speed * this.vy;
-        // Wheels: springs against the ground, with drive and brake along the slope.
-        [-1, 1].forEach((side, wi) => {
-          const lx = side * WB, ly = AXLE, rx = lx * ca - ly * sa, ry = lx * sa + ly * ca, wx = this.x + rx, wy = this.y + ry;
-          const gy = this.ground(wx), pen = wy + R - gy;
-          this.comp[wi] = 0; this.contact[wi] = pen > 0 ? 1 : 0;
-          if (pen <= 0) return;
-          touching++;
-          const slope = (this.ground(wx + 5) - this.ground(wx - 5)) / 10, nl = Math.hypot(slope, 1), nx = slope / nl, ny = -1 / nl, tx = 1 / nl, ty = slope / nl;
-          const wvx = this.vx - this.w * ry, wvy = this.vy + this.w * rx, vn = wvx * nx + wvy * ny, vt = wvx * tx + wvy * ty;
-          let fn = kS * pen - cS * vn + (pen > cap ? 8 * kS * (pen - cap) : 0);
-          fn = Math.max(0, fn);
-          let ft;
-          if (this.pedal > 0) ft = power / 2;
-          else if (this.pedal < 0) ft = -clamp(vt * 4, -260, 260) - (vt < 10 ? 120 : 0);
-          else ft = -clamp(vt * 0.8, -60, 60);
-          ft = clamp(ft, -mu * fn, mu * fn);
-          const fx = fn * nx + ft * tx, fy = fn * ny + ft * ty;
-          ax += fx; ay += fy; torque += rx * fy - ry * fx;
-          this.comp[wi] = Math.min(pen, cap + 4);
-        });
-        // Cars go flat under a moving wheel, before it can climb their side.
-        for (const sd of [-1, 1]) {
-          const rx = sd * WB * ca - AXLE * sa, ry = sd * WB * sa + AXLE * ca, wx = this.x + rx, wy = this.y + ry;
-          for (const car of cars) {
-            if (car.crushed >= 0 || Math.abs(wx - car.x) > CAR_W / 2 + R) continue;
-            if (wy + R > terrain(car.x) - CAR_H + 3 && (speed > 60 || this.push > 0.3)) this.smash(car, wx, wy);
-          }
-        }
-        // Body points: belly scrapes, roof means a rollover.
-        for (const [lx, ly, roof] of [[-38, 4, 0], [38, 4, 0], [-20, -24, 1], [22, -24, 1]]) {
-          const px = this.x + lx * ca - ly * sa, py = this.y + lx * sa + ly * ca, pen = py - this.ground(px) + (roof ? 0 : 2);
-          if (pen <= 0) continue;
-          if (roof && Math.abs(this.a) > 1.5 && this.safe <= 0) { this.crash(); continue; }
-          const slope = (this.ground(px + 5) - this.ground(px - 5)) / 10, nl = Math.hypot(slope, 1), nx = slope / nl, ny = -1 / nl;
-          const rx = px - this.x, ry = py - this.y, vn = (this.vx - this.w * ry) * nx + (this.vy + this.w * rx) * ny;
-          const fn = Math.max(0, 500 * pen - 30 * vn);
-          ax += fn * nx - this.vx * 0.5; ay += fn * ny; torque += rx * fn * ny - ry * fn * nx;
-        }
-        // Blocked by a car at low speed? Pushing counts toward crushing it.
-        this.push = this.pedal > 0 && Math.abs(this.vx) < 40 && touching ? this.push + dt : 0;
-        this.safe -= dt;
-        if (!touching) {
-          if (!this.pedal && this.air > 0.25) this.w += -this.a * 3 * dt - this.w * 1.2 * dt; // gentle self-righting when you let go
-          this.w -= this.pedal * 15 * dt; this.w = clamp(this.w, -8, 8); this.w *= 1 - 0.25 * dt;
-          this.air += dt; this.rot += this.w * dt;
+        const inp = this.inputs(); this.hopWant = false;
+        if (this.wreck > 0) { this.wreckStep(dt); this.camera(dt); return; }
+        const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+        const gh = terrain(this.x, this.z);
+        let sp = this.vx * fx + this.vz * fz;
+        const boost = inp.nitro && this.nitro > 0;
+        if (boost) this.nitro = Math.max(0, this.nitro - 38 * dt); else this.nitro = Math.min(this.tank, this.nitro + (6 + 2 * nit) * dt);
+        if (this.grounded) {
+          const top = maxS * (boost ? 1.5 : 1), want = inp.brake ? (sp > 3 ? 0 : -16) : top;
+          const turn = (3.0 - Math.abs(sp) * 0.01) * (inp.brake && sp > 25 ? 1.35 : 1);
+          this.yaw += inp.steer * turn * clamp(Math.abs(sp) / 30, 0.45, 1) * (sp < 0 ? -1 : 1) * dt;
+          // Speed along the new heading, plus whatever is still sliding sideways (grip bleeds it off).
+          const nfx = Math.sin(this.yaw), nfz = Math.cos(this.yaw);
+          let along = this.vx * nfx + this.vz * nfz;
+          const slx = this.vx - nfx * along, slz = this.vz - nfz * along;
+          along += clamp(want - along, -90 * dt, accel * (boost ? 2.1 : 1) * dt);
+          const gp = grip * (inp.brake && Math.abs(inp.steer) > 0.2 ? 0.28 : 1), keep = Math.max(0, 1 - gp * dt);
+          this.vx = nfx * along + slx * keep; this.vz = nfz * along + slz * keep;
+          const lat = Math.abs(this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw));
+          if (lat > 12 && Math.abs(sp) > 25) { this.drift += dt; this.driftPts += dt * 60; if (Math.floor(t * 12) % 2 === 0) this.puff(this.x - fx * 6, 0.5, this.z - fz * 6, 2); if (this.drift > 0.4) this.fx.say(t, `Drift ${Math.round(this.driftPts)}`, GOOD); }
+          else { if (this.driftPts > 60) { this.gain(Math.round(this.driftPts), `Drift +${Math.round(this.driftPts)}`, GOOD); } this.drift = 0; this.driftPts = 0; }
+          if (inp.hop) { this.vy = 16; this.grounded = false; this.air = 0; this.accP = this.accR = this.accY = 0; this.sfx('boing'); }
         } else {
-          if (this.air > 0.35) this.land();
-          this.air = 0; this.rot = 0; this.w *= 1 - 1.5 * dt;
+          // In the air: flips, rolls and spins. Let go and the truck slowly levels itself.
+          const rate = 5.6;
+          if (inp.pitch) { this.pitch += inp.pitch * rate * dt; this.accP += inp.pitch * rate * dt; }
+          if (inp.steer) { this.roll += inp.steer * rate * 0.9 * dt; this.accR += inp.steer * rate * 0.9 * dt; }
+          if (inp.spin) { const d = (inp.steer || 1) * 4.2 * dt; this.yaw += d; this.accY += d; }
+          if (!inp.pitch && !inp.steer && this.air > 0.6) { this.pitch *= 1 - 0.9 * dt; this.roll *= 1 - 0.9 * dt; }
+          this.air += dt;
         }
-        this.vx += ax * dt; this.vy += ay * dt; this.w += torque / INERTIA * dt;
-        this.x += this.vx * dt; this.y += this.vy * dt; this.a += this.w * dt;
-        if (this.a > Math.PI) this.a -= 2 * Math.PI; if (this.a < -Math.PI) this.a += 2 * Math.PI;
-        this.wheelSpin += this.vx / R * dt;
-        if (this.x < 40) { this.x = 40; this.vx = Math.max(0, this.vx); }
-        if (this.x >= level.length && !this.finished) { this.gain(500 + Math.round(Math.max(0, level.seconds - t) * 8), 'Finish!', GREAT); this.sfx('win'); this.end(true); this.outro = 1.4; }
-        // Camera keeps the truck in the lower middle of the screen.
-        const want = clamp(this.y - 400, -520, 0);
-        this.camY += (want - this.camY) * Math.min(1, dt * 3);
-        if (t - this.comboAt > 1.4) this.combo = 0;
-        // Stuck for a couple of seconds? A tow truck sets you back on your wheels.
-        if (Math.abs(this.x - this.anchorX) > 30 || !this.pedal) { this.anchorX = this.x; this.anchorT = t; }
-        else if (t - this.anchorT > 3) { this.anchorT = t; this.say('Tow truck!', GREAT); this.respawn(120, 70); }
-        if (this.vx > 90 && touching && this.now % 0.3 < dt) this.sfx('engine');
+        // Move, with arena walls and ramp backs in the way.
+        let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
+        if (this.grounded && terrain(nx, nz) - this.y > 4.5) { this.vx *= -0.2; this.vz *= -0.2; nx = this.x; nz = this.z; this.sfx('thud'); this.shake = 0.3; }
+        if (Math.abs(nx) > A - 8) { nx = Math.sign(nx) * (A - 8); this.vx *= -0.4; this.vz *= 0.8; this.hitWall(t); }
+        if (Math.abs(nz) > B - 8) { nz = Math.sign(nz) * (B - 8); this.vz *= -0.4; this.vx *= 0.8; this.hitWall(t); }
+        this.x = nx; this.z = nz;
+        // Up and down.
+        const ghn = terrain(this.x, this.z);
+        if (this.grounded) {
+          const dy = ghn - this.y, vyG = dy / dt;
+          if (vyG < -55) { this.grounded = false; this.air = 0; this.accP = this.accR = this.accY = 0; this.vy = Math.max(0, this.vyLast ?? 0); }
+          else { this.y = ghn; this.vyLast = clamp(vyG, 0, 60); this.vy = 0; }
+        }
+        if (!this.grounded) {
+          this.vy -= GRAV * dt; this.y += this.vy * dt;
+          if (this.y <= ghn && this.vy < 0) { this.y = ghn; this.land(t, ghn); }
+        }
+        // Lean with the ground.
+        if (this.grounded) {
+          const f = (px, pz) => terrain(this.x + px, this.z + pz), pf = Math.atan2(f(fx * 6, fz * 6) - f(-fx * 6, -fz * 6), 12), rr = Math.atan2(f(-rx * 5, -rz * 5) - f(rx * 5, rz * 5), 10) * 0.7 * -1;
+          this.pitch += (pf - this.pitch) * Math.min(1, dt * 9); this.roll += (rr * 0 - this.roll) * Math.min(1, dt * 9);
+        }
+        // Cars go flat under the truck.
+        for (const c of cars) {
+          if (c.crushed >= 0) continue;
+          if (Math.hypot(c.x - this.x, c.z - this.z) < 8.6 && this.y - c.y < 5.5 + (c.y ? 0 : 0)) this.smash(c, t);
+        }
+        this.spin += sp / 4.4 * dt; this.steerVis += (inp.steer * 0.45 - this.steerVis) * Math.min(1, dt * 10);
+        for (let i = 0; i < 4; i++) this.susp[i] += (0 - this.susp[i]) * Math.min(1, dt * 7) - (this.grounded ? 0 : 0);
+        if (t - this.comboAt > 2.2) this.combo = 1;
+        this.shake = Math.max(0, this.shake - dt);
+        for (const d of this.dust) { d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.vy -= 8 * dt; }
+        this.dust = this.dust.filter(d => t - d.t < d.life);
+        if (this.grounded && Math.hypot(this.vx, this.vz) > 28 && Math.floor(t * 16) !== Math.floor((t - dt) * 16)) this.puff(this.x - fx * 6 + rx * 5 * (rand() - 0.5) * 2, 0.4, this.z - fz * 6, 1);
+        this.speedNow = Math.hypot(this.vx, this.vz);
+        // Wedged against something for a couple of seconds? A tow truck points you back at the middle.
+        if (this.grounded && this.speedNow < 5 && !inp.brake) { this.stuck = (this.stuck ?? 0) + dt; if (this.stuck > 2.4) { this.stuck = 0; this.yaw = Math.atan2(-this.x, -this.z); this.vx = Math.sin(this.yaw) * 30; this.vz = Math.cos(this.yaw) * 30; this.say('Tow truck!', GREAT); } } else this.stuck = 0;
+        this.camera(dt);
       },
-      smash(car, wx, wy) {
-        car.crushed = this.now; this.crushed++;
-        this.combo = Math.min(5, this.combo + 1); this.comboAt = this.now;
-        this.gain(50 * this.combo, this.combo > 1 ? `Crush x${this.combo}!` : 'Crunch!', this.combo > 2 ? GREAT : GOOD);
-        this.sfx('crash'); this.fx.shake(this.now, 3 + this.combo);
-        this.fx.burst(this.now, (wx - this.camX()) * S, (wy - this.camY) * S, [car.color, '#ffffff', '#4a4a52', '#f5c542'], { n: 12, speed: 160 });
+      hitWall(t) { if (t - (this.wallAt ?? -9) > 0.4) { this.wallAt = t; this.sfx('thud'); this.shake = 0.35; } const sp = Math.hypot(this.vx, this.vz); if (sp > 6) this.yaw += norm(Math.atan2(this.vx, this.vz) - this.yaw) * 0.6; },
+      puff(x, y, z, n) { for (let i = 0; i < n; i++) this.dust.push({ x, y, z, vx: (rand() - 0.5) * 8, vy: 4 + rand() * 4, vz: (rand() - 0.5) * 8, t: this.now, life: 0.7, size: 3 + rand() * 3 }); },
+      smash(c, t) {
+        c.crushed = t; this.crushed++; this.combo = Math.min(6, this.combo + 1); this.comboAt = t;
+        this.gain(80 * this.combo, this.combo > 1 ? `Crush x${this.combo}!` : 'Crunch!', this.combo > 2 ? GREAT : GOOD); this.sfx('crash'); this.shake = 0.3; this.nitro = Math.min(this.tank, this.nitro + 8);
+        this.puff(c.x, 3, c.z, 8); const p = project(this.cam, c.x, 3, c.z); if (p) this.fx.burst(t, p.x, p.y, [c.color, '#ffffff', '#4a4a52', '#f5c542'], { n: 14, speed: 160 });
+        const s = Math.hypot(this.vx, this.vz) * 0.94, d = Math.hypot(this.vx, this.vz) || 1; this.vx *= s / d; this.vz *= s / d;
       },
-      land() {
-        const flips = Math.floor(Math.abs(this.rot) / (2 * Math.PI) + 0.2), upright = Math.abs(this.a) < 1;
-        if (flips >= 1 && upright) { this.flips += flips; this.gain(500 * flips, `${this.rot < 0 ? 'Backflip' : 'Frontflip'}${flips > 1 ? ` x${flips}` : ''}!`, GREAT); this.sfx('win'); this.fx.burst(this.now, SCREEN_X, 300, ['#f5c542', '#ffffff', '#c8412b'], { n: 18 }); }
-        else if (this.air > 0.9) { this.gain(Math.round((this.air - 0.8) * 120), 'Big air!', GREAT); this.sfx('thud'); }
+      land(t, gh) {
+        const slope = Math.atan2(terrain(this.x + Math.sin(this.yaw) * 6, this.z + Math.cos(this.yaw) * 6) - terrain(this.x - Math.sin(this.yaw) * 6, this.z - Math.cos(this.yaw) * 6), 12);
+        const pe = Math.abs(norm(this.pitch - slope)), re = Math.abs(norm(this.roll)), flips = Math.abs(this.accP) > 4.9 ? Math.round(Math.abs(this.accP) / TAU) : 0, rolls = Math.abs(this.accR) > 4.9 ? Math.round(Math.abs(this.accR) / TAU) : 0, spins = Math.abs(this.accY) > 5.2 ? Math.round(Math.abs(this.accY) / TAU) : 0;
+        const air = this.air; this.grounded = true; this.vyLast = 0;
+        const hard = this.vy < -26;
+        if (pe > tol + 0.25 || re > tol + 0.25) { this.wipeout(t); return; }
+        this.pitch = norm(this.pitch); this.roll = norm(this.roll);
+        const kinds = (flips ? 1 : 0) + (rolls ? 1 : 0) + (spins ? 1 : 0), pts = flips * 500 + rolls * 400 + spins * 300;
+        if (pts) { const total = Math.round(pts * (1 + 0.5 * (kinds - 1)) * this.combo); this.gain(total, `${flips ? (this.accP > 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : '') : rolls ? 'Barrel roll' : '360 spin'}${kinds > 1 ? ' combo' : ''}! +${total}`, GREAT); this.flips += flips; this.sfx('win'); this.comboAt = t; this.combo = Math.min(6, this.combo + 1); this.nitro = Math.min(this.tank, this.nitro + 25); }
+        else if (air > 1.0) { const b = Math.round((air - 0.9) * 120); this.gain(b, `Big air +${b}`, GREAT); this.sfx('thud'); }
         else this.sfx('thud');
+        this.shake = hard ? 0.4 : 0.2; this.puff(this.x, 1, this.z, 10); this.lastLand = t; this.accP = this.accR = this.accY = 0; this.air = 0;
+        const p = project(this.cam, this.x, 2, this.z); if (p && (hard || pts)) this.fx.burst(t, p.x, p.y, ['#d9b070', '#ffffff'], { n: 12, speed: 150 });
       },
-      crash() {
-        if (this.finished) return;
-        this.say('Rolled over!', BAD); this.sfx('crash'); this.fx.shake(this.now, 9);
-        this.fx.burst(this.now, SCREEN_X, 330, ['#f5c542', '#e8604c', '#4a4a52', '#ffffff'], { n: 26, speed: 240 });
-        this.lives--; this.combo = 0;
-        if (this.lives <= 0) { this.crashed = true; this.end(false); this.outro = 1.3; } else this.respawn(160, 0);
+      wipeout(t) { this.wreck = 1.5; this.combo = 1; this.say('Wipeout!', BAD); this.sfx('crash'); this.shake = 0.6; this.wreckSpin = [this.pitch, this.roll]; this.puff(this.x, 2, this.z, 14); this.vx *= 0.3; this.vz *= 0.3; this.grounded = true; this.accP = this.accR = this.accY = 0; },
+      wreckStep(dt) {
+        this.wreck -= dt; this.pitch += 5 * dt; this.roll += 3 * dt; this.vx *= 1 - 2 * dt; this.vz *= 1 - 2 * dt; this.x += this.vx * dt; this.z += this.vz * dt; this.y = terrain(this.x, this.z);
+        if (this.wreck <= 0) { this.pitch = 0; this.roll = 0; this.grounded = true; this.vx = Math.sin(this.yaw) * 20; this.vz = Math.cos(this.yaw) * 20; this.air = 0; }
       },
-      // Back on all four wheels a little further on, with a moment of safety.
-      respawn(speed, skip) {
-        this.x += skip; this.y = this.ground(this.x) - 50; this.a = 0; this.w = 0; this.vx = speed; this.vy = 0; this.safe = 1.5; this.air = 0; this.rot = 0;
+      camera(dt) {
+        const cam = this.cam, speed = this.speedNow ?? 0;
+        this.camYaw += norm(this.yaw - this.camYaw) * Math.min(1, dt * 3.2);
+        this.camY += (this.y * 0.55 - this.camY) * Math.min(1, dt * 3);
+        const dist = 48 + speed * 0.1, h = 22 + this.camY * 0.5 + (this.grounded ? 0 : 3), sx = Math.sin(this.camYaw), cz = Math.cos(this.camYaw);
+        cam.x = this.x - sx * dist; cam.z = this.z - cz * dist; cam.y = h + this.camY;
+        cam.yaw = this.camYaw; cam.pitch = Math.atan2(cam.y - (this.y * 0.6 + 7), dist) * 0.98; cam.f = lerp(cam.f, 300 + (this.nitro < this.tank && this.nitro > 0 ? 28 : 0) + Math.min(28, speed * 0.2), Math.min(1, dt * 4));
+        cam.cy = 210;
       },
-      camX() { return this.x - SCREEN_X / S; },
       draw(c) { scene(c, this, level); },
     });
     return g;
   },
 };
 
-function carPic(c, car, h, x, y) {
-  const flat = h < 12, col = car.color;
-  if (flat) { poly(c, shade(col, -0.35), [[x - 26, y], [x + 26, y], [x + 24, y - 6], [x - 24, y - 5]]); poly(c, shade(col, -0.1), [[x - 20, y - 3], [x + 14, y - 5], [x + 20, y - 1]]); return; }
-  poly(c, shade(col, -0.25), [[x - 26, y - 4], [x + 26, y - 4], [x + 26, y], [x - 26, y]]);
-  poly(c, col, [[x - 26, y - 4], [x + 26, y - 4], [x + 24, y - 12], [x - 24, y - 12]]);
-  poly(c, shade(col, 0.2), [[x - 26, y - 4], [x + 26, y - 4], [x + 24, y - 12], [x - 24, y - 12]].slice(0, 3));
-  poly(c, shade(col, -0.1), [[x - 12, y - 12], [x - 6, y - 21], [x + 10, y - 21], [x + 17, y - 12]]);
-  poly(c, '#bfe3f5', [[x - 9, y - 13], [x - 5, y - 19], [x + 1, y - 19], [x + 1, y - 13]]); poly(c, '#9cc9e0', [[x + 3, y - 13], [x + 3, y - 19], [x + 9, y - 19], [x + 14, y - 13]]);
-  for (const wx of [-15, 15]) { gem(c, '#25262e', x + wx, y - 3, 6.5, 6.5, { sides: 8, depth: 0.1 }); gem(c, '#aeb4c0', x + wx, y - 3, 3, 3, { sides: 6, depth: 0 }); }
-  poly(c, '#ffe9a0', [[x + 24, y - 10], [x + 26, y - 8], [x + 24, y - 6]]);
+function truckFaces(g) {
+  const red = '#d0432b', dark = '#2a2f3d', glass = '#8fd0f0', trim = '#f5c542', f = [];
+  f.push(...box(0, 5.0, 0, 8.4, 1.4, 15, dark), ...box(0, 6.2, -0.4, 10, 3.0, 15.4, red, '#e8604c'), ...box(0, 9.2, -2.3, 8.8, 3.6, 7.2, '#b83a26', '#d0432b'));
+  f.push({ pts: [[-3.9, 9.3, 1.3], [3.9, 9.3, 1.3], [3.6, 12.5, 0.9], [-3.6, 12.5, 0.9]], color: glass }, { pts: [[-3.9, 9.3, -5.9], [3.9, 9.3, -5.9], [3.6, 12.5, -5.5], [-3.6, 12.5, -5.5]], color: shade(glass, -0.2) });
+  for (const s of [-1, 1]) {
+    f.push({ pts: [[s * 4.42, 9.9, 0.6], [s * 4.42, 9.9, -4.8], [s * 4.42, 12.3, -4.5], [s * 4.42, 12.3, 0.3]], color: glass });
+    f.push({ pts: [[s * 5.02, 6.4, 6.4], [s * 5.02, 6.4, -1], [s * 5.02, 8.7, -1]], color: '#f08a3c' }, { pts: [[s * 5.03, 6.4, 6.4], [s * 5.03, 6.4, 1.5], [s * 5.03, 7.7, 1.5]], color: trim });
+    f.push(...box(s * 3.5, 7.7, 7.9, 2.0, 1.3, 0.6, '#fff2a0'), ...box(s * 3.4, 12.8, -6, 0.9, 4, 0.9, '#b9c0cc'));
+  }
+  f.push(...box(0, 5.2, 8.1, 10.8, 1.5, 1.2, dark), { pts: [[-3.2, 6.8, 7.34], [3.2, 6.8, 7.34], [3.2, 8.4, 7.34], [-3.2, 8.4, 7.34]], color: '#14161d' });
+  f.push(...box(0, 12.8, -2.4, 7, 0.8, 1.2, trim), ...box(0, 4.2, 5.6, 13, 0.9, 0.9, dark), ...box(0, 4.2, -5.6, 13, 0.9, 0.9, dark), ...box(0, 12.1, 0.2, 9.2, 0.4, 0.5, '#9c3322'));
+  return f;
 }
-
-function truckPic(c, g, x, y) {
-  c.save(); c.translate(x, y); c.rotate(g.a);
-  const bodyCol = '#c8412b';
-  for (const [wi, side] of [[0, -1], [1, 1]]) {
-    const wy = AXLE - Math.min(10, g.comp[wi]) * 0.6 - 1;
-    beam(c, '#3a4256', side * WB, -2, side * WB, wy, 5, 5);
-  }
-  poly(c, '#2b3347', [[-42, -4], [42, -4], [46, 6], [-46, 6]]);
-  poly(c, bodyCol, [[-44, -20], [44, -20], [48, -3], [-48, -3]]); poly(c, '#e0644d', [[-44, -20], [44, -20], [41, -14], [-41, -14]]); poly(c, '#9c3322', [[40, -20], [44, -20], [48, -3], [43, -3]]);
-  poly(c, '#b83a26', [[-14, -20], [-6, -35], [24, -35], [33, -20]]); poly(c, '#9c3322', [[24, -35], [33, -20], [28, -20]]);
-  poly(c, '#bfe3f5', [[-8, -22], [-3, -32], [7, -32], [7, -22]]); poly(c, '#9cc9e0', [[10, -22], [10, -32], [22, -32], [27, -22]]);
-  poly(c, '#f5c542', [[-40, -12], [-14, -12], [-20, -7], [-44, -7]]); poly(c, '#f08a3c', [[-30, -12], [-14, -12], [-20, -7], [-34, -7]]);
-  poly(c, '#1d2433', [[44, -17], [48, -3], [44, -3]]); poly(c, '#ffe9a0', [[40, -18], [46, -17], [44, -12], [39, -13]]);
-  beam(c, '#8a93a3', -34, -22, -34, -34, 3, 3); beam(c, '#8a93a3', -28, -22, -28, -36, 3, 3);
-  for (const [wi, side] of [[0, -1], [1, 1]]) {
-    const wy = AXLE - Math.min(10, g.comp[wi]) * 0.6 - 1;
-    c.save(); c.translate(side * WB, wy); c.rotate(g.wheelSpin);
-    gem(c, '#23252d', 0, 0, R + 1, R + 1, { sides: 10, depth: 0.12, turn: 0.2 }); gem(c, '#3a3d4a', 0, 0, R - 3, R - 3, { sides: 10, depth: 0.1 });
-    gem(c, '#b9c0cc', 0, 0, 6, 6, { sides: 6, depth: 0.2 }); poly(c, '#e8604c', [[0, -R + 3], [2.5, -4], [-2.5, -4]]);
-    c.restore();
-  }
-  c.restore();
+function carFaces(color, crushed) {
+  if (crushed) return [...box(0, 0, 0, 5.4, 1.3, 11.4, shade(color, -0.35), shade(color, -0.2))];
+  return [...box(0, 0.6, 0, 5.2, 2.3, 11, color), ...box(0, 2.9, -0.6, 4.7, 1.8, 5.6, shade(color, 0.12), '#bfe3f5'), ...box(0, 0, 0, 5.4, 0.9, 10.2, '#25262e'),
+    { pts: [[-2.35, 3.1, 2.2], [2.35, 3.1, 2.2], [2.2, 4.6, 1.9], [-2.2, 4.6, 1.9]], color: '#9cc9e0' }, ...box(-1.8, 1.4, 5.55, 1.1, 0.7, 0.2, '#fff2a0'), ...box(1.8, 1.4, 5.55, 1.1, 0.7, 0.2, '#fff2a0')];
 }
 
 function scene(c, g, level) {
-  const pal = PALETTES[level.pal], camX = g.camX(), camY = g.camY;
-  sky(c, pal.top, pal.bottom, 400);
-  if (level.pal === 'stadium') for (let i = 0; i < 24; i++) { c.fillStyle = `rgba(255,255,255,${0.3 + 0.5 * ((i * 7) % 5) / 5})`; c.fillRect((i * 97) % 360, (i * 53) % 200, 2, 2); }
-  else gem(c, '#ffd77a', 290, 80 - camY * 0.04, 30, 30, { sides: 12, depth: 0.1 });
-  for (let i = 0; i < 3; i++) cloud(c, wrap(i * 200 - camX * 0.05, 520) - 80, 70 + i * 40 - camY * 0.03, 1 - i * 0.2);
-  const lift = -camY * S * 0.35;
-  c.save(); c.translate(0, lift);
-  ridge(c, pal.far, 360, 130, camX * 0.05, 150, 800); ridge(c, pal.near, 396, 90, camX * 0.12, 120, 800);
-  c.restore();
-  c.save(); c.scale(S, S); c.translate(-camX, -camY);
-  const x0 = Math.floor(camX / 14) * 14 - 14, x1 = camX + W / S + 28, bottom = camY + H / S + 20;
-  for (let px = x0, k = Math.floor(x0 / 14); px < x1; px += 14, k++) {
-    const a = g.terrain(px), b = g.terrain(px + 14), j = ((k * 7) % 5 - 2) * 0.025;
-    poly(c, shade(pal.dirt, j - 0.02), [[px, a], [px + 14, b], [px + 14, bottom], [px, bottom]]);
-    poly(c, shade(pal.dirt, j - 0.14), [[px, a + 30 + (k % 3) * 14], [px + 14, b + 22 + (k % 4) * 10], [px + 14, bottom], [px, bottom]]);
-    poly(c, shade(pal.grass, j), [[px, a], [px + 14, b], [px + 14, b + 7], [px, a + 7]]);
+  const cam = g.cam, night = level.night;
+  c.fillStyle = gradient(c, 0, 330, night ? '#0e1230' : '#6fb6ec', night ? '#3a3f78' : '#f4e6c8'); c.fillRect(0, 0, W, 330);
+  if (night) for (let i = 0; i < 28; i++) { c.fillStyle = `rgba(255,255,255,${0.25 + 0.5 * ((i * 7) % 5) / 5})`; c.fillRect((i * 83) % W, (i * 37) % 160, 2, 2); }
+  c.fillStyle = night ? '#242a52' : '#9bb0c8'; c.fillRect(0, cam.cy - 50, W, 400);
+  const sc = new Scene3D(cam);
+  // The dirt floor: tiles with a few painted lines for a sense of speed.
+  const ground = new Scene3D(cam);
+  for (let tx = -A; tx < A; tx += 34) for (let tz = -B; tz < B; tz += 34) {
+    if (Math.hypot(tx + 17 - g.x, tz + 17 - g.z) > 330) continue;
+    const k = ((Math.floor(tx / 34) * 7 + Math.floor(tz / 34) * 13) % 5 + 5) % 5;
+    ground.face([[tx, 0, tz], [tx + 34, 0, tz], [tx + 34, 0, tz + 34], [tx, 0, tz + 34]], ['#a8794b', '#b0804f', '#a07245', '#b38453', '#9c6e42'][k]);
   }
-  // Finish arch.
-  const fx = level.length;
-  if (fx > camX - 80 && fx < camX + W / S + 80) {
-    const gy = g.terrain(fx);
-    beam(c, '#e8e8ee', fx - 40, gy, fx - 40, gy - 110, 8, 7); beam(c, '#e8e8ee', fx + 40, gy, fx + 40, gy - 110, 8, 7);
-    for (let i = 0; i < 8; i++) for (let r = 0; r < 2; r++) poly(c, (i + r) % 2 ? '#1d1b16' : '#ffffff', [[fx - 44 + i * 11, gy - 124 + r * 11], [fx - 33 + i * 11, gy - 124 + r * 11], [fx - 33 + i * 11, gy - 113 + r * 11], [fx - 44 + i * 11, gy - 113 + r * 11]]);
+  for (let z = -B + 20; z < B; z += 60) ground.face([[-A, 0.05, z], [A, 0.05, z], [A, 0.05, z + 1.2], [-A, 0.05, z + 1.2]], '#d9b88a');
+  ground.flush(c);
+  // Walls, stands and light towers.
+  const cs = Math.sin(cam.yaw), cc = Math.cos(cam.yaw);
+  for (const f of g.stands) { const d = (f.cx - cam.x) * cs + (f.cz - cam.z) * cc; if (d < -10 || d > 420) continue; sc.face(f.pts, f.color); }
+  for (const [lx, lz] of [[-A - 30, -B - 30], [A + 30, -B - 30], [-A - 30, B + 30], [A + 30, B + 30]]) { sc.add([...box(0, 0, 0, 3, 95, 3, '#8a93a3'), ...box(0, 92, 0, 14, 7, 5, night ? '#fff6c0' : '#dfe6f0')], { x: lx, y: 0, z: lz }); }
+  // Ramps, hills and cars.
+  for (const r of g.ramps) sc.add(wedge(r.w, r.len, r.h, r.mega ? '#e0a526' : '#d9d9e0', r.mega ? '#c8412b' : '#e8604c'), { x: r.x, y: 0, z: r.z, yaw: r.yaw });
+  for (const h of g.hills) { const pts = []; for (let i = 0; i < 10; i++) pts.push([h.x + Math.cos(i / 10 * TAU) * h.r, 0, h.z + Math.sin(i / 10 * TAU) * h.r]); for (let i = 0; i < 10; i++) { const j = (i + 1) % 10; sc.face([pts[i], pts[j], [h.x, h.h, h.z]], i % 2 ? '#a07245' : '#b38453'); } }
+  for (const car of g.cars) { const d = (car.x - cam.x) * cs + (car.z - cam.z) * cc; if (d < -8 || d > 360) continue; const crushed = car.crushed >= 0; sc.add(carFaces(car.color, crushed), { x: car.x, y: car.y + (crushed ? 0 : 0), z: car.z, yaw: car.yaw }); }
+  // The truck: body tilts with the suspension, wheels spin and steer.
+  const pose = { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: g.pitch, roll: g.roll };
+  const live = g.wreck <= 0 || Math.floor(g.now * 10) % 2 === 0;
+  if (live) {
+    sc.add(truckFaces(g), pose);
+    const wf = [];
+    for (const [sx, sz, st] of [[-1, 5.8, 1], [1, 5.8, 1], [-1, -5.8, 0], [1, -5.8, 0]]) wf.push(...wheel(sx * 6.5, 4.5, sz, 4.5, 3.6, 12, g.spin * (sx), st ? g.steerVis : 0, '#1d1f26', '#cfd5df', '#34373f'));
+    sc.add(wf, pose);
   }
-  for (const car of g.cars) if (car.x > camX - 60 && car.x < camX + W / S + 60) carPic(c, car, car.crushed < 0 ? 20 : (g.now - car.crushed < 0.18 ? 14 : 5), car.x, g.terrain(car.x));
-  shadow(c, g.x, g.ground(g.x) + 2, 34, 5, 0.18);
-  if (g.safe <= 0 || Math.floor(g.now * 12) % 2) truckPic(c, g, g.x, g.y);
-  c.restore();
-  // Progress bar and pedals.
-  c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 8, W - 40, 6);
-  c.fillStyle = '#f5c542'; c.fillRect(20, 8, (W - 40) * clamp(g.x / level.length, 0, 1), 6);
-  poly(c, '#ffffff', [[W - 24, 4], [W - 18, 7], [W - 24, 10]]);
-  const pedal = (x, label, on) => { c.globalAlpha = on ? 0.9 : 0.35; poly(c, on ? '#f5c542' : '#1d1b16', [[x, 478], [x + 96, 478], [x + 96, 512], [x, 512]]); c.globalAlpha = 1; words(c, label, x + 48, 502, 16, '#fffaf0'); };
-  if (g.now < 8 || g.pedal) { pedal(10, 'BRAKE', g.pedal < 0); pedal(W - 106, 'GAS', g.pedal > 0); }
+  // A soft shadow under the truck.
+  const sp = project(cam, g.x, g.terrain(g.x, g.z) + 0.1, g.z);
+  sc.flush(c);
+  if (sp) { c.fillStyle = `rgba(20,16,10,${clamp(0.3 - g.y * 0.012, 0.05, 0.3)})`; c.beginPath(); c.ellipse(sp.x, sp.y + 4, 36 * sp.s * 0.14 + 8, 11 * sp.s * 0.1 + 3, 0, 0, 7); c.fill(); }
+  for (const d of g.dust) { const p = project(cam, d.x, d.y, d.z); if (!p) continue; const u = (g.now - d.t) / d.life; c.globalAlpha = 0.5 * (1 - u); c.fillStyle = '#d9c09a'; c.beginPath(); c.arc(p.x, p.y, d.size * p.s * 0.2 * (0.6 + u), 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  // HUD: nitro, speed and the on-screen buttons.
+  c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 12, 120, 9); c.fillStyle = '#4aa0dc'; c.fillRect(20, 12, 120 * g.nitro / g.tank, 9); words(c, 'NITRO', 80, 36, 11, '#fffaf0', '#1d1b16');
+  words(c, `${Math.round(g.speedNow * 1.6)} km/h`, 300, 24, 15, '#fffaf0', '#1d1b16');
+  const pad = (x, w, label, on) => { c.globalAlpha = on ? 0.9 : 0.4; poly(c, on ? '#f5c542' : '#1d1b16', [[x, 462], [x + w, 462], [x + w, 510], [x, 510]]); c.globalAlpha = 1; words(c, label, x + w / 2, 492, 15, on ? '#1d1b16' : '#fffaf0'); };
+  pad(10, 100, 'BRAKE', [...g.pad].some(p => p.startsWith('brake'))); pad(130, 100, 'HOP', false); pad(250, 100, 'NITRO', [...g.pad].some(p => p.startsWith('nitro')));
+  if (g.stick) { c.globalAlpha = 0.5; c.strokeStyle = '#fffaf0'; c.lineWidth = 3; c.beginPath(); c.arc(g.stick.x0, g.stick.y0, 30, 0, 7); c.stroke(); c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(clamp(g.stick.x, g.stick.x0 - 45, g.stick.x0 + 45), clamp(g.stick.y, g.stick.y0 - 45, g.stick.y0 + 45), 13, 0, 7); c.fill(); c.globalAlpha = 1; }
+  else if (g.now < 8) words(c, 'Drag left and right to steer', 180, 440, 15, '#fffaf0', '#1d1b16');
+  if (!g.grounded && g.now > 1) words(c, 'Drag to flip and roll!', 180, 120, 17, 'rgba(255,250,240,.9)', '#1d1b16');
 }
