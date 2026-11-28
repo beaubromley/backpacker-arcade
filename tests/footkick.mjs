@@ -63,4 +63,11 @@ check(outside.got !== 'int' && outside.got !== 'knock' || outside.g.myInts === 0
   for (let k = 0; k < 2 / STEP && h.phase === 'run'; k++) { h.now += STEP; h.runner.react = 0; h.update(STEP, h.now); if (h.runner.grabAt != null) { sawGrab = true; if (!freed && h.now - h.runner.grabAt > 0.15) { h.spin(); freed = true; } } }
   check(sawGrab && freed && h.phase === 'run', 'a defender who touches the runner only grabs him, and a spin breaks free');
 }
+// The quarterback can scramble sideways in the pocket, take off and run, and a run can be called right away.
+{
+  const g = fresh(); g.phase = 'play'; g.phaseAt = g.now; const x0 = g.qb.x;
+  g.stick = { id: 1, x0: 180, y0: 440, x: 215, y: 440 }; run(g, 0.5); check(g.qb.x > x0 + 20 && g.phase === 'play', `dragging right scrambles the quarterback (${Math.round(g.qb.x - x0)} px)`);
+  g.stick = { id: 1, x0: 180, y0: 440, x: 180, y: 395 }; run(g, 0.05); check(g.phase === 'run' && g.runner && Math.abs(g.runner.x - g.qb.x) < 1, 'dragging up takes the quarterback off on a run');
+  const h = fresh(); h.handoff(); check(h.phase === 'run', 'a handoff works before the snap, so there is no waiting to rush');
+}
 console.log(bad ? 'FAILED' : 'ok'); process.exit(bad ? 1 : 0);

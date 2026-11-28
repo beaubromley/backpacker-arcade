@@ -20,8 +20,8 @@ const TEAMS = { you: ['#1f5f9e', '#ffffff'], them: ['#c8412b', '#f5c542'] };
 export default {
   id: 'football', title: 'Touchdown Drive', tag: 'Sports', color: '#2f6b43', deep: true,
   blurb: 'Retro football with both sides of the ball. Throw to the open receiver and run it in, kick the extra point or a field goal, then play defense when they have it.',
-  how: 'Pass or run: tap a receiver to throw (green ring means open) or hit RUN to hand off. The defense lines up for a run or a pass, so read it. On defense, pick RUN D or PASS D before the snap. After the catch, touch anywhere and drag to use the control stick (left and right steer, pull down to slow). SPIN makes a tackler whiff, ARM shoves one away, BURST is a short sprint. Defenders will run you down.',
-  keys: 'Keys 1, 2, 3 throw to a receiver, 4 hands off. Left and right arrows steer, X spins, Z stiff arms, space is a burst of speed.',
+  how: 'Pass or run: tap a receiver to throw (green ring means open), hit RUN to hand off, or drag the bottom of the screen to scramble in the pocket (drag up to run it yourself). The defense lines up for a run or a pass, so read it. On defense, pick RUN D or PASS D before the snap. After the catch, touch anywhere and drag to use the control stick (left and right steer, pull down to slow). SPIN makes a tackler whiff, ARM shoves one away, BURST is a short sprint. Defenders will run you down.',
+  keys: 'Keys 1, 2, 3 throw to a receiver, 4 hands off, left and right scramble in the pocket, up runs with the quarterback. Left and right arrows steer, X spins, Z stiff arms, space is a burst of speed.',
   levels: [
     { name: 'Pebble Creek Pups', cover: 0.8, rushes: 1, rushAt: 3.8, chase: 100, men: 3, deep: 1, seconds: 150, stars: [7, 14, 24] },
     { name: 'Maple Ridge Mustangs', cover: 0.86, rushes: 1, rushAt: 3.2, chase: 106, men: 3, deep: 1, seconds: 150, stars: [7, 14, 21] },
@@ -66,11 +66,19 @@ export default {
       },
       // Hand the ball to the running back: a run play.
       handoff() {
-        if (this.phase !== 'play' || !this.rb) return;
+        if ((this.phase !== 'play' && this.phase !== 'huddle') || !this.rb) return;
+        this.phase = 'play';
         this.phase = 'run'; this.phaseAt = this.now; this.runner = { x: this.rb.x, y: this.rb.y, vx: 0, boost: 0, spin: 0, arm: 0, armHit: false, react: 0.5, run: 0 };
         this.runs++; this.stick = null; this.rb = null; for (const d of this.def) d.stun = 0; this.sfx('whoosh');
       },
-      // Throwing: tap a receiver (or hit RUN for a handoff). Running: a control stick, with SPIN, ARM and BURST.
+      // The quarterback keeps it and runs, straight from the pocket (also available before the snap).
+      qbRun() {
+        if ((this.phase !== 'play' && this.phase !== 'huddle') || !this.qb) return;
+        this.phase = 'run'; this.phaseAt = this.now; this.runner = { x: this.qb.x, y: this.qb.y, vx: 0, boost: 0, spin: 0, arm: 0, armHit: false, react: 0.35, run: 0 };
+        this.runs++; this.stick = null; this.rb = null; for (const d of this.def) d.stun = 0; this.sfx('whoosh'); this.say('Scramble!', GOOD);
+      },
+      // Throwing: tap a receiver (or hit RUN for a handoff). In the pocket, drag the bottom of the screen to scramble left and right, or up to take off and run.
+      // Running: a control stick, with SPIN, ARM and BURST.
       down(x, y, id) {
         if (this.phase === 'choice') { if (y > 290 && y < 370) this.choose(x < 180 ? 'go' : 'fg'); return; }
         if (this.phase === 'kick') return this.kickTap();
@@ -84,6 +92,7 @@ export default {
         if (this.phase === 'dcall') { if (y > 392) this.chooseCall(x < 180 ? 'run' : 'pass'); return; }
         if (this.phase === 'play') {
           if (Math.hypot(x - BTN.handoff[0], y - BTN.handoff[1]) < BTN.handoff[2] + 10 || (this.rb && Math.hypot(x - this.rb.x, y - this.sy(this.rb.y)) < 26)) return this.handoff();
+          if (y > 405) { if (!this.stick) this.stick = { id, x0: x, y0: y, x, y }; return; }
           let best = null, bd = 95;
           for (const r of this.rec) { const d = Math.hypot(x - r.x, y - this.sy(r.y)); if (d < bd) { bd = d; best = r; } }
           if (best) this.throwTo(best);
@@ -100,7 +109,8 @@ export default {
       key(code, on) {
         if (!on) return;
         const n = /^Digit(\d)$/.exec(code);
-        if (n && this.phase === 'play' && n[1] === '4') return this.handoff();
+        if ((this.phase === 'play' || this.phase === 'huddle') && (code === 'ArrowUp' || code === 'KeyW')) return this.qbRun();
+        if (n && (this.phase === 'play' || this.phase === 'huddle') && n[1] === '4') return this.handoff();
         if (n && this.phase === 'play' && this.rec[n[1] - 1]) this.throwTo(this.rec[n[1] - 1]);
         if (n && this.phase === 'dcall') this.chooseCall(n[1] === '2' ? 'pass' : 'run');
         if (n && this.phase === 'choice') this.choose(n[1] === '2' ? 'fg' : 'go');
@@ -319,6 +329,13 @@ export default {
         }
         if (this.phase === 'dead') { if (t - this.phaseAt > 1.4) this.advance(); return; }
         this.playTime += dt;
+        // In the pocket the quarterback can scramble: sideways with the stick or keys, and up to take off.
+        if (this.phase === 'play') {
+          const k = this.keys; let sx = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
+          if (this.stick) { const dx = this.stick.x - this.stick.x0, dy = this.stick.y - this.stick.y0; if (Math.abs(dx) > 5) sx += clamp(dx / 40, -1, 1); if (dy < -36) return this.qbRun(); }
+          if (this.scrambleOvr != null) sx = this.scrambleOvr;
+          this.qb.x = clamp(this.qb.x + clamp(sx, -1, 1) * 96 * dt, 40, W - 40);
+        }
         // The five second rush: hold the ball too long and everybody comes after the quarterback.
         if (this.phase === 'play' && this.playTime >= 5 && !this.blitzed) { this.blitzed = true; for (const d of this.def) if (d.k !== 'deep' && d.k !== 'rush') { d.k = 'rush'; d.at = 0; d.speed = 112; } for (const d of this.def) if (d.k === 'rush') { d.at = 0; d.speed = Math.max(d.speed, 108); } this.say('RUSH!', BAD); this.sfx('whoosh'); }
         const pass = this.phase === 'play' || this.phase === 'air';
@@ -541,7 +558,7 @@ function scene(c, g, level) {
   // The scoreboard: both teams, then offense and defense numbers in small print.
   poly(c, 'rgba(29,27,22,.6)', [[96, 30], [264, 30], [264, 50], [96, 50]]); words(c, `YOU ${g.mine}`, 140, 46, 14, '#ffffff', '#1d1b16'); words(c, `THEM ${g.opp}`, 222, 46, 14, '#ffb4a8', '#1d1b16');
   words(c, `INT ${g.picks}  KD ${g.knocked}   def: INT ${g.myInts}  KD ${g.myKnocks}  SK ${g.sacksMade}`, 180, 62, 9.5, 'rgba(255,250,240,.85)', '#1d1b16');
-  if (g.phase === 'play') footBtn(c, 'handoff', 'RUN', false, 1);
+  if (g.phase === 'play') { footBtn(c, 'handoff', 'RUN', false, 1); footStick(c, g.stick); if (g.runs <= 1 && g.playTime < 5 && !g.stick) words(c, 'Drag here to scramble. Drag up to run it.', 200, 448, 12, '#fffaf0', '#1d1b16'); }
   if (g.phase === 'play' && g.playTime > 0.4) {
     // A big countdown over the quarterback: five seconds before the whole defense comes.
     const left = Math.max(0, 5 - g.playTime), n = Math.ceil(left), qy = sy(g.qb.y), beat = 1 - (left % 1), col = left <= 0 ? '#ff3b2a' : left < 2 ? '#ff7a3a' : left < 3.5 ? '#ffd45c' : '#7ae0a4';
