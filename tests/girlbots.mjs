@@ -14,9 +14,9 @@ const pickSw = (g, col) => { const k = (g.swatches ?? g.sw[g.tool]).indexOf(col)
 
 function nailBot(g, lv) {
   g.touch = false;
-  if (lv.jobs.shape) { g.pick('file'); for (let i = 0; i < 5; i++) { const n = [[62, 292], [121, 238], [180, 216], [239, 236], [298, 286]][i]; for (let r = 0; r < 4; r++) drag(g, [[n[0] - 20, n[1] + 14], [n[0] + 20, n[1] + 14], [n[0] - 20, n[1] + 14]]); } }
+  if (lv.jobs.shape) { g.pick('file'); for (let i = 0; i < 5; i++) { const ys = g.live[i].map(k => g.cellPos(i, k)); const top = ys.reduce((a, b) => (b[1] < a[1] ? b : a)); const xs = ys.map(p => p[0]); for (let r = 0; r < 5; r++) drag(g, [[top[0] - 14, top[1] + 4], [top[0] + 14, top[1] + 4], [top[0] - 14, top[1] + 4]]); void xs; } }
   if (lv.jobs.color) { g.pick('polish'); for (let i = 0; i < 5; i++) { const col = Array.isArray(lv.jobs.color) ? lv.jobs.color[i] : lv.jobs.color; pickSw(g, col); const n = g.cellPos(i, g.live[i][0]); const x0 = n[0] - 1; const top = Math.min(...g.live[i].map(k => g.cellPos(i, k)[1])), bot = Math.max(...g.live[i].map(k => g.cellPos(i, k)[1])), xs = g.live[i].map(k => g.cellPos(i, k)[0]); drag(g, rows(g, i), 0.06); void x0; } }
-  if (lv.jobs.gems) { g.pick('gem'); for (let i = 0; i < 5; i++) { const c = g.cellPos(i, g.live[i][Math.floor(g.live[i].length / 2)]); for (let q = 0; q < lv.jobs.gems; q++) { g.down(c[0] + q * 6 - 3, c[1] - 6 + q * 8); g.up(); } } }
+  if (lv.jobs.gems) { g.pick('gem'); for (let i = 0; i < 5; i++) { for (let q = 0; q < lv.jobs.gems; q++) { const c = g.cellPos(i, g.live[i][Math.floor(g.live[i].length * (0.3 + 0.4 * q))]); g.down(c[0], c[1]); g.up(); } } }
   if (lv.jobs.shine) { g.pick('topcoat'); for (let i = 0; i < 5; i++) { const xs = g.live[i].map(k => g.cellPos(i, k)[0]), ys = g.live[i].map(k => g.cellPos(i, k)[1]); drag(g, rows(g, i), 0.06); } }
 }
 function cakeBot(g, lv) {

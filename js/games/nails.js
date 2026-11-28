@@ -4,7 +4,6 @@ import { shade, poly, gem, beam, gradient, words, shadow } from '../lowpoly.js';
 import { W, H, base, clamp, BAD, GREAT } from '../kit.js';
 
 const BAR_Y = 474, SLOT = 52, DONE = { x: 304, w: 52 };
-const NAILS = [[62, 292, 37, 47], [121, 238, 33, 43], [180, 216, 33, 44], [239, 236, 33, 43], [298, 286, 31, 40]]; // x, tip y, half... see nailGeo
 const GX = 6, GY = 8;
 const COLORS = ['#e0508a', '#6d4fa3', '#2fa3b5', '#e8a02c', '#c8412b', '#3fae5a', '#f4efe3', '#2a2f3d'];
 const COLOR_NAME = { '#e0508a': 'Pink', '#6d4fa3': 'Purple', '#2fa3b5': 'Teal', '#e8a02c': 'Gold', '#c8412b': 'Red', '#3fae5a': 'Green', '#f4efe3': 'White', '#2a2f3d': 'Black' };
@@ -15,14 +14,28 @@ const JOBS = { shape: ['File', 'file'], color: ['Polish', 'polish'], gems: ['Gem
 const RADIUS = { file: 12, polish: 9, gem: 10, topcoat: 15 };
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
-// Where a nail sits: centre x, bottom y, half width and height.
-const nailGeo = i => { const [x, tip, hw, h] = NAILS[i]; return { x, top: tip, bottom: tip + h * 0.9, hw: hw * 0.5, h: h * 0.9 }; };
-const inNail = (i, x, y) => { const n = nailGeo(i), dx = Math.abs(x - n.x) / n.hw; if (dx > 1 || y > n.bottom) return false; return y >= n.top + n.hw * 0.9 * (1 - Math.sqrt(1 - dx * dx)); };
-// The outline: straight sides, a round tip. A rough tip has zig-zag chips along it.
-function nailPoints(i, rough) {
-  const n = nailGeo(i), pts = [[n.x - n.hw, n.bottom]];
-  for (let k = 0; k <= 12; k++) { const t = -1 + k / 6, dx = t * n.hw, round = n.top + n.hw * 0.9 * (1 - Math.sqrt(Math.max(0, 1 - t * t))); pts.push([n.x + dx, round + (k % 2 ? 1 : -1) * rough * 3.6 * (0.5 + (k * 37 % 5) / 5)]); }
-  pts.push([n.x + n.hw, n.bottom]); return pts;
+// The hand: back of a hand, fingers up. Each finger is given by its tip point, its lean (degrees) and its width.
+const FING = [[50, 296, -11, 38], [114, 240, -4, 43], [182, 218, 0, 46], [248, 240, 4, 43], [322, 322, 32, 46]].map(([tx, ty, a, w]) => {
+  const r = a * Math.PI / 180;
+  return { tx, ty, a: r, ca: Math.cos(r), sa: Math.sin(r), w, hw: w * 0.37, hl: w * 0.52, cx: 0, cy: 0 };
+});
+FING.forEach(f => { const d = f.hl + f.w * 0.13; f.cx = f.tx - f.sa * d; f.cy = f.ty + f.ca * d; });
+const toLocal = (f, x, y) => { const dx = x - f.cx, dy = y - f.cy; return [dx * f.ca + dy * f.sa, -dx * f.sa + dy * f.ca]; };
+const toWorld = (f, lx, ly) => [f.cx + lx * f.ca - ly * f.sa, f.cy + lx * f.sa + ly * f.ca];
+const inLocal = (f, lx, ly) => {
+  const { hw, hl } = f; if (Math.abs(lx) > hw || Math.abs(ly) > hl) return false;
+  if (ly < -hl + hw) { const dy = ly + hl - hw; return lx * lx + dy * dy <= hw * hw; }
+  if (ly > hl - hw * 0.5) { const dx = lx / hw, dy = (ly - (hl - hw * 0.5)) / (hw * 0.5); return dx * dx + dy * dy <= 1; }
+  return true;
+};
+const inNail = (i, x, y) => inLocal(FING[i], ...toLocal(FING[i], x, y));
+const nearNail = (i, x, y, R) => { const f = FING[i], [lx, ly] = toLocal(f, x, y); return Math.abs(lx) < f.hw + R + 6 && Math.abs(ly) < f.hl + R + 6; };
+// The nail outline in local space. A rough tip has chips along the free edge.
+function nailLocal(f, rough) {
+  const pts = [], ctr = -f.hl + f.hw;
+  for (let k = 0; k <= 14; k++) { const th = Math.PI + k * Math.PI / 14, chip = k % 2 ? 1 : -0.3, r = f.hw - rough * 4.2 * chip * (0.5 + (k * 37 % 5) / 5) * (k === 0 || k === 14 ? 0.2 : 1); pts.push([r * Math.cos(th), ctr + r * Math.sin(th)]); }
+  const bc = f.hl - f.hw * 0.5; for (let k = 1; k <= 8; k++) { const th = k * Math.PI / 8; pts.push([f.hw * Math.cos(th), bc + f.hw * 0.5 * Math.sin(th)]); }
+  return pts;
 }
 
 export default {
@@ -40,21 +53,21 @@ export default {
   make(level, rand) {
     const jobs = Object.keys(level.jobs), tools = TOOLS.filter(t => jobs.some(j => JOBS[j][1] === t)), target = i => Array.isArray(level.jobs.color) ? level.jobs.color[i] : level.jobs.color;
     const swatches = level.jobs.color ? [...new Set([...(Array.isArray(level.jobs.color) ? level.jobs.color : [level.jobs.color]), ...COLORS])].slice(0, Array.isArray(level.jobs.color) ? 6 : 5).sort((a, b) => COLORS.indexOf(a) - COLORS.indexOf(b)) : [];
-    const rough = NAILS.map(() => level.jobs.shape ? 0.8 + rand() * 0.2 : 0), cells = NAILS.map(() => new Array(GX * GY).fill(null)), shine = NAILS.map(() => 0), gems = NAILS.map(() => []);
+    const rough = FING.map(() => level.jobs.shape ? 0.8 + rand() * 0.2 : 0), cells = FING.map(() => new Array(GX * GY).fill(null)), shine = FING.map(() => 0), gems = FING.map(() => []);
     const need = typeof level.jobs.gems === 'number' ? level.jobs.gems : 0, slot = Math.min(SLOT, Math.floor((DONE.x - 8) / tools.length));
     const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
-    // Which cells of a nail are really nail (the corners of the grid are skin).
-    const cellPos = (i, k) => { const n = nailGeo(i), cx = k % GX, cy = Math.floor(k / GX); return [n.x - n.hw + (cx + 0.5) * (2 * n.hw / GX), n.top + (cy + 0.5) * (n.h / GY)]; };
-    const live = NAILS.map((_, i) => Array.from({ length: GX * GY }, (_, k) => k).filter(k => inNail(i, ...cellPos(i, k))));
+    // Which cells of a nail are really nail (the corners of the grid are skin). Cells live in the nail's own leaning space.
+    const cellPos = (i, k) => { const f = FING[i], cx = k % GX, cy = Math.floor(k / GX); return toWorld(f, -f.hw + (cx + 0.5) * (2 * f.hw / GX), -f.hl + (cy + 0.5) * (2 * f.hl / GY)); };
+    const live = FING.map((_, i) => Array.from({ length: GX * GY }, (_, k) => k).filter(k => inNail(i, ...cellPos(i, k))));
     const g = base({
       level, jobs, tools, swatches, slot, rough, cells, shine, gems, live, cellPos, tool: tools[0], pos: { x: 180, y: 140 }, using: false, last: null, colorPick: swatches[0] ?? COLORS[0],
       smudges: [], smudgeN: 0, smudgeAt: -9, done: {}, final: false, tick: 0, snipAt: -9, mood: 'calm', hint: '', hintAt: -9,
       measure(job) {
         switch (job) {
           case 'shape': return clamp(1 - avg(rough) * 1.05, 0, 1);
-          case 'color': return clamp(avg(NAILS.map((_, i) => live[i].filter(k => cells[i][k] === target(i)).length / live[i].length)) * 1.04, 0, 1);
-          case 'gems': return avg(NAILS.map((_, i) => Math.min(1, gems[i].length / Math.max(1, need))));
-          case 'shine': return clamp(avg(NAILS.map((_, i) => shine[i] * (level.jobs.color ? live[i].filter(k => cells[i][k]).length / live[i].length : 1))) * 1.05, 0, 1);
+          case 'color': return clamp(avg(FING.map((_, i) => live[i].filter(k => cells[i][k] === target(i)).length / live[i].length)) * 1.04, 0, 1);
+          case 'gems': return avg(FING.map((_, i) => Math.min(1, gems[i].length / Math.max(1, need))));
+          case 'shine': return clamp(avg(FING.map((_, i) => shine[i] * (level.jobs.color ? live[i].filter(k => cells[i][k]).length / live[i].length : 1))) * 1.05, 0, 1);
         }
       },
       calc() { let s = 0, w = 0; for (const j of jobs) { s += this.measure(j); w++; } return Math.max(0, Math.round(900 * s / w - this.smudgeN * 30)); },
@@ -84,24 +97,20 @@ export default {
       stroke(px, py, moved, fresh) {
         const tool = this.tool, R = RADIUS[tool];
         if (tool === 'file') {
-          for (let i = 0; i < NAILS.length; i++) { const n = nailGeo(i); if (rough[i] > 0 && Math.abs(px - n.x) < n.hw + R && py > n.top - R && py < n.top + n.hw * 1.6) { rough[i] = Math.max(0, rough[i] - moved * 0.009); if (moved > 1.5 && this.now - this.snipAt > 0.09) { this.snipAt = this.now; this.sfx('brush'); } } }
+          for (let i = 0; i < FING.length; i++) { const f = FING[i], [lx, ly] = toLocal(f, px, py); if (rough[i] > 0 && Math.abs(lx) < f.hw + R && ly > -f.hl - R && ly < -f.hl + f.hw * 1.8) { rough[i] = Math.max(0, rough[i] - moved * 0.009); if (moved > 1.5 && this.now - this.snipAt > 0.09) { this.snipAt = this.now; this.sfx('brush'); } } }
         } else if (tool === 'polish') {
-          const col = this.colorPick; let painted = 0, skin = 0;
-          for (let i = 0; i < NAILS.length; i++) {
-            const n = nailGeo(i); if (Math.abs(px - n.x) > n.hw + R + 6 || py < n.top - R - 6 || py > n.bottom + R + 6) continue;
+          const col = this.colorPick; let painted = 0;
+          for (let i = 0; i < FING.length; i++) {
+            if (!nearNail(i, px, py, R)) continue;
             for (const k of live[i]) { const [cx, cy] = cellPos(i, k); if (Math.hypot(cx - px, cy - py) < R) { if (cells[i][k] !== col) painted++; cells[i][k] = col; } }
-            // Brush over the edge of the nail, onto skin or a neighbour: a smudge.
-            if (Math.hypot(px - n.x, py - (n.top + n.h / 2)) < n.h) { /* near this nail */ }
           }
-          let onNail = false; for (let i = 0; i < NAILS.length; i++) if (inNail(i, px, py)) onNail = true;
-          let nearNail = false; for (let i = 0; i < NAILS.length; i++) { const n = nailGeo(i); if (Math.abs(px - n.x) < n.hw + R + 6 && py > n.top - R - 6 && py < n.bottom + R + 6) nearNail = true; }
-          if (!onNail && nearNail && this.now - this.smudgeAt > 0.35) { this.smudgeAt = this.now; this.smudgeN++; this.smudges.push({ x: px, y: py, col, r: 5 + rand() * 3 }); this.mood = 'ouch'; this.say('Smudge!', BAD); this.sfx('hit'); }
+          let onNail = false, near = false; for (let i = 0; i < FING.length; i++) { if (inNail(i, px, py)) onNail = true; if (nearNail(i, px, py, R)) near = true; }
+          if (!onNail && near && this.now - this.smudgeAt > 0.35) { this.smudgeAt = this.now; this.smudgeN++; this.smudges.push({ x: px, y: py, col, r: 5 + rand() * 3 }); this.mood = 'ouch'; this.say('Smudge!', BAD); this.sfx('hit'); }
           if (painted && this.now - this.snipAt > 0.1) { this.snipAt = this.now; this.sfx('dye'); }
-          void skin;
         } else if (tool === 'topcoat') {
-          for (let i = 0; i < NAILS.length; i++) if (inNail(i, px, py) || (Math.abs(px - nailGeo(i).x) < nailGeo(i).hw && Math.abs(py - (nailGeo(i).top + nailGeo(i).h / 2)) < nailGeo(i).h / 2 + R)) { shine[i] = Math.min(1, shine[i] + moved * 0.012 + (fresh ? 0.02 : 0)); }
+          for (let i = 0; i < FING.length; i++) { const f = FING[i], [lx, ly] = toLocal(f, px, py); if (Math.abs(lx) < f.hw + 2 && Math.abs(ly) < f.hl + R * 0.5) shine[i] = Math.min(1, shine[i] + moved * 0.012 + (fresh ? 0.02 : 0)); }
         } else if (tool === 'gem' && fresh) {
-          for (let i = 0; i < NAILS.length; i++) if (inNail(i, px, py) && gems[i].length < 4) { gems[i].push({ x: px, y: py, col: GEMS[(gems[i].length + i) % 3] }); this.sfx('ding'); this.fx.burst(this.now, px, py, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 }); return; }
+          for (let i = 0; i < FING.length; i++) if (inNail(i, px, py) && gems[i].length < 4) { gems[i].push({ x: px, y: py, col: GEMS[(gems[i].length + i) % 3] }); this.sfx('ding'); this.fx.burst(this.now, px, py, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 }); return; }
           this.say2('Tap on a nail'); 
         }
       },
@@ -153,20 +162,42 @@ function scene(c, g, level) {
   poly(c, '#8a5a3a', [[14, 128], [130, 128], [134, 138], [10, 138]]);
   COLORS.slice(0, 5).forEach((col, i) => { poly(c, shade(col, -0.35), [[22 + i * 22, 125], [34 + i * 22, 125], [34 + i * 22, 112], [22 + i * 22, 112]]); poly(c, col, [[20 + i * 22, 112], [36 + i * 22, 112], [34 + i * 22, 96], [22 + i * 22, 96]]); poly(c, '#2a2f3d', [[25 + i * 22, 96], [31 + i * 22, 96], [31 + i * 22, 88], [25 + i * 22, 88]]); });
   poly(c, '#fff2f6', [[0, 400], [W, 400], [W, H], [0, H]]); poly(c, '#f7d7e2', [[0, 400], [W, 400], [W, 408], [0, 408]]);
-  // The hand: a palm and five fingers (a towel under it).
+  // The hand: one outline, then one skin fill, so fingers grow out of the palm instead of sticking into a block.
   poly(c, '#ffffff', [[16, 330], [344, 330], [352, 474], [8, 474]]); poly(c, '#f2e6ec', [[16, 330], [344, 330], [348, 344], [12, 344]]);
-  const fing = [[62, 292, 40], [121, 238, 38], [180, 216, 38], [239, 236, 38], [298, 286, 35]];
-  poly(c, shade(skin, -0.06), [[26, 380], [60, 330], [300, 330], [338, 372], [330, 474], [34, 474]]);
-  fing.forEach(([x, tip, w]) => { poly(c, shade(skin, -0.05), [[x - w / 2, 350], [x - w / 2, tip + 18], [x, tip - 6], [x + w / 2, tip + 18], [x + w / 2, 350]]); gem(c, skin, x, tip + 14, w / 2, w / 2.2, { sides: 10, depth: 0.12 }); poly(c, shade(skin, 0.08), [[x - w / 2 + 3, 350], [x - w / 2 + 3, tip + 20], [x - w / 2 + 11, tip + 12], [x - w / 2 + 11, 350]]); });
-  for (let i = 0; i < 5; i++) {
-    const n = nailGeo(i), pts = nailPoints(i, g.rough[i]);
-    poly(c, '#f4cfc4', pts);
-    c.save(); c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.clip();
-    for (const k of g.live[i]) { const col = g.cells[i][k]; if (!col) continue; const [cx, cy] = g.cellPos(i, k); c.fillStyle = col; c.fillRect(cx - n.hw / GX - 0.6, cy - n.h / GY / 2 - 0.6, 2 * n.hw / GX + 1.2, n.h / GY + 1.2); }
-    c.globalAlpha = 0.18; poly(c, '#ffffff', [[n.x - n.hw, n.top], [n.x - n.hw * 0.2, n.top], [n.x - n.hw * 0.8, n.bottom], [n.x - n.hw, n.bottom]]); c.globalAlpha = 1;
-    if (g.shine[i] > 0.02) { c.globalAlpha = Math.min(0.85, g.shine[i] * 0.8); poly(c, '#ffffff', [[n.x - n.hw * 0.7, n.top + 4], [n.x - n.hw * 0.25, n.top + 2], [n.x - n.hw * 0.55, n.bottom - 4], [n.x - n.hw * 0.75, n.bottom - 4]]); gem(c, '#ffffff', n.x + n.hw * 0.4, n.top + n.h * 0.3, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1; }
+  const base = f => [f.tx - f.sa * 150 * (f.w > 44 && f.a > 0.5 ? 0.78 : f.ty < 230 ? 1.15 : 1) , 0];
+  const body = (col, grow) => {
+    c.strokeStyle = col; c.fillStyle = col; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const f of FING) {
+      const len = f.a > 0.5 ? 150 : f.ty < 230 ? 190 : 170, bx = f.tx + f.sa * -len * -1 * -1, ux = f.sa, uy = -f.ca, ex = f.tx - ux * f.w * 0.5, ey = f.ty - uy * f.w * 0.5;
+      c.lineWidth = f.w + grow; c.beginPath(); c.moveTo(ex - ux * len, ey - uy * len); c.lineTo(ex, ey); c.stroke();
+    }
+    c.beginPath(); c.moveTo(40, 480); c.lineTo(44, 412); c.quadraticCurveTo(46, 370, 84, 362); c.lineTo(270, 362); c.quadraticCurveTo(312, 372, 322, 420); c.lineTo(326, 480); c.closePath(); c.lineWidth = grow; c.fill(); c.stroke();
+  };
+  void base;
+  body(shade(skin, -0.22), 4); body(skin, 0);
+  // Soft light on the left of every finger, knuckle creases and a palm crease.
+  c.lineCap = 'round';
+  for (const f of FING) {
+    const ux = f.sa, uy = -f.ca, rx = f.ca, ry = f.sa, len = f.a > 0.5 ? 150 : f.ty < 230 ? 190 : 170, ex = f.tx - ux * f.w * 0.5, ey = f.ty - uy * f.w * 0.5;
+    c.strokeStyle = shade(skin, 0.1); c.lineWidth = f.w * 0.1; c.beginPath(); c.moveTo(ex - rx * f.w * 0.25 - ux * len * 0.4, ey - ry * f.w * 0.25 - uy * len * 0.4); c.lineTo(ex - rx * f.w * 0.25 - ux * f.w * 0.6, ey - ry * f.w * 0.25 - uy * f.w * 0.6); c.stroke();
+    c.strokeStyle = shade(skin, -0.2); c.lineWidth = 1.4;
+    for (const q of [f.w * 1.15, f.w * 2.1]) { if (q > len - 30) continue; const mx = ex - ux * q, my = ey - uy * q; c.beginPath(); c.moveTo(mx - rx * f.w * 0.26, my - ry * f.w * 0.26); c.quadraticCurveTo(mx - ux * 2.5, my - uy * 2.5, mx + rx * f.w * 0.26, my + ry * f.w * 0.26); c.stroke(); }
+  }
+  c.strokeStyle = shade(skin, -0.2); c.lineWidth = 1.4; c.beginPath(); c.moveTo(96, 420); c.quadraticCurveTo(190, 440, 270, 400); c.stroke();
+  for (let i = 0; i < FING.length; i++) {
+    const f = FING[i], pts = nailLocal(f, g.rough[i]);
+    c.save(); c.translate(f.cx, f.cy); c.rotate(f.a);
+    c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+    c.fillStyle = '#f8dcd2'; c.fill(); c.save(); c.clip();
+    for (const k of g.live[i]) { const col = g.cells[i][k]; if (!col) continue; const cx = k % GX, cy = Math.floor(k / GX); c.fillStyle = col; c.fillRect(-f.hw + cx * 2 * f.hw / GX - 0.6, -f.hl + cy * 2 * f.hl / GY - 0.6, 2 * f.hw / GX + 1.2, 2 * f.hl / GY + 1.2); }
+    if (!g.cells[i].some(v => v)) { c.fillStyle = '#fff1ec'; c.beginPath(); c.ellipse(0, f.hl * 0.82, f.hw * 0.62, f.hw * 0.4, 0, Math.PI, 0); c.fill(); }
+    c.globalAlpha = 0.16; poly(c, '#ffffff', [[-f.hw, -f.hl], [-f.hw * 0.25, -f.hl], [-f.hw * 0.7, f.hl], [-f.hw, f.hl]]); c.globalAlpha = 1;
+    if (g.shine[i] > 0.02) { c.globalAlpha = Math.min(0.85, g.shine[i] * 0.8); poly(c, '#ffffff', [[-f.hw * 0.7, -f.hl * 0.8], [-f.hw * 0.3, -f.hl * 0.85], [-f.hw * 0.5, f.hl * 0.6], [-f.hw * 0.72, f.hl * 0.6]]); gem(c, '#ffffff', f.hw * 0.4, -f.hl * 0.3, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1; }
     c.restore();
-    c.lineWidth = 1.6; c.strokeStyle = 'rgba(120,70,60,.45)'; c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.stroke();
+    c.lineWidth = 1.6; c.strokeStyle = 'rgba(120,70,60,.5)'; c.stroke();
+    // The cuticle: a rim of skin curling over the base of the nail.
+    c.fillStyle = shade(skin, 0.06); c.beginPath(); c.ellipse(0, f.hl + f.hw * 0.05, f.hw * 1.05, f.hw * 0.42, 0, Math.PI, 0); c.fill(); c.strokeStyle = shade(skin, -0.2); c.lineWidth = 1.2; c.stroke();
+    c.restore();
     for (const gm of g.gems[i]) { gem(c, gm.col, gm.x, gm.y, 6, 6, { sides: 6, depth: 0.4 }); star4(c, gm.x - 2, gm.y - 2, 2); }
   }
   for (const s of g.smudges) { c.globalAlpha = 0.8; gem(c, s.col, s.x, s.y, s.r, s.r * 0.8, { sides: 7, depth: 0 }); } c.globalAlpha = 1;

@@ -17,8 +17,8 @@ const parse = rows => { const cells = []; rows.forEach((row, ri) => [...row].for
 export default {
   id: 'catapult', title: 'Catapult Crush', tag: 'Skill', color: '#c8412b', tapKey: false,
   blurb: 'Fling boulders at wobbly towers. Pop every green grumble and save your shots for the bonus.',
-  how: 'Drag back from the slingshot, aim along the dotted path, and let go. Stone is tough; wood and glass break easily.',
-  keys: 'Click and drag back from the slingshot, then release.',
+  how: 'Touch anywhere and drag back like a joystick: the boulder flies the opposite way, along the dotted path. Let go to fire. Unused shots earn a bonus. Stone is tough; wood and glass break easily.',
+  keys: 'Click anywhere and drag back, then release.',
   levels: LAYOUTS.map((rows, i) => ({ name: ['Wooden Hut', 'Twin Towers', 'The Pyramid', 'Stone Keep', 'Grumble Castle'][i], rows, shots: SHOTS[i], seconds: 100, stars: [[500, 800, 1100], [650, 1000, 1400], [700, 1100, 1500], [800, 1300, 1800], [900, 1400, 1900]][i] })),
   make(level, rand) {
     const cells = parse(level.rows);
@@ -34,7 +34,7 @@ export default {
         const pull = this.pullVec(d); if (pull.len < 14) return;
         this.ball = { x: SX + pull.px, y: SY + pull.py, vx: -pull.px * 7.2, vy: -pull.py * 7.2, r: 9, bounces: 0, t0: this.now, hits: 0 }; this.shots--; this.sfx('whoosh');
       },
-      pullVec(d) { let px = d.cx - SX, py = d.cy - SY; const len = Math.hypot(px, py), m = Math.min(len, 80); if (len > 0) { px *= m / len; py *= m / len; } return { px: Math.min(px, 20), py, len: m }; },
+      pullVec(d) { let px = d.cx - d.x, py = d.cy - d.y; const len = Math.hypot(px, py), m = Math.min(len, 80); if (len > 0) { px *= m / len; py *= m / len; } return { px: Math.min(px, 20), py, len: m }; },
       lock() { this.gems = 0; },
       update(dt, t) {
         const b = this.ball;
@@ -91,6 +91,7 @@ function scene(c, g, level) {
   beam(c, '#6a4a2a', SX - 8, GROUND, SX - 8, SY + 6, 10, 8); beam(c, '#6a4a2a', SX + 8, GROUND, SX + 8, SY - 4, 10, 8); beam(c, '#6a4a2a', SX - 8, SY + 6, SX - 16, SY - 12, 8, 6); beam(c, '#6a4a2a', SX + 8, SY - 4, SX + 16, SY - 22, 8, 6);
   const drag = g.drag && !g.ball ? g.pullVec(g.drag) : null, bx = drag ? SX + drag.px : SX, by = drag ? SY + drag.py : SY;
   c.lineWidth = 4; c.strokeStyle = '#3a2a1a'; c.beginPath(); c.moveTo(SX - 16, SY - 12); c.lineTo(bx, by); c.lineTo(SX + 16, SY - 22); c.stroke();
+  if (g.drag && !g.ball) { const d0 = g.drag; c.globalAlpha = 0.55; gem(c, '#ffffff', d0.x, d0.y, 30, 30, { sides: 14, depth: 0 }); c.globalAlpha = 0.9; gem(c, '#c8412b', d0.cx === d0.x && d0.cy === d0.y ? d0.x : d0.x + (drag ? drag.px : 0), d0.y + (drag ? drag.py : 0), 12, 12, { sides: 10, depth: 0.3 }); c.globalAlpha = 1; }
   if (!g.ball && g.shots > 0) gem(c, '#8f939b', bx, by, 9, 9, { sides: 9, depth: 0.35 });
   if (drag && drag.len > 14) { let x = bx, y = by, vx = -drag.px * 7.2, vy = -drag.py * 7.2; for (let i = 0; i < 16; i++) { for (let k = 0; k < 4; k++) { vy += GRAV * 0.016 / 4 * 1; x += vx * 0.016 / 4; y += vy * 0.016 / 4; } c.globalAlpha = 1 - i / 18; gem(c, '#ffffff', x, y, 2.6, 2.6, { sides: 5, depth: 0 }); } c.globalAlpha = 1; }
   // The towers.
@@ -103,6 +104,7 @@ function scene(c, g, level) {
   if (g.ball) { const b = g.ball; shadow(c, b.x, GROUND + 3, b.r, 3, 0.2); gem(c, '#8f939b', b.x, b.y, b.r, b.r, { sides: 9, depth: 0.35, turn: t * 8 }); }
   // Shots left as little boulders.
   for (let i = 0; i < g.shots; i++) gem(c, '#8f939b', 20 + i * 22, 492, 8, 8, { sides: 8, depth: 0.3 });
+  words(c, `Spare shot bonus +${g.shots * 150}`, 250, 492, 12, '#fffaf0', '#1d1b16');
   const left = g.cells.filter(c => !c.dead && TYPES[c.ch].target).length; words(c, `Grumbles ${left}`, 300, 34, 14, '#fffaf0', '#1d1b16');
-  if (t < 6 && g.shots === level.shots) words(c, 'Drag back and let go', 180, 120, 18, '#1d2433', '#ffffff');
+  if (t < 6 && g.shots === level.shots) words(c, 'Drag anywhere to aim, let go to fire', 180, 120, 18, '#1d2433', '#ffffff');
 }

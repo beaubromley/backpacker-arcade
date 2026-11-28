@@ -500,7 +500,8 @@ function scene(c, g, level) {
   else poly(c, '#5a1f1f', [[CX - 14, my - 2], [CX, my + 4], [CX + 14, my - 2], [CX, my + 7]]);
   for (let i = 0; i < g.S.length; i++) { const k = g.S[i].kind; if (!FEAT_WIDTH[k]) continue; c.strokeStyle = rgbStr(g.col[i], 1 - 0.3 * g.wet[i] + ((i * 7) % 5 - 2) * 0.05); strand(c, g, i, t, FEAT_WIDTH[k]); }
   // Hair: smooth strokes, darker and shinier when wet, with a soft highlight.
-  if (g.jobs.buzz && !g.done.buzz) { c.globalAlpha = 0.4 + 0.2 * Math.sin(t * 5); c.strokeStyle = '#ffd45c'; g.S.forEach((st, i) => { if (st.buzzy && g.len[i] > BUZZ_LEN + 6) { const top = Math.min(18, Math.floor(g.len[i] / STEP)); c.beginPath(); for (let j = 0; j <= top; j++) { const p = bent(st, j, 0, 0, 0, i); j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); } c.lineWidth = 16; c.stroke(); } }); c.globalAlpha = 1; }
+  if (g.jobs.includes('buzz') && !g.done.buzz) { c.globalAlpha = 0.4 + 0.2 * Math.sin(t * 5); c.strokeStyle = '#ffd45c'; g.S.forEach((st, i) => { if (st.buzzy && g.len[i] > BUZZ_LEN + 6) { const top = Math.min(18, Math.floor(g.len[i] / STEP)); c.beginPath(); for (let j = 0; j <= top; j++) { const p = bent(st, j, 0, 0, 0, i); j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); } c.lineWidth = 16; c.stroke(); } }); c.globalAlpha = 1; }
+  if (g.jobs.includes('shave') && !g.done.shave) { c.globalAlpha = 0.45 + 0.25 * Math.sin(t * 6); c.strokeStyle = '#7fe0ff'; g.S.forEach((st, i) => { if (st.buzzy && st.kind !== 'ear' && g.len[i] > 8) { const top = Math.min(18, Math.floor(g.len[i] / STEP)); c.beginPath(); for (let j = 0; j <= top; j++) { const p = bent(st, j, 0, 0, 0, i); j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); } c.lineWidth = 14; c.stroke(); } }); c.globalAlpha = 1; }
   for (let i = 0; i < g.S.length; i++) { if (g.S[i].kind !== 'head') continue; c.strokeStyle = rgbStr(g.col[i], 1 - 0.3 * g.wet[i] + ((i * 7) % 5 - 2) * 0.04); strand(c, g, i, t, 9); }
   c.globalAlpha = 0.28 + 0.3 * g.wet[0]; c.strokeStyle = '#ffffff';
   for (let i = 0; i < g.S.length; i++) { if (g.S[i].kind !== 'head' || g.foam[i] < 0.05) continue; c.globalAlpha = Math.min(0.9, g.foam[i] * 0.95); c.strokeStyle = '#f6fbff'; strand(c, g, i, t, 11); }
@@ -568,6 +569,7 @@ function scene(c, g, level) {
     poly(c, ready ? '#1f7a4a' : '#e8604c', [[DONE.x, BAR_Y + 2], [DONE.x + DONE.w, BAR_Y + 2], [DONE.x + DONE.w, H - 4], [DONE.x, H - 4]]);
     // Done is a big tick, not a word.
     c.strokeStyle = '#fffaf0'; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(DONE.x + 12, BAR_Y + 22); c.lineTo(DONE.x + 23, BAR_Y + 33); c.lineTo(DONE.x + 41, BAR_Y + 12); c.stroke(); words(c, 'DONE', DONE.x + DONE.w / 2, BAR_Y + 46, 11, '#fffaf0');
+    if (g.jobs.includes('shave') && !g.done.shave) { poly(c, 'rgba(20,60,90,.85)', [[24, 436], [336, 436], [336, 462], [24, 462]]); words(c, g.tool === 'razor' ? 'Razor: wipe the glowing blue fuzz' : 'Pick the Shave razor, then wipe the blue fuzz', 180, 449, 12.5, '#bff0ff'); }
     if (t - g.hintAt < 2.5) {
       // A hint is a picture of the tool you need first, with a bang.
       const a = clamp(2.5 - (t - g.hintAt), 0, 1); c.globalAlpha = Math.min(1, a * 2);
