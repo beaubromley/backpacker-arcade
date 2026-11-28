@@ -4,7 +4,7 @@ import def from '../js/games/football.js';
 import { prep } from '../js/engine.js';
 import { random } from '../js/kit.js';
 const STEP = 1 / 120;
-const fresh = () => { const g = prep(def.make(def.levels[0], random(3), {})); g.now = 1; g.setup(); return g; };
+const fresh = (seed = 3) => { const g = prep(def.make(def.levels[0], random(seed), {})); g.now = 1; g.setup(); return g; };
 const run = (g, secs, fn) => { for (let k = 0; k < secs / STEP; k++) { g.now += STEP; fn?.(g); g.update(STEP, g.now); } };
 let bad = 0; const check = (ok, msg) => { console.log(ok ? 'ok  ' : 'FAIL', msg); if (!ok) bad++; };
 
@@ -26,9 +26,9 @@ let bad = 0; const check = (ok, msg) => { console.log(ok ? 'ok  ' : 'FAIL', msg)
 }
 // Defense: standing at the ball is an interception, being a little off is a knockdown, and they have their own score.
 const defend = offset => {
-  const g = fresh(); let tries = 0; do { g.startDefense(); } while (g.dp.kind !== 'pass' && ++tries < 50);
-  g.od = { pos: 40, first: 50, down: 1, over: false }; g.startDefense();
+  const g = fresh(); g.od = { pos: 40, first: 50, down: 1, over: false }; g.startDefense();
   while (g.dp.kind !== 'pass') g.startDefense();
+  g.chooseCall('pass');
   let got = null;
   run(g, 4.3, g => { const dp = g.dp; if (dp.thrown && dp.ball && !dp.result) { dp.me.x = dp.ball.tx + offset; dp.me.y = dp.ball.ty; } if (dp.result && !got) got = dp.result.kind; });
   return { got, g };
@@ -37,7 +37,19 @@ const near = defend(0), off = defend(11);
 check(near.got === 'int' && near.g.myInts === 1 && near.g.myKnocks === 0, `on the ball: interception (${near.got})`);
 check(off.got === 'knock' && off.g.myKnocks === 1 && off.g.myInts === 0, `close to the ball: knockdown, counted apart from interceptions (${off.got})`);
 {
-  const g = fresh(); g.startDefense(); g.od = { pos: 95, first: 105, down: 1, over: false }; g.dp.result = { kind: 'tackle', gain: 6 }; g.endDef(g.now);
+  const g = fresh(); g.startDefense(); g.chooseCall('run'); g.od = { pos: 95, first: 105, down: 1, over: false }; g.dp.result = { kind: 'tackle', gain: 6 }; g.endDef(g.now);
   check(g.opp >= 6, `the other team scores too (them ${g.opp})`);
+}
+// A handoff starts a run play from the running back, and the defense lines up differently for a run or a pass.
+{
+  let g = fresh(); g.phase = 'play'; check(!!g.rb, 'there is a running back to hand off to'); const y0 = g.rb.y; g.handoff();
+  check(g.phase === 'run' && Math.abs(g.runner.y - y0) < 1 && g.runner.react > 0, 'a handoff is a run play from the backfield');
+  let runDepth = 0, passDepth = 0, nr = 0, np = 0;
+  for (let k = 0; k < 60; k++) { g = fresh(100 + k); const depth = g.def.filter(d => d.k === 'cover').reduce((a, d) => a + (d.y - g.los), 0) / 3; if (g.call === 'run') { runDepth += depth; nr++; } else { passDepth += depth; np++; } }
+  check(nr && np && runDepth / nr < passDepth / np - 8, `run defense lines up closer to the line than pass defense (${(runDepth / nr).toFixed(0)} vs ${(passDepth / np).toFixed(0)})`);
+  g = fresh(); g.startDefense(); const near = g.dp.mates.length; g.chooseCall('run'); const runY = g.dp.mates.map(m => m.hy); g.startDefense(); g.chooseCall('pass'); const passY = g.dp.mates.map(m => m.hy);
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  check(near === 4 && avg(runY) > avg(passY) + 10, `your run call keeps players near the line, your pass call drops them back (${runY.map(Math.round)} vs ${passY.map(Math.round)})`);
+  g = fresh(); g.startDefense(); check(g.phase === 'dcall' && g.dp.blockers.length + g.dp.recs.length + 2 <= g.dp.mates.length + 3, 'before the snap you choose the defense, and they are not outnumbering you');
 }
 console.log(bad ? 'FAILED' : 'ok'); process.exit(bad ? 1 : 0);

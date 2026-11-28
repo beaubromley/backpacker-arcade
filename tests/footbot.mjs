@@ -20,6 +20,7 @@ for (let i = 0; i < def.levels.length; i++) {
       if (near && nd < 24 && moves) { if (near.y >= rn.y - 6 && g.now - g.armAt > 1.2) g.stiffArm(); else g.spin(); }
       if (near && nd < 40 && moves) g.spin();
     }
+    if (g.phase === 'dcall') g.chooseCall(g.dp.pRun >= 0.5 ? 'run' : 'pass');
     if (g.phase === 'defend' && g.dp) {
       const dp = g.dp, me = dp.me, tgt = dp.carrier.has ? dp.carrier : dp.thrown && dp.ball ? { x: dp.ball.tx, y: dp.ball.ty } : dp.qb;
       const dx = tgt.x - me.x, dy = tgt.y - me.y, d = Math.hypot(dx, dy) || 1; g.defOvr = { x: dx / d, y: -dy / d };
