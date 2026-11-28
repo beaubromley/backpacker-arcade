@@ -27,7 +27,7 @@ export default {
   ],
   make(level, rand) {
     return base({
-      level, h: 0, vy: 520, vin: 520, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, pressAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
+      level, h: 0, vy: 520, vin: 520, crouchS: 0, stretch: 0, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, pressAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
       hud() { return `Jump ${Math.min(level.jumps, this.jump + 1)}/${level.jumps}`; },
       down(x, y, id) {
         if (x < W / 2) { this.pressAt = this.now; if (this.onMat) this.tryPump(); }
@@ -43,6 +43,11 @@ export default {
       update(dt, t) {
         const flip = this.holding || this.keys.has('ArrowRight') || this.keys.has('KeyX') || this.keys.has('KeyD') || this.keys.has('ArrowUp');
         this.crowd = Math.max(0, this.crowd - dt);
+        // Legs pump: sink into the mat, drive up through the push, then stretch out as you leave it.
+        let crouchT = 0;
+        if (this.onMat && !this.fall) { const u = clamp(this.matT / 0.2, 0, 1); crouchT = u < 0.55 ? Math.sin(u / 0.55 * Math.PI / 2) : Math.cos((u - 0.55) / 0.45 * Math.PI / 2); }
+        this.crouchS += (crouchT - this.crouchS) * Math.min(1, dt * (this.onMat ? 34 : 14));
+        this.stretch = Math.max(0, this.stretch - dt * 4.5);
         this.tuckAmt = (this.tuckAmt ?? 0) + (((flip && !this.onMat && this.h > 12) ? 1 : 0) - (this.tuckAmt ?? 0)) * Math.min(1, dt * 13);
         if (this.fall > 0) { // wiped out: a moment on the mat
           this.fall -= dt; this.dip = Math.max(0, this.dip - 40 * dt);
@@ -92,7 +97,7 @@ export default {
         if (off < win * 0.45) { v = this.vin * 0.98 + 105; this.say('Perfect pump!', GREAT); this.sfx('boing'); }
         else if (off < win) { v = this.vin * 0.98 + 45; this.say('Good pump', GOOD); this.sfx('boing'); }
         else if (off < win * 1.8) v = this.vin * 0.96;
-        this.vy = clamp(v, 430, level.vmax); this.onMat = false; this.h = 1; this.pressAt = -9; this.a = norm(this.a);
+        this.stretch = 1; this.vy = clamp(v, 430, level.vmax); this.onMat = false; this.h = 1; this.pressAt = -9; this.a = norm(this.a);
         if (this.finalJump) { this.end(true); this.outro = 1.1; }
       },
       draw(c) { scene(c, this, level); },
@@ -103,17 +108,22 @@ export default {
 function kid(c, g, x, y) {
   // Feet at (x, y), drawn rotated about the middle of the body. Tucked while the flip is held.
   const tuck = g.tuckAmt ?? 0, skin = '#e8b58e', shirt = '#e0508a', pants = '#2f5d8c';
-  c.save(); c.translate(x, y - 26); c.rotate(-g.a); c.translate(0, 26);
+  const cr = g.crouchS ?? 0, st = g.stretch ?? 0, drop = 11 * cr;
+  c.save(); c.translate(x, y - 26); c.rotate(-g.a); c.translate(0, 26 + drop);
   // Backpack (it is a backpacker arcade).
   poly(c, '#d9822b', [[-17, -40], [-8, -42], [-8, -18], [-16, -20]]); poly(c, '#b8681c', [[-17, -40], [-8, -42], [-8, -36], [-17, -34]]);
   // Legs.
-  const knee = 16 * tuck, foot = -14 * tuck, lerpv = (a, b) => a + (b - a) * tuck;
-  beam(c, pants, -4, -20, -6 + knee * 0.2, -9 + knee * 0.1, 8, 7); beam(c, pants, -6 + knee * 0.2, -9 + knee * 0.1, -3 + knee, foot, 7, 6);
-  beam(c, pants, 4, -20, 6 + knee * 0.3, -9 + knee * 0.1, 8, 7); beam(c, pants, 6 + knee * 0.3, -9 + knee * 0.1, 6 + knee, foot * 0.86, 7, 6);
-  gem(c, '#ffffff', -3 + knee, foot + (1 - tuck), 5, 3.5, { sides: 6, depth: 0.1 }); gem(c, '#ffffff', 7 + knee, foot * 0.86 + (1 - tuck), 5, 3.5, { sides: 6, depth: 0.1 });
+  const lerpv = (a, b) => a + (b - a) * tuck, mix = (p, q) => [p[0] + (q[0] - p[0]) * tuck, p[1] + (q[1] - p[1]) * tuck];
+  // Standing: feet stay planted on the mat while the hips drop and the knees push forward. Tucked: knees up to the chest.
+  const fy = -drop - st * 3.5, pose = (hx, fx) => ({ k: mix([hx + 7.5 * cr, (-20 + fy) / 2 + 1], hx < 0 ? [-2.8, -7.4] : [10.8, -7.4]), f: mix([fx, fy], hx < 0 ? [13, -14] : [22, -12]) });
+  for (const [hx, fx] of [[-4, -5], [4, 6]]) {
+    const { k, f } = pose(hx, fx);
+    beam(c, pants, hx, -20, k[0], k[1], 8, 7); beam(c, pants, k[0], k[1], f[0], f[1], 7, 6);
+    gem(c, '#ffffff', f[0] + (1 - tuck) * 1.5, f[1] + (1 - tuck) * 1.2, 5 - 1.6 * st, 3.5 + 1.2 * st, { sides: 6, depth: 0.1 });
+  }
   // Body, arms, head.
   gem(c, shirt, 0, -30, 10, 13, { sides: 8, depth: 0.25 }); poly(c, '#ffffff', [[-9, -26], [9, -26], [8, -22], [-8, -22]]);
-  const armUp = g.onMat ? -22 : -40, swing = Math.sin(g.now * 6) * 3 * (1 - tuck);
+  const armUp = -40 + 24 * cr, swing = Math.sin(g.now * 6) * 3 * (1 - tuck);
   limb(c, skin, 6, -36, lerpv(11, 13), lerpv(armUp + 8 + swing, -26), lerpv(8, 12), lerpv(armUp + swing, -22), 5, 4.4, 4); limb(c, skin, -6, -36, lerpv(-11, 9), lerpv(armUp + 8 - swing, -26), lerpv(-8, 10), lerpv(armUp - swing, -22), 5, 4.4, 4);
   const hy = lerpv(-48, -34);
   gem(c, skin, 4, hy, 8.5, 9, { sides: 9, depth: 0.2 });
