@@ -1,4 +1,4 @@
-// Penalty Kicks: flick the ball past the keeper. Aim for the corners, beat the wall, and stay calm.
+// Penalty Kicks: flick the ball past the keeper. Aim for the corners and stay calm.
 import { shade, poly, gem, beam, gradient, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
 
@@ -6,19 +6,19 @@ const POST_L = 72, POST_R = 288, BAR = 146, GROUND = 250;
 
 export default {
   id: 'penalty', title: 'Penalty Kicks', tag: 'Sports', color: '#2f6b43', tapKey: false,
-  blurb: 'One kicker, one keeper, five shots. Pick a corner, and curl your swipe to bend it around the wall.',
-  how: 'Swipe up from the ball. The direction picks the corner and a longer swipe sends it higher. Curve your swipe and the ball bends the same way, around the wall and past the keeper.',
+  blurb: 'One kicker, one keeper, five shots. Pick a corner and curl your swipe to bend it past the keeper.',
+  how: 'Swipe up from the ball. The direction picks the corner and a longer swipe sends it higher. Curve your swipe and the ball bends the same way: the keeper dives on where it starts out, so a curler can fool him.',
   keys: 'Mouse or touch. Click near the ball and drag up toward the corner you want, curving your line to bend it.',
   levels: [
-    { name: 'Practice Match', kicks: 5, read: 0.2, reach: 40, wall: 0, seconds: 90, stars: [250, 450, 700] },
-    { name: 'Local Derby', kicks: 5, read: 0.35, reach: 44, wall: 0, seconds: 90, stars: [250, 450, 700] },
-    { name: 'Cup Quarter Final', kicks: 5, read: 0.45, reach: 46, wall: 3, seconds: 90, stars: [200, 400, 650] },
-    { name: 'Semi Final', kicks: 6, read: 0.55, reach: 48, wall: 3, seconds: 100, stars: [250, 500, 800] },
-    { name: 'The Final', kicks: 6, read: 0.65, reach: 52, wall: 4, seconds: 100, stars: [250, 450, 750] },
+    { name: 'Practice Match', kicks: 5, read: 0.2, reach: 40, seconds: 90, stars: [250, 450, 700] },
+    { name: 'Local Derby', kicks: 5, read: 0.35, reach: 44, seconds: 90, stars: [250, 450, 700] },
+    { name: 'Cup Quarter Final', kicks: 5, read: 0.45, reach: 46, seconds: 90, stars: [200, 400, 650] },
+    { name: 'Semi Final', kicks: 6, read: 0.55, reach: 48, seconds: 100, stars: [250, 500, 800] },
+    { name: 'The Final', kicks: 6, read: 0.65, reach: 52, seconds: 100, stars: [250, 450, 750] },
   ],
   make(level, rand) {
     return base({
-      level, results: [], path: [], taken: 0, goals: 0, streak: 0, ball: null, keeper: { x: 180, y: GROUND - 6, dive: 0, tx: 180, ty: 190, t0: 0, dir: 0 }, state: 'aim', stateAt: 0, banner: '', bannerAt: -9, aim: null, wallX: 180, result: '', cheer: 0,
+      level, results: [], path: [], taken: 0, goals: 0, streak: 0, ball: null, keeper: { x: 180, y: GROUND - 6, dive: 0, tx: 180, ty: 190, t0: 0, dir: 0 }, state: 'aim', stateAt: 0, banner: '', bannerAt: -9, aim: null, result: '', cheer: 0,
       hud() { return `Kick ${Math.min(level.kicks, this.taken + (this.state === 'aim' ? 1 : 0))}/${level.kicks}  Goals ${this.goals}`; },
       down(x, y) { if (this.state === 'aim' && y > 360) { this.aim = { x, y }; this.path = [[x, y]]; } },
       move(x, y) { if (this.aim && this.path.length < 240) this.path.push([x, y]); },
@@ -36,7 +36,8 @@ export default {
         const tx = clamp(180 + (x - from.x) / L * 190, 10, 350), ty = GROUND - clamp(L / 250, 0.12, 1.15) * 105 + (rand() - 0.5) * 6;
         this.ball = { sx: 180, sy: 440, tx, ty, bend, t0: this.now, dur: 0.55, done: false };
         // The keeper may read the shot, or guess a side.
-        const read = rand() < level.read * (Math.abs(bend) > 40 ? 0.55 : 1), side = tx < 160 ? -1 : tx > 200 ? 1 : 0, guess = [-1, 0, 1][Math.floor(rand() * 3)];
+        // The keeper dives on where the ball is heading early in its flight, so a bent shot can send him the wrong way.
+        const early = lerp(180, tx, 0.35) + bend * Math.sin(Math.PI * 0.35), read = rand() < level.read, side = early < 165 ? -1 : early > 195 ? 1 : 0, guess = [-1, 0, 1][Math.floor(rand() * 3)];
         const dir = read ? side : guess;
         this.keeper.dir = dir; this.keeper.t0 = this.now + 0.08;
         this.keeper.tx = 180 + dir * 105 * (read ? clamp(Math.abs(tx - 180) / 105, 0.35, 1) : 1); this.keeper.ty = read ? clamp(ty, 160, GROUND - 24) : 195;
@@ -53,11 +54,9 @@ export default {
           if (!b.done && t - b.t0 >= b.dur) {
             b.done = true;
             const tx = b.tx, ty = b.ty;
-            const blockedByWall = level.wall && Math.abs(lerp(180, tx, 0.42) + (b.bend ?? 0) * Math.sin(Math.PI * 0.42) - this.wallX) < 12 + level.wall * 9 && ty > 205;
-            const reach = level.reach, saved = Math.hypot(k.x - tx, (k.y - 22) - ty) < reach;
+                        const reach = level.reach, saved = Math.hypot(k.x - tx, (k.y - 22) - ty) < reach;
             let text, color = BAD, pts = 0;
-            if (blockedByWall) text = 'Blocked by the wall!';
-            else if (tx < POST_L - 8 || tx > POST_R + 8 || ty < BAR - 8) text = ty < BAR - 8 ? 'Over the bar!' : 'Wide!';
+            if (tx < POST_L - 8 || tx > POST_R + 8 || ty < BAR - 8) text = ty < BAR - 8 ? 'Over the bar!' : 'Wide!';
             else if (Math.abs(tx - POST_L) < 7 || Math.abs(tx - POST_R) < 7 || Math.abs(ty - BAR) < 6) { text = 'Off the post!'; pts = 20; }
             else if (saved) { text = 'Saved!'; this.sfx('thud'); }
             else {
@@ -97,11 +96,6 @@ function scene(c, g, level) {
   for (let x = POST_L; x <= POST_R; x += 14) { c.beginPath(); c.moveTo(x, BAR); c.lineTo(x, GROUND); c.stroke(); }
   for (let y = BAR; y <= GROUND; y += 13) { c.beginPath(); c.moveTo(POST_L, y); c.lineTo(POST_R, y); c.stroke(); }
   beam(c, '#f4f4f0', POST_L, GROUND + 2, POST_L, BAR, 7, 7); beam(c, '#f4f4f0', POST_R, GROUND + 2, POST_R, BAR, 7, 7); beam(c, '#f4f4f0', POST_L - 3, BAR, POST_R + 3, BAR, 7, 7);
-  if (level.wall) for (let i = 0; i < level.wall; i++) {
-    const x = g.wallX + (i - (level.wall - 1) / 2) * 17, y = 330;
-    beam(c, '#2a2f3d', x - 3, y + 8, x - 3, y + 26, 5, 5); beam(c, '#2a2f3d', x + 3, y + 8, x + 3, y + 26, 5, 5);
-    gem(c, '#e8604c', x, y, 9, 13, { sides: 7, depth: 0.25 }); gem(c, '#e0b08a', x, y - 14, 5.5, 6, { sides: 7, depth: 0.2 });
-  }
   // Keeper.
   const k = g.keeper, lean = (k.x - 180) / 105 * 0.9 * k.dive;
   shadow(c, k.x, GROUND + 6, 20, 4, 0.2);
