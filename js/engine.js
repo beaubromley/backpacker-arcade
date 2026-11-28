@@ -1,10 +1,10 @@
 // Runs one level of one game on a canvas: fixed time steps, touch/mouse/keyboard input, pause, and the end of the round.
 import { el } from './dom.js';
 import { W, H, random } from './kit.js';
-import { play } from './sound.js';
+import { play, voice } from './sound.js';
 
 export const STEP = 1 / 120;
-const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'Enter', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7']);
+const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'KeyF', 'KeyJ', 'KeyK', 'KeyL', 'Enter', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7']);
 const TAP_KEYS = new Set(['Space', 'Enter', 'ArrowUp', 'KeyW']);
 
 // Adds the standard painting (screen shake, then flying bits and messages) to a made game.
@@ -98,7 +98,7 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
     }
     c.fillStyle = '#1d2433'; c.fillRect(0, 0, W, H);
     game.paint(c);
-    while (game.sounds.length) play(game.sounds.shift());
+    while (game.sounds.length) { const s = game.sounds.shift(); if (typeof s === 'string') play(s); else if (s.voice) voice(s.voice, s.freq, s.delay, s.len, s.vol); else play(s.name, s.delay); }
     readout();
   }
   function finish() {

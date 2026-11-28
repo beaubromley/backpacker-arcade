@@ -1,6 +1,6 @@
 # Backpacker Arcade
 
-A low-poly browser arcade: **21 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
+A low-poly browser arcade: **23 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
 Family friendly, made for ages 10 and up, no sign-up, no ads, no accounts. It is a plain static site (HTML, CSS and ES modules),
 so it runs on a phone, a laptop, or any static host.
 
@@ -16,9 +16,10 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Penalty Kicks | Sports | Flick the ball past a keeper who sometimes reads you |
 | Puck Duel | Sports | Air hockey against an AI that gets better each level |
 | Putt Party | Sports | Nine mini golf holes with sand, water, bumpers and windmills |
-| Monster Smash | Action, upgrades | A spring-suspension monster truck: crush cars, hit ramps, land flips |
+| Monster Smash | Action, upgrades | A 3D stadium monster truck driven from behind: crush cars, hit ramps, land flips, rolls and spins |
 | Rex Run | Action, upgrades | A dinosaur outruns a wall of doom: jump, duck, dodge meteors, grab eggs |
 | Sky Glider | Action, upgrades | A propeller plane that trades speed for height: rings, coins, birds, storms, mountains |
+| Dino Dinner | Action | Top-down eat-or-be-eaten: gobble smaller dinos to grow, run from bigger ones |
 | Sky Hopper | Action | Bounce up a mountain of ledges, springs and cranky bats |
 | Lily Leap | Action | A frog crosses traffic and a river to fill the lily pads |
 | Dodge Arena | Action | Survive a ring of incoming dodgeballs |
@@ -31,6 +32,7 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Bubble Burst | Puzzle | Bubble shooter with wall bounces and dropping clusters |
 | Lamp Lights | Puzzle | Lights-out boards, solved optimally by the game to score your taps |
 | Beat Rail | Rhythm | Four-lane rhythm game with a synthesized backing beat |
+| Circuit Jam | Rhythm | A robot band: drums, bass, guitar, vocals or the whole band, with songs written and played by synth code |
 
 Every game has several levels. Earn a star on a level to unlock the next. Scores, stars, gems and upgrades are saved in the browser (`localStorage`) on that device.
 Gems earned in any game buy upgrades in Monster Smash, Rex Run and Sky Glider.
@@ -62,7 +64,8 @@ css/style.css         the printed-card look: cream paper, ink outlines, bold con
 js/main.js            home page, game pages, level select, upgrade shops, 3-2-1, results, routing (#/g/<id>)
 js/engine.js          runs one level: fixed 120 Hz steps, touch/mouse/keyboard (multi-touch), pause, end of round
 js/kit.js             board size (360 x 520), seeded random, small math, the common game base
-js/lowpoly.js         the drawing kit: facet-lit gems, blocks, beams, skies, ridges, effects
+js/lowpoly.js         the drawing kit: facet-lit gems, blocks, round-capped beams and limbs, skies, ridges, effects
+js/mesh.js            a tiny software 3D renderer (used by Monster Smash): chase camera, clipping, depth sorting
 js/count.js           the full-screen 3, 2, 1, GO
 js/sound.js           synthesized effects
 js/store.js           saved scores, stars, gems, upgrades, settings

@@ -25,7 +25,9 @@ export function base(extra) {
   return {
     score: 0, now: 0, gems: 0, fx: effects(), finished: false, win: false, sounds: [], touch: false,
     // Games ask for a sound by name; the engine plays it, so games stay free of browser code.
-    sfx(name) { if (this.sounds.length < 8) this.sounds.push(name); },
+    sfx(name, delay = 0) { if (this.sounds.length < 8) this.sounds.push(delay ? { name, delay } : name); },
+    // A band instrument note, possibly scheduled a moment ahead.
+    voice(kind, freq, delay, len, vol) { if (this.sounds.length < 60) this.sounds.push({ voice: kind, freq, delay, len, vol }); },
     gain(points, text, color) { this.score = Math.max(0, this.score + points); if (text) this.fx.say(this.now, text, color ?? (points < 0 ? BAD : GOOD)); },
     say(text, color = GOOD) { this.fx.say(this.now, text, color); },
     end(win = false) { if (!this.finished) { this.finished = true; this.win = win; } },

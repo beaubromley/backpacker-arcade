@@ -56,4 +56,34 @@ const FX = {
   beat: a => { tone(110, a, 0.12, 'sine', 0.22, -50); }, hat: a => noise(a, 0.04, 0.05, 7000, 1.5),
   note: a => tone(880, a, 0.12, 'triangle', 0.1),
 };
-export function play(name) { if (ctx?.state === 'running' && soundOn()) FX[name]?.(0); }
+export function play(name, delay = 0) { if (ctx?.state === 'running' && soundOn()) FX[name]?.(delay); }
+
+// ---- Instruments for the band game. Notes can be scheduled a little ahead with `delay` (seconds).
+function curve(k) { const n = 256, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); } return c; }
+let driveCurve;
+// One note: a stack of oscillators through a low-pass (or formant filters), an optional drive, and a plucked envelope.
+function synth(freq, at, len, o = {}) {
+  const t0 = ctx.currentTime + at, vol = o.vol ?? 0.15, out = ctx.createGain(), mix = ctx.createGain();
+  mix.gain.value = 1 / (o.stack?.length ?? 1);
+  for (const [cents, mult] of o.stack ?? [[0, 1]]) { const os = ctx.createOscillator(); os.type = o.type ?? 'sawtooth'; os.frequency.value = freq * mult; os.detune.value = cents; if (o.vib) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.5; lg.gain.value = o.vib; l.connect(lg).connect(os.detune); l.start(t0); l.stop(t0 + len + 0.1); } os.connect(mix); os.start(t0); os.stop(t0 + len + 0.12); }
+  let node = mix;
+  if (o.formants) { const sum = ctx.createGain(); for (const [f, q, gain] of o.formants) { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const gg = ctx.createGain(); gg.gain.value = gain; mix.connect(b).connect(gg).connect(sum); } node = sum; }
+  else { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(o.lp ?? 2000, t0); if (o.lpEnd) f.frequency.exponentialRampToValueAtTime(o.lpEnd, t0 + len); f.Q.value = o.q ?? 1; node.connect(f); node = f; }
+  if (o.drive) { driveCurve ??= curve(30); const sh = ctx.createWaveShaper(); sh.curve = driveCurve; node.connect(sh); node = sh; }
+  node.connect(out); out.connect(ctx.destination);
+  out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack ?? 0.008)); out.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+}
+const VOICES = {
+  kick: (f, a, l, v) => { tone(150, a, 0.3, 'sine', 0.42 * v, -112); noise(a, 0.03, 0.14 * v, 2500, 1); },
+  snare: (f, a, l, v) => { noise(a, 0.17, 0.2 * v, 1900, 0.6); tone(210, a, 0.11, 'triangle', 0.16 * v, -70); },
+  hat: (f, a, l, v) => noise(a, 0.045, 0.075 * v, 8500, 1.2),
+  crash: (f, a, l, v) => { noise(a, 1.1, 0.14 * v, 5200, 0.5); noise(a, 0.3, 0.1 * v, 9000, 0.8); },
+  tom: (f, a, l, v) => tone(f || 120, a, 0.28, 'sine', 0.3 * v, -60),
+  bass: (f, a, l, v) => { synth(f, a, l, { type: 'sawtooth', vol: 0.2 * v, lp: 900, lpEnd: 260, q: 2, stack: [[0, 1], [-6, 1]] }); synth(f, a, l, { type: 'sine', vol: 0.22 * v, lp: 400 }); },
+  guitar: (f, a, l, v) => synth(f, a, l, { type: 'sawtooth', vol: 0.12 * v, lp: 3200, lpEnd: 1200, drive: true, stack: [[-8, 1], [8, 1], [0, 1.5], [4, 2]], attack: 0.004 }),
+  vox: (f, a, l, v) => synth(f, a, l, { type: 'sawtooth', vol: 0.2 * v, vib: 14, attack: 0.04, stack: [[-6, 1], [6, 1], [0, 2]], formants: [[760, 7, 1], [1320, 9, 0.8], [2600, 10, 0.35]] }),
+  pad: (f, a, l, v) => synth(f, a, l, { type: 'triangle', vol: 0.06 * v, lp: 1800, attack: 0.2, stack: [[-5, 1], [5, 1]] }),
+  arp: (f, a, l, v) => synth(f, a, l, { type: 'square', vol: 0.045 * v, lp: 2600, lpEnd: 900, attack: 0.004 }),
+  flub: (f, a, l, v) => { tone(90, a, 0.14, 'sawtooth', 0.08 * v, -30); noise(a, 0.1, 0.07 * v, 400, 1); },
+};
+export function voice(kind, freq = 0, delay = 0, len = 0.3, vol = 1) { if (ctx?.state === 'running' && soundOn()) VOICES[kind]?.(freq, delay, len, vol); }

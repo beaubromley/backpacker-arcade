@@ -1,0 +1,265 @@
+// Circuit Jam: a robot band. Play the drums, bass, guitar or vocals on a Guitar Hero style highway, or the whole band at once.
+// Every instrument is synthesized. The part you play only sounds when you hit it, so a miss leaves a hole in the song.
+import { shade, poly, gem, beam, limb, gradient, shadow, words } from '../lowpoly.js';
+import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
+
+const HORIZON = 190, HIT = 440, LOOK = 2.0, LEAD = 2.6, PX = 170, PLAYHEAD = 92;
+const midi = n => 440 * 2 ** ((n - 69) / 12);
+const PENT = [0, 3, 5, 7, 10];
+const PROGS = [[[45, 1], [41, 0], [48, 0], [43, 0]], [[45, 1], [43, 0], [41, 0], [40, 0]]];
+const GROOVES = [
+  { kick: [0, 2], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
+  { kick: [0, 1.5, 2], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
+  { kick: [0, 0.5, 2, 2.75], snare: [1, 3], hat: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] },
+];
+const BASS_PATS = [[[0, 0], [0.5, 0], [1.5, 0], [2, 7], [3, 5], [3.5, 7]], [[0, 0], [1, 0], [2, 12], [2.5, 10], [3, 7]], [[0, 0], [0.75, 0], [1.5, 7], [2, 0], [3, 12]]];
+const KITS = {
+  drums: [['KICK', '#e8412b'], ['SNARE', '#f5c542'], ['HAT', '#4aa0dc'], ['CRASH', '#5cbf6a']],
+  bass: [['ROOT', '#e8412b'], ['5TH', '#f5c542'], ['7TH', '#4aa0dc'], ['OCT', '#5cbf6a']],
+  guitar: [['1', '#5cbf6a'], ['2', '#e8412b'], ['3', '#f5c542'], ['4', '#4aa0dc'], ['5', '#f08a3c']],
+  band: [['DRUMS', '#4aa0dc'], ['BASS', '#e8412b'], ['GUITAR', '#f5c542'], ['VOCALS', '#e0508a']],
+};
+const LANE_KEYS = ['KeyD', 'KeyF', 'KeyJ', 'KeyK', 'KeyL'], ARROWS = { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 };
+const ROLES = { drums: 'DRUMS', bass: 'BASS', guitar: 'GUITAR', vocals: 'VOCALS', band: 'FULL BAND' };
+
+// ---- The songs are written by code: chords, a drum groove, a bass line, a riff and a melody, all from the level's seed.
+function compose(level, rand) {
+  const beat = 60 / level.bpm, prog = PROGS[level.prog ?? 0], full = { drums: [], bass: [], guitar: [], vox: [] }, auto = { pad: [], arp: [] };
+  const riffs = prog.map(() => { const r = []; let deg = 2; for (const off of [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]) if (off === 0 || rand() < 0.7) { deg = clamp(deg + Math.floor(rand() * 3) - 1, 0, 4); r.push({ off, deg }); } return r; });
+  const groove = GROOVES[level.groove ?? 0];
+  let idx = 4;
+  for (let bar = 0; bar < level.bars; bar++) {
+    const b0 = bar * 4, [root, minor] = prog[bar % 4], sec = Math.floor(bar / 4);
+    for (const o of groove.kick) full.drums.push({ b: b0 + o, k: 'kick' });
+    for (const o of groove.snare) full.drums.push({ b: b0 + o, k: 'snare' });
+    for (const o of groove.hat) full.drums.push({ b: b0 + o, k: 'hat' });
+    if (bar % 8 === 0) full.drums.push({ b: b0, k: 'crash' });
+    for (const [o, semi] of BASS_PATS[(sec + (level.seed ?? 0)) % 3]) full.bass.push({ b: b0 + o, semi, midi: root - 12 + semi });
+    for (const r of riffs[bar % 4]) full.guitar.push({ b: b0 + r.off, deg: r.deg, midi: root + 12 + PENT[r.deg] });
+    if (bar % 4 !== 3) { let o = rand() < 0.5 ? 0 : 1; while (o < 3.5) { const len = [1, 1.5, 2][Math.floor(rand() * 3)]; idx = clamp(idx + Math.floor(rand() * 5) - 2, 0, 9); const m = 57 + 12 * Math.floor(idx / 5) + PENT[idx % 5]; full.vox.push({ b: b0 + o, len: Math.min(len, 4 - o), p: (m - 57) / 22, midi: m }); o += len + (rand() < 0.5 ? 0 : 0.5); } }
+    for (const iv of [0, minor ? 3 : 4, 7]) auto.pad.push({ b: b0, len: 4, midi: root + 12 + iv });
+    for (let o = 0; o < 4; o += 0.5) auto.arp.push({ b: b0 + o, len: 0.4, midi: root + 24 + [0, minor ? 3 : 4, 7, 12][Math.floor(o * 2) % 4] });
+  }
+  const T = list => list.map(e => ({ ...e, t: e.b * beat, d: (e.len ?? 0.5) * beat }));
+  return { beat, full: { drums: T(full.drums), bass: T(full.bass), guitar: T(full.guitar), vox: T(full.vox) }, auto: { pad: T(auto.pad), arp: T(auto.arp) }, length: level.bars * 4 * beat };
+}
+// The notes the player has to hit, picked out of the song for the instrument they are playing.
+function playerNotes(level, song, rand) {
+  const out = [], dens = level.density, lastT = {};
+  const push = (t, lane, kind, freq, len) => { if (t - (lastT[lane] ?? -9) < 0.19) return; lastT[lane] = t; out.push({ t, lane, kind, freq, len, hit: false, miss: false }); };
+  const f = song.full, keep = p => rand() < p;
+  if (level.mode === 'drums') for (const e of f.drums) { if (e.k === 'kick') push(e.t, 0, 'kick', 0, 0.2); else if (e.k === 'snare') push(e.t, 1, 'snare', 0, 0.2); else if (e.k === 'hat' && (e.b % 1 === 0 || (dens > 0.8 && keep(0.4)))) { if (keep(dens)) push(e.t, 2, 'hat', 0, 0.1); } else if (e.k === 'crash') push(e.t, 3, 'crash', 0, 1); }
+  if (level.mode === 'bass') for (const e of f.bass) { if (keep(dens)) push(e.t, e.semi === 0 ? 0 : e.semi === 7 || e.semi === 5 ? 1 : e.semi === 10 ? 2 : 3, 'bass', midi(e.midi), e.d * 0.9); }
+  if (level.mode === 'guitar') for (const e of f.guitar) { if (keep(dens)) push(e.t, e.deg, 'guitar', midi(e.midi), 0.5); }
+  if (level.mode === 'band') {
+    for (const e of f.drums) if ((e.k === 'kick' || e.k === 'snare') && keep(dens)) push(e.t, 0, e.k, 0, 0.2);
+    for (const e of f.bass) if (e.b % 1 === 0 && keep(dens)) push(e.t, 1, 'bass', midi(e.midi), e.d);
+    for (const e of f.guitar) if (e.b % 1 === 0.5 && keep(dens * 0.8)) push(e.t, 2, 'guitar', midi(e.midi), 0.5);
+    for (const e of f.vox) if (keep(dens)) push(e.t, 3, 'vox', midi(e.midi), e.d);
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+export default {
+  id: 'band', title: 'Circuit Jam', tag: 'Rhythm', color: '#e0508a', deep: true, tapKey: false,
+  blurb: 'Join a robot band. Play drums, bass, guitar or vocals, then take on the whole band. Miss a note and the music drops out.',
+  how: 'Tap lanes as the notes reach the glowing line. In Voice Box, slide up and down to follow the pitch. Tap the stage when OVERDRIVE is ready.',
+  keys: 'D F J K (and L for five lanes), or the arrow keys. Space for overdrive. In Voice Box use the up and down arrows.',
+  levels: [
+    { name: 'Beat Check', mode: 'drums', bpm: 100, bars: 16, density: 0.8, groove: 0, seed: 0, stars: [800, 2000, 3800] },
+    { name: 'Low Voltage', mode: 'bass', bpm: 108, bars: 18, density: 0.85, groove: 1, seed: 1, stars: [500, 1200, 2400] },
+    { name: 'Six-String Circuit', mode: 'guitar', bpm: 116, bars: 20, density: 0.8, groove: 1, prog: 1, seed: 2, stars: [600, 1600, 3000] },
+    { name: 'Voice Box', mode: 'vocals', bpm: 104, bars: 16, density: 1, groove: 0, seed: 0, stars: [200, 500, 950] },
+    { name: 'Full Circuit', mode: 'band', bpm: 116, bars: 20, density: 0.7, groove: 2, prog: 1, seed: 1, stars: [1300, 3300, 6200] },
+    { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [1700, 4400, 8300] },
+  ].map(l => ({ ...l, seconds: Math.ceil(LEAD + l.bars * 4 * 60 / l.bpm + 1.8) })),
+  make(level, rand) {
+    const song = compose(level, rand), vocals = level.mode === 'vocals', kit = KITS[level.mode] ?? KITS.band, n = kit.length;
+    const notes = vocals ? song.full.vox.map(e => ({ t: e.t, d: e.d, p: e.p, midi: e.midi, held: 0, hit: false, miss: false, lane: 0 })) : playerNotes(level, song, rand);
+    // What plays by itself: everything except the part you are playing.
+    const autoDefs = { pad: { list: song.auto.pad, kind: 'pad', vol: 1 }, arp: { list: song.auto.arp, kind: 'arp', vol: 0.8 } };
+    const addAuto = (name, list, fn) => { autoDefs[name] = { list: list.map(fn), kind: null, vol: 1 }; };
+    const dm = e => ({ ...e, kind: e.k, freq: 0, len: 0.2 }), bm = e => ({ ...e, kind: 'bass', freq: midi(e.midi), len: e.d * 0.9 }), gm = e => ({ ...e, kind: 'guitar', freq: midi(e.midi), len: 0.5 }), vm = e => ({ ...e, kind: 'vox', freq: midi(e.midi), len: e.d * 0.95 });
+    if (level.mode !== 'drums' && level.mode !== 'band') addAuto('drums', song.full.drums, dm);
+    if (level.mode === 'band') addAuto('hats', song.full.drums.filter(e => e.k === 'hat' || e.k === 'crash'), dm);
+    if (level.mode !== 'bass' && level.mode !== 'band') addAuto('bass', song.full.bass, bm);
+    if (level.mode !== 'guitar' && level.mode !== 'band') addAuto('guitar', song.full.guitar, gm);
+    if (level.mode !== 'vocals' && level.mode !== 'band') addAuto('vox', song.full.vox, vm);
+    for (const a of Object.values(autoDefs)) { a.i = 0; a.j = 0; }
+    const g = base({
+      level, song, notes, kit, n, vocals, autoDefs, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
+      tt() { return this.now - LEAD; },
+      hud() { return `x${this.mult * (this.odUntil > this.now ? 2 : 1)}  ${this.combo}`; },
+      laneW() { return n === 5 ? 66 : 80; },
+      laneAt(x) { const w = this.laneW(), l = Math.floor((x - (180 - n * w / 2)) / w); return clamp(l, 0, n - 1); },
+      down(x, y, id) {
+        if (y < HORIZON - 10) return this.overdrive();
+        if (vocals) { this.setPitch(y); return; }
+        this.press(this.laneAt(x));
+      },
+      move(x, y) { if (vocals) this.setPitch(y); }, hover(x, y) { if (vocals && !this.touch) this.setPitch(y); },
+      setPitch(y) { this.pc = clamp(1 - (y - 235) / 250, 0, 1); },
+      key(code, on) {
+        if (!on) return;
+        if (code === 'Space' || code === 'Enter') return this.overdrive();
+        if (vocals) { if (code === 'ArrowUp') this.pc = clamp(this.pc + 0.12, 0, 1); if (code === 'ArrowDown') this.pc = clamp(this.pc - 0.12, 0, 1); return; }
+        const l = LANE_KEYS.indexOf(code); if (l >= 0 && l < n) return this.press(l);
+        if (code in ARROWS && ARROWS[code] < n) this.press(ARROWS[code]);
+      },
+      overdrive() { if (this.od >= 1 && this.odUntil < this.now) { this.odUntil = this.now + 8; this.say('OVERDRIVE!', GREAT); this.sfx('boing'); } },
+      press(lane) {
+        const tt = this.tt(); this.flash[lane] = this.now;
+        let best = null, bd = 0.16;
+        for (const nt of this.notes) { if (nt.hit || nt.miss || nt.lane !== lane) continue; const d = Math.abs(nt.t - tt); if (d < bd) { bd = d; best = nt; } if (nt.t - tt > 0.3) break; }
+        if (!best) { this.combo = 0; this.mult = 1; this.voice('flub', 0, 0, 0.1, 0.6); return; }
+        best.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 10));
+        const perfect = bd < 0.07, pts = (perfect ? 10 : 5) * this.mult * (this.odUntil > this.now ? 2 : 1); this.score += pts; perfect ? this.perfects++ : this.goods++;
+        this.judge = perfect ? 'PERFECT' : 'GOOD'; this.judgeAt = this.now; if (this.odUntil < this.now) this.od = Math.min(1, this.od + (perfect ? 0.045 : 0.025));
+        // The note you play is the sound you hear.
+        this.voice(best.kind, best.freq, 0, best.len, 1); this.anim[best.kind] = tt; this.anim.lane = lane;
+      },
+      lock() { this.gems = 0; },
+      update(dt, t) {
+        const tt = this.tt();
+        // Everything that plays by itself, scheduled a moment ahead so it stays in time.
+        for (const a of Object.values(this.autoDefs)) {
+          while (a.i < a.list.length && a.list[a.i].t - tt < 0.1) { const e = a.list[a.i++]; if (e.t - tt > -0.2) this.voice(a.kind ?? e.kind, e.freq ?? midi(e.midi), Math.max(0, e.t - tt), e.len ?? e.d, a.vol * (e.k === 'hat' ? 0.9 : 1)); }
+          while (a.j < a.list.length && a.list[a.j].t <= tt) { const e = a.list[a.j++]; if (e.kind && this.anim[e.kind] !== undefined) this.anim[e.kind] = e.t; }
+        }
+        if (this.odUntil > t) this.od = Math.max(0, (this.odUntil - t) / 8); else if (this.odUntil > 0 && this.od < 1 && this.odUntil <= t && this.od > 0.0001 && this.od > 0) this.od = this.od;
+        if (this.odUntil > 0 && this.odUntil <= t && this.od <= 0.0001 + 0) { /* meter is empty once overdrive ends */ }
+        if (vocals) this.vocalStep(dt, t, tt);
+        else for (const nt of this.notes) if (!nt.hit && !nt.miss && tt - nt.t > 0.16) { nt.miss = true; this.misses++; if (this.combo >= 4) { this.sfx('buzz'); this.voice('flub', 0, 0, 0.12, 0.6); } this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; }
+        if (!this.finished && tt > this.song.length + 1.2) { const done = this.notes.filter(x => x.hit).length, acc = done / Math.max(1, this.notes.length), bonus = Math.round(acc * 100); this.gain(bonus, `Encore! +${bonus}`, GREAT); this.sfx('win'); this.end(true); this.outro = 0.9; }
+      },
+      vocalStep(dt, t, tt) {
+        this.trail.push([t, this.pc]); while (this.trail.length && t - this.trail[0][0] > 1.4) this.trail.shift();
+        let active = null; for (const nt of this.notes) if (!nt.hit && !nt.miss && tt >= nt.t && tt <= nt.t + nt.d) { active = nt; break; }
+        this.activeNote = active;
+        if (active) {
+          const on = Math.abs(this.pc - active.p) < 0.1;
+          if (on) { active.held += dt; this.score += Math.round(15 * dt * this.mult * (this.odUntil > t ? 2 : 1)); this.od = this.odUntil > t ? this.od : Math.min(1, this.od + dt * 0.06); this.sung = t; if (t - this.singAt > 0.17) { this.singAt = t; this.voice('vox', midi(active.midi), 0, 0.28, 1); this.anim.vox = tt; } }
+        }
+        for (const nt of this.notes) if (!nt.hit && !nt.miss && tt > nt.t + nt.d) { if (nt.held / nt.d >= 0.65) { nt.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 4)); this.perfects++; this.judge = nt.held / nt.d > 0.9 ? 'PERFECT' : 'GOOD'; this.judgeAt = t; } else { nt.miss = true; this.misses++; this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; } }
+      },
+      draw(c) { scene(c, this, level); },
+    });
+    return g;
+  },
+};
+
+// ---- Robots: helmet, visor, jacket and arms that hit things. Everything joins at round joints.
+const ROBOT = { drums: ['#9fb8d8', '#4aa0dc'], bass: ['#cfd5df', '#e8412b'], guitar: ['#e0b840', '#f5c542'], vox: ['#d98a5a', '#e0508a'] };
+function robot(c, g, role, x, y, s, tt) {
+  const [shell, glow] = ROBOT[role], beatPh = ((tt / g.song.beat) % 1 + 1) % 1, bob = Math.abs(Math.sin(beatPh * Math.PI)) * 2.4 * s, hit = k => clamp(1 - (tt - g.anim[k]) / 0.14, 0, 1);
+  const hot = g.odUntil > g.now, lightA = hot ? 0.9 : 0.55;
+  c.save(); c.translate(x, y); c.scale(s, s);
+  shadow(c, 0, 1, 22, 5, 0.35);
+  limb(c, '#1b1f2b', -5, -18, -6, -8, -6, 0, 8, 6.6, 6); limb(c, '#1b1f2b', 5, -18, 6, -8, 6, 0, 8, 6.6, 6);
+  gem(c, '#cfd5df', -6.5, 1, 6.5, 3.4, { sides: 6, depth: 0.2 }); gem(c, '#cfd5df', 6.5, 1, 6.5, 3.4, { sides: 6, depth: 0.2 });
+  c.translate(0, -bob);
+  // Instrument behind the body, for the drummer.
+  if (role === 'drums') {
+    gem(c, '#2a2f3d', 0, -6, 17, 15, { sides: 12, depth: 0.2 }); gem(c, shade('#e8412b', hit('kick') * 0.3), 0, -6, 12, 11, { sides: 12, depth: 0.2 }); gem(c, '#cfd5df', 0, -6, 3.5, 3.5, { sides: 6, depth: 0 });
+    beam(c, '#8a93a3', 29, -2, 29, -30, 3, 3); gem(c, shade('#e0b840', hit('crash') * 0.4), 29, -32 + hit('crash') * 2, 14, 4, { sides: 10, depth: 0.2 });
+    beam(c, '#8a93a3', -30, 4, -30, -16, 3, 3); gem(c, shade('#e0b840', hit('hat') * 0.3), -30, -16 + hit('hat') * 3, 11, 3.4, { sides: 10, depth: 0.2 }); gem(c, '#e0b840', -30, -19, 11, 3.2, { sides: 10, depth: 0.2 });
+    gem(c, shade('#f4f2ea', -0.1 + hit('snare') * 0.3), -13, -10, 10, 5, { sides: 10, depth: 0.2 });
+  }
+  // Jacket with a glowing chest strip.
+  poly(c, '#12141c', [[-11, -28], [11, -28], [9, -4], [-9, -4]]); poly(c, '#262a38', [[-11, -28], [0, -28], [0, -4], [-9, -4]]);
+  c.globalAlpha = lightA + 0.3 * Math.sin(tt * 8); poly(c, glow, [[-3.4, -25], [3.4, -25], [3, -8], [-3, -8]]); c.globalAlpha = 1;
+  poly(c, '#cfd5df', [[-9, -29], [9, -29], [7, -26], [-7, -26]]);
+  // Arms: shoulder, elbow, hand. The pose depends on the instrument and when it was last played.
+  const arm = (side, ex, ey, hx, hy) => limb(c, '#1b1f2b', side * 10, -25, ex, ey, hx, hy, 5.2, 4.4, 4);
+  const hand = (hx, hy) => gem(c, '#cfd5df', hx, hy, 3.2, 3.2, { sides: 6, depth: 0.2 });
+  if (role === 'drums') {
+    const L = g.anim.snare > g.anim.hat ? hit('snare') : hit('hat'), R = Math.max(hit('crash') * 0.7, hit('kick') * 0.2);
+    const lx = lerp(-22, -14, L), ly = lerp(-30, -12, L), rx = lerp(20, 24, R), ry = lerp(-30, -26, R);
+    arm(-1, -20, -22, lx, ly); arm(1, 20, -22, rx, ry); hand(lx, ly); hand(rx, ry); beam(c, '#e8d9b0', lx, ly, lx - 6, ly - 8, 2.2, 1.6); beam(c, '#e8d9b0', rx, ry, rx + 6, ry - 8, 2.2, 1.6);
+  } else if (role === 'bass') {
+    const pk = hit('bass');
+    poly(c, '#7a2a2a', [[-4, -16], [14, -22], [18, -12], [4, -4]]); gem(c, '#e8412b', 8, -13, 10, 8, { sides: 8, depth: 0.3 }); beam(c, '#3a2a20', 12, -17, -30, -34, 3.4, 2.8); gem(c, '#2a2f3d', -31, -35, 4, 3, { sides: 5, depth: 0 });
+    arm(-1, -16, -28, lerp(-17, -23, g.anim.lane / 3), lerp(-30, -32, g.anim.lane / 3)); hand(lerp(-17, -23, g.anim.lane / 3), lerp(-30, -32, g.anim.lane / 3)); arm(1, 14, -18, 11, -14 + pk * 3); hand(11, -14 + pk * 3);
+  } else if (role === 'guitar') {
+    const st = hit('guitar');
+    beam(c, '#3a2a20', 0, -14, 28, -34, 3.4, 2.8); gem(c, '#1b1f2b', 30, -35, 4, 3, { sides: 5, depth: 0 });
+    gem(c, '#f5c542', -2, -12, 12, 9, { sides: 9, depth: 0.3 }); gem(c, '#e8a02c', -4, -10, 7, 5, { sides: 7, depth: 0.2 });
+    arm(-1, 14, -28, lerp(11, 22, g.anim.lane / 4), lerp(-26, -32, g.anim.lane / 4)); hand(lerp(11, 22, g.anim.lane / 4), lerp(-26, -32, g.anim.lane / 4)); arm(1, 12, -18, 4 + st * 3, -12 + st * 6); hand(4 + st * 3, -12 + st * 6);
+  } else {
+    const v = clamp(1 - (tt - g.anim.vox) / 0.3, 0, 1);
+    beam(c, '#8a93a3', 18, 4, 18, -26, 3, 3); beam(c, '#8a93a3', 18, -26, 8, -34, 2.6, 2.6); gem(c, '#2a2f3d', 7, -35, 3.4, 3.4, { sides: 6, depth: 0.3 });
+    arm(-1, -18, -22, -22 + v * 3, -34 - v * 3); hand(-22 + v * 3, -34 - v * 3); arm(1, 14, -26, 8, -33); hand(8, -33);
+  }
+  // Helmet: a round shell, a dark visor with lit bars, headphone discs.
+  const tilt = role === 'vox' ? Math.sin(tt * 3) * 0.1 : Math.sin(beatPh * Math.PI * 2) * 0.05;
+  c.save(); c.translate(0, -36); c.rotate(tilt);
+  gem(c, shell, 0, 0, 12.5, 12.5, { sides: 14, depth: 0.3 });
+  poly(c, '#0c0f18', [[-10, -4], [10, -4], [9, 4], [-9, 4]]);
+  c.globalAlpha = lightA; for (let i = 0; i < 5; i++) { const on = (Math.floor(tt * 6) + i) % 5 === 0; poly(c, on ? '#ffffff' : glow, [[-8 + i * 3.4, -2], [-5.4 + i * 3.4, -2], [-5.4 + i * 3.4, 2], [-8 + i * 3.4, 2]]); } c.globalAlpha = 1;
+  for (const sd of [-1, 1]) { gem(c, shade(shell, -0.15), sd * 12.5, 0, 3.6, 4.8, { sides: 6, depth: 0.2 }); gem(c, glow, sd * 12.8, 0, 1.6, 2.4, { sides: 5, depth: 0 }); }
+  beam(c, shade(shell, -0.1), 0, -11, 0, -17, 1.8, 1.4); gem(c, glow, 0, -18, 2, 2, { sides: 5, depth: 0 });
+  c.restore();
+  c.restore();
+}
+
+function scene(c, g, level) {
+  const t = g.now, tt = g.tt(), n = g.n, hot = g.odUntil > t, laneW = g.laneW(), beat = g.song.beat;
+  // ---- Stage.
+  c.fillStyle = gradient(c, 0, HORIZON, '#0f0c24', '#2b1f4f'); c.fillRect(0, 0, W, HORIZON);
+  const pulse = ((tt / beat) % 1 + 1) % 1, glowCols = ['#e0508a', '#4aa0dc', '#f5c542', '#5cbf6a'];
+  for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { const v = Math.sin(t * 1.8 + i * 0.7 + j * 1.3) * 0.5 + 0.5, col = glowCols[(i + j + Math.floor(t * (hot ? 3 : 1))) % 4]; c.globalAlpha = 0.18 + 0.4 * v * (1 - pulse * 0.5); poly(c, col, [[i * 22.5 + 2, 20 + j * 14], [i * 22.5 + 20, 20 + j * 14], [i * 22.5 + 20, 31 + j * 14], [i * 22.5 + 2, 31 + j * 14]]); } c.globalAlpha = 1;
+  beam(c, '#6a7080', 0, 12, W, 12, 6, 6); for (let k = 0; k < 4; k++) gem(c, '#cfd5df', 45 + k * 90, 16, 7, 5, { sides: 6, depth: 0.2 });
+  for (let k = 0; k < 4; k++) { const sw = Math.sin(t * 0.9 + k * 1.7) * 0.5, x0 = 45 + k * 90; c.globalAlpha = hot ? 0.2 : 0.11; poly(c, glowCols[k], [[x0 - 4, 18], [x0 + 4, 18], [x0 + 70 * sw + 40, 168], [x0 + 70 * sw - 40, 168]]); c.globalAlpha = 1; }
+  poly(c, '#1a1530', [[0, 152], [W, 152], [W, HORIZON], [0, HORIZON]]); poly(c, shade('#2b1f4f', 0.1), [[0, 152], [W, 152], [W, 156], [0, 156]]);
+  robot(c, g, 'drums', 222, 164, 1.0, tt); robot(c, g, 'bass', 46, 178, 1.12, tt); robot(c, g, 'vox', 124, 188, 1.18, tt); robot(c, g, 'guitar', 318, 178, 1.12, tt);
+  // ---- Highway or pitch lane.
+  c.fillStyle = '#0c0a1c'; c.fillRect(0, HORIZON, W, H - HORIZON);
+  if (g.vocals) vocalView(c, g, level, tt); else highway(c, g, tt, laneW, n);
+  // ---- Overlays.
+  c.fillStyle = 'rgba(29,27,22,.6)'; c.fillRect(8, 214, 12, 200); c.fillStyle = hot ? '#ffd45c' : g.od >= 1 ? '#7ae0a4' : '#e0508a'; const h = 200 * clamp(g.od, 0, 1); c.fillRect(8, 414 - h, 12, h);
+  if (g.od >= 1 && !hot) { c.globalAlpha = 0.6 + 0.4 * Math.sin(t * 10); words(c, 'OVERDRIVE READY - TAP THE STAGE', 180, 140, 14, '#7ae0a4', '#0c0a1c'); c.globalAlpha = 1; }
+  if (g.combo >= 3) words(c, String(g.combo), 180, 262, 44, 'rgba(255,250,240,.28)');
+  if (t - g.judgeAt < 0.45) { c.globalAlpha = clamp(1 - (t - g.judgeAt) / 0.45, 0, 1); words(c, g.judge, 180, 330, 24, g.judge === 'PERFECT' ? '#ffd45c' : g.judge === 'GOOD' ? '#7ae0a4' : '#ff7a6a', '#0c0a1c'); c.globalAlpha = 1; }
+  words(c, level.name, 100, 40, 14, '#fffaf0', '#0c0a1c'); words(c, ROLES[level.mode], 300, 40, 14, '#ffd45c', '#0c0a1c');
+  if (tt < -0.3) words(c, 'Get ready...', 180, 300, 26, '#fffaf0', '#0c0a1c');
+}
+
+function highway(c, g, tt, laneW, n) {
+  const sc = u => 1 / (1 + 4 * u), yOf = u => HORIZON + (HIT - HORIZON) * sc(u), xOf = (lane, u) => 180 + (lane - (n - 1) / 2) * laneW * sc(u), half = n * laneW / 2;
+  const U0 = 1, U1 = -0.07;
+  for (let l = 0; l < n; l++) { const col = g.kit[l][1], f = clamp(1 - (g.now - g.flash[l]) / 0.2, 0, 1); poly(c, shade(col, -0.78 + f * 0.25), [[xOf(l - 0.5, U0), yOf(U0)], [xOf(l + 0.5, U0), yOf(U0)], [xOf(l + 0.5, U1), yOf(U1)], [xOf(l - 0.5, U1), yOf(U1)]]); }
+  c.lineWidth = 1.5; c.strokeStyle = 'rgba(255,255,255,.18)'; for (let l = 0; l <= n; l++) { c.beginPath(); c.moveTo(xOf(l - 0.5, U0), yOf(U0)); c.lineTo(xOf(l - 0.5, U1), yOf(U1)); c.stroke(); }
+  // Beat lines slide toward you.
+  const first = Math.floor(tt / g.song.beat);
+  for (let k = first; k < first + 8; k++) { const u = (k * g.song.beat - tt) / LOOK; if (u < U1 || u > U0) continue; c.strokeStyle = k % 4 === 0 ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.14)'; c.lineWidth = (k % 4 === 0 ? 2.5 : 1.2) * sc(u) + 0.5; c.beginPath(); c.moveTo(xOf(-0.5, u), yOf(u)); c.lineTo(xOf(n - 0.5, u), yOf(u)); c.stroke(); }
+  // Notes, far to near.
+  for (let i = g.notes.length - 1; i >= 0; i--) {
+    const nt = g.notes[i]; if (nt.hit) continue; const u = (nt.t - tt) / LOOK; if (u > U0 || u < U1) continue;
+    const s = sc(u), x = xOf(nt.lane, u), y = yOf(u), col = g.kit[nt.lane][1];
+    c.globalAlpha = nt.miss ? 0.3 : 1; const rx = laneW * 0.36 * s, ry = 11 * s;
+    shadow(c, x + 2 * s, y + 6 * s, rx, ry * 0.5, 0.25); gem(c, shade(col, -0.2), x, y, rx, ry + 3 * s, { sides: 12, depth: 0.3 }); gem(c, col, x, y - 1.5 * s, rx * 0.82, ry * 0.8, { sides: 12, depth: 0.25 }); gem(c, '#ffffff', x - rx * 0.3, y - 4 * s, rx * 0.25, ry * 0.2, { sides: 6, depth: 0 }); c.globalAlpha = 1;
+  }
+  // The fret buttons.
+  for (let l = 0; l < n; l++) { const x = xOf(l, 0), f = clamp(1 - (g.now - g.flash[l]) / 0.2, 0, 1), col = g.kit[l][1], r = laneW * 0.37; c.lineWidth = 4; c.strokeStyle = col; c.globalAlpha = 0.6 + 0.4 * f; c.beginPath(); c.arc(x, HIT, r + f * 4, 0, 7); c.stroke(); c.globalAlpha = 1; gem(c, shade(col, -0.15 + f * 0.4), x, HIT, r * 0.7 + f * 3, r * 0.7 + f * 3, { sides: 12, depth: 0.3 }); words(c, g.kit[l][0], x, HIT + r + 16, n === 5 ? 11 : 12, 'rgba(255,250,240,.75)'); }
+  if (g.now < 8) words(c, 'Tap a lane as the notes hit the circles', 180, 500, 13, '#fffaf0', '#0c0a1c');
+}
+
+function vocalView(c, g, level, tt) {
+  const yOf = p => lerp(485, 240, p);
+  for (let i = 0; i <= 5; i++) { c.strokeStyle = 'rgba(255,255,255,.1)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, yOf(i / 5)); c.lineTo(W, yOf(i / 5)); c.stroke(); }
+  const first = Math.floor((tt - 0.6) / g.song.beat);
+  for (let k = first; k < first + 10; k++) { const x = PLAYHEAD + (k * g.song.beat - tt) * PX; if (x < 0 || x > W) continue; c.strokeStyle = k % 4 === 0 ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.1)'; c.lineWidth = k % 4 === 0 ? 2 : 1; c.beginPath(); c.moveTo(x, 200); c.lineTo(x, 500); c.stroke(); }
+  for (const nt of g.notes) {
+    const x0 = PLAYHEAD + (nt.t - tt) * PX, x1 = x0 + nt.d * PX; if (x1 < -10 || x0 > W + 10) continue;
+    const y = yOf(nt.p), on = tt >= nt.t && tt <= nt.t + nt.d, col = nt.hit ? '#7ae0a4' : nt.miss ? '#6a5a78' : '#e0508a';
+    poly(c, shade(col, -0.2), [[x0, y - 12], [x1, y - 12], [x1, y + 12], [x0, y + 12]]); poly(c, col, [[x0, y - 12], [x1, y - 12], [x1, y - 3], [x0, y - 3]]);
+    gem(c, col, x0, y, 12, 12, { sides: 8, depth: 0.25 }); gem(c, col, x1, y, 12, 12, { sides: 8, depth: 0.25 });
+    if (on && !nt.miss) { c.globalAlpha = 0.3 + 0.2 * Math.sin(g.now * 14); poly(c, '#ffffff', [[Math.max(x0, PLAYHEAD - 2), y - 12], [Math.min(x1, W), y - 12], [Math.min(x1, W), y + 12], [Math.max(x0, PLAYHEAD - 2), y + 12]]); c.globalAlpha = 1; }
+  }
+  // Your voice: a glowing orb with a trail.
+  c.lineWidth = 5; c.lineCap = 'round'; c.strokeStyle = 'rgba(255,212,92,.5)'; c.beginPath(); g.trail.forEach(([tm, p], i) => { const x = PLAYHEAD - (g.now - tm) * PX * 0.6, y = yOf(p); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+  const on = g.activeNote && Math.abs(g.pc - g.activeNote.p) < 0.1, y = yOf(g.pc);
+  c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.moveTo(PLAYHEAD, 200); c.lineTo(PLAYHEAD, 500); c.stroke();
+  gem(c, on ? '#7ae0a4' : '#ffd45c', PLAYHEAD, y, on ? 17 : 13, on ? 17 : 13, { sides: 12, depth: 0.3 }); gem(c, '#ffffff', PLAYHEAD - 4, y - 4, 4, 4, { sides: 6, depth: 0 });
+  if (g.now < 8) words(c, 'Slide up and down to follow the pitch bars', 180, 505, 13, '#fffaf0', '#0c0a1c');
+}
