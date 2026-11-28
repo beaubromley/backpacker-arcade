@@ -4,6 +4,8 @@ import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
 import { halves } from '../halves.js';
 
 const MAT_Y = 410, GRAV = 1500, CX = 180;
+// The mat holds you for MAT seconds. Bend your legs as you land and let go just past the bottom (SWEET) to be thrown higher.
+const MAT = 0.28, SWEET = 0.56;
 const TAU = Math.PI * 2;
 const norm = a => { const n = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; return n; };
 const SETS = {
@@ -17,8 +19,8 @@ const SETS = {
 export default {
   id: 'flip', title: 'Flip Zone', tag: 'Sports', color: '#e0508a', deep: true, tapKey: false,
   blurb: 'Pump the trampoline for height, tuck into backflips, and stick every landing for the judges.',
-  how: 'Left thumb: tap as you land to pump. Right thumb: hold in the air to flip, let go to land.',
-  keys: 'Space to pump on landing. Hold right arrow or X in the air to flip.',
+  how: 'Left thumb: hold to bend your legs as you land, then let go just after the bounce to jump higher. Right thumb: hold in the air to flip, let go to land.',
+  keys: 'Hold space to bend your knees as you land, let go just after the bounce. Hold right arrow or X in the air to flip.',
   levels: [
     { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.16, decay: 0.93, seconds: 60, stars: [600, 2000, 4000] },
     { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.14, decay: 0.92, seconds: 70, stars: [900, 2800, 5800] },
@@ -28,26 +30,27 @@ export default {
   ],
   make(level, rand) {
     return base({
-      level, h: 0, vy: 520, vin: 520, crouchS: 0, stretch: 0, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, pressAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
+      level, h: 0, vy: 520, vin: 520, crouchS: 0, stretch: 0, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, bend: false, bendIds: new Set(), bendAt: -9, letGoAt: -9, touchAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
       hud() { return `Jump ${Math.min(level.jumps, this.jump + 1)}/${level.jumps}`; },
       down(x, y, id) {
-        if (x < W / 2) { this.pressAt = this.now; if (this.onMat) this.tryPump(); }
+        if (x < W / 2) this.bendDown(id);
         else { this.ptrs.add(id); this.holding = true; }
       },
-      up(x, y, from, id) { if (from.x >= W / 2) { this.ptrs.delete(id); if (!this.ptrs.size) this.holding = false; } },
+      up(x, y, from, id) { if (from.x < W / 2) this.bendUp(id); else { this.ptrs.delete(id); if (!this.ptrs.size) this.holding = false; } },
       key(code, on) {
-        if (code === 'Space' && on) { this.pressAt = this.now; if (this.onMat) this.tryPump(); }
+        if (code === 'Space') on ? this.bendDown('key') : this.bendUp('key');
         if (['ArrowRight', 'KeyX', 'KeyD', 'ArrowUp'].includes(code)) this.keyHold = on;
       },
-      tryPump() {},
+      // Holding bends the legs; letting go straightens them. When you let go decides how high the mat throws you.
+      bendDown(id) { this.bendIds.add(id); if (!this.bend) { this.bend = true; this.bendAt = this.now; } },
+      bendUp(id) { this.bendIds.delete(id); if (!this.bendIds.size && this.bend) { this.bend = false; this.letGoAt = this.now; } },
       lock() { this.gems = Math.floor(this.score / 150); },
       update(dt, t) {
         const flip = this.holding || this.keys.has('ArrowRight') || this.keys.has('KeyX') || this.keys.has('KeyD') || this.keys.has('ArrowUp');
         this.crowd = Math.max(0, this.crowd - dt);
-        // Legs pump: sink into the mat, drive up through the push, then stretch out as you leave it.
-        let crouchT = 0;
-        if (this.onMat && !this.fall) { const u = clamp(this.matT / 0.2, 0, 1); crouchT = u < 0.55 ? Math.sin(u / 0.55 * Math.PI / 2) : Math.cos((u - 0.55) / 0.45 * Math.PI / 2); }
-        this.crouchS += (crouchT - this.crouchS) * Math.min(1, dt * (this.onMat ? 34 : 14));
+        // Legs: bent while you hold, straight when you let go, and stretched out just after the push.
+        const crouchT = this.fall ? 0 : this.bend ? (this.onMat ? 1 : 0.65) : 0;
+        this.crouchS += (crouchT - this.crouchS) * Math.min(1, dt * (this.onMat ? 22 : 12));
         this.stretch = Math.max(0, this.stretch - dt * 4.5);
         this.tuckAmt = (this.tuckAmt ?? 0) + (((flip && !this.onMat && this.h > 12) ? 1 : 0) - (this.tuckAmt ?? 0)) * Math.min(1, dt * 13);
         if (this.fall > 0) { // wiped out: a moment on the mat
@@ -57,8 +60,8 @@ export default {
         }
         if (this.onMat) {
           // On the mat: it sags, then throws you back up.
-          this.matT += dt; this.dip = Math.sin(clamp(this.matT / 0.2, 0, 1) * Math.PI) * 22 * clamp(this.vin / 700, 0.4, 1.4);
-          if (this.matT >= 0.2) this.launch();
+          this.matT += dt; this.dip = Math.sin(clamp(this.matT / MAT, 0, 1) * Math.PI) * 22 * clamp(this.vin / 700, 0.4, 1.4) * (this.bend ? 1.15 : 0.9);
+          if (this.matT >= MAT) this.launch();
           return;
         }
         // In the air.
@@ -69,7 +72,7 @@ export default {
         if (this.h <= 0 && this.vy < 0) this.land(t);
       },
       land(t) {
-        this.h = 0; this.vin = -this.vy; this.onMat = true; this.matT = 0; this.sfx('bounce');
+        this.h = 0; this.vin = -this.vy; this.onMat = true; this.matT = 0; this.touchAt = t; this.sfx('bounce');
         this.jump++;
         const n = Math.abs(norm(this.a)), spins = Math.round(Math.abs(this.rot) / TAU), flipped = Math.abs(this.rot) > TAU * 0.8;
         let quality = n < 0.38 ? 3 : n < 0.75 ? 2 : n < 1.25 ? 1 : 0, text;
@@ -92,13 +95,17 @@ export default {
         if (this.jump >= level.jumps) { this.end(true); this.outro = 1.2; }
       },
       launch() {
-        // Pumps: tap as you land. The closer to the moment of touchdown, the bigger the kick.
-        const off = Math.abs(this.pressAt - (this.now - 0.2)), win = level.window;
+        // Bend as you land, then let go just after the bottom of the bounce: the later the legs push, the bigger the kick.
+        const win = level.window, rel = this.letGoAt - this.touchAt, bent = this.bendAt <= this.touchAt + 0.09;
         let v = this.vin * level.decay;
-        if (off < win * 0.45) { v = this.vin * 0.98 + 105; this.say('Perfect pump!', GREAT); this.sfx('boing'); }
-        else if (off < win) { v = this.vin * 0.98 + 45; this.say('Good pump', GOOD); this.sfx('boing'); }
-        else if (off < win * 1.8) v = this.vin * 0.96;
-        this.stretch = 1; this.vy = clamp(v, 430, level.vmax); this.onMat = false; this.h = 1; this.pressAt = -9; this.a = norm(this.a);
+        if (this.bend && bent) this.say('Let go sooner!', BAD);
+        else if (bent && this.letGoAt > this.touchAt && rel < MAT + 0.05) {
+          const off = Math.abs(rel - MAT * SWEET);
+          if (off < win * 0.5) { v = this.vin * 0.98 + 110; this.say('Perfect pump!', GREAT); this.sfx('boing'); }
+          else if (off < win) { v = this.vin * 0.98 + 48; this.say('Good pump', GOOD); this.sfx('boing'); }
+          else if (off < win * 1.8) v = this.vin * 0.96;
+        }
+        this.stretch = 1; this.vy = clamp(v, 430, level.vmax); this.onMat = false; this.h = 1; this.letGoAt = -9; this.a = norm(this.a);
         if (this.finalJump) { this.end(true); this.outro = 1.1; }
       },
       draw(c) { scene(c, this, level); },
@@ -169,7 +176,13 @@ function scene(c, g, level) {
   // Height meter, judges' card and pump timing hint.
   poly(c, 'rgba(29,27,22,.5)', [[330, 60], [342, 60], [342, 400], [330, 400]]); const hm = clamp((g.h + (g.onMat ? 0 : 0)) / 340, 0, 1); poly(c, '#f5c542', [[331, 400 - 340 * hm], [341, 400 - 340 * hm], [341, 400], [331, 400]]);
   if (g.card && t - g.cardAt < 1.5) { c.globalAlpha = clamp(1.5 - (t - g.cardAt), 0, 1); words(c, g.card.text, 180, 110, 22, g.card.q === 3 ? '#ffd45c' : '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
-  halves(c, t, 'TAP: PUMP', 'HOLD: FLIP', t - g.pressAt < 0.18, g.holding);
-  if (g.onMat && !g.fall) { const u = clamp(g.matT / 0.2, 0, 1); if (u < 1) { c.globalAlpha = 0.9; c.lineWidth = 3; c.strokeStyle = '#7ae0a4'; c.beginPath(); c.arc(CX, mat - 40, 34 - u * 22, 0, 7); c.stroke(); c.globalAlpha = 1; } }
+  halves(c, t, 'BEND, LET GO', 'HOLD: FLIP', g.bend, g.holding, 'Hold as you land. Let go just after the bounce.');
+  if (g.onMat && !g.fall) {
+    // A little timing bar while the mat has hold of you: the green patch is the moment to let go.
+    const u = clamp(g.matT / MAT, 0, 1), x0 = 130, w = 100, y = MAT_Y - 78, zw = Math.max(5, w * level.window / MAT * 0.5);
+    poly(c, 'rgba(29,27,22,.6)', [[x0 - 3, y - 6], [x0 + w + 3, y - 6], [x0 + w + 3, y + 6], [x0 - 3, y + 6]]);
+    poly(c, g.bend ? '#7ae0a4' : '#3a7a5a', [[x0 + w * SWEET - zw, y - 4], [x0 + w * SWEET + zw, y - 4], [x0 + w * SWEET + zw, y + 4], [x0 + w * SWEET - zw, y + 4]]);
+    poly(c, '#ffffff', [[x0 + w * u - 2, y - 9], [x0 + w * u + 2, y - 9], [x0 + w * u + 2, y + 9], [x0 + w * u - 2, y + 9]]);
+  }
   words(c, `Flips ${g.flips}  Combo x${g.combo + 1}`, 180, 34, 15, '#fffaf0', '#1d1b16');
 }
