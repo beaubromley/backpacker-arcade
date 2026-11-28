@@ -93,8 +93,9 @@ export default {
         // Flight-stick style: up sends the nose down, down tips it back.
         let pitch = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
         let brake = k.has('ArrowDown') || k.has('KeyS'), nitro = k.has('Space') || this.pad.size > 0;
-        // Touch steering eases in and out so a held half turns smoothly.
-        this.ts = (this.ts ?? 0) + ((s ? (s.x < W / 2 ? -1 : 1) : 0) - (this.ts ?? 0)) * Math.min(1, dt * 9);
+        // On the ground, touch steering eases in and out so a held half turns smoothly. In the air it is exact, so letting go stops the turn.
+        const rawSide = s ? (s.x < W / 2 ? -1 : 1) : 0;
+        this.ts = this.grounded ? (this.ts ?? 0) + (rawSide - (this.ts ?? 0)) * Math.min(1, dt * 9) : rawSide;
         steer += this.ts;
         if (s) { const dy = s.y - s.y0; if (this.grounded) { if (dy > 32) brake = true; } else pitch += clamp(dy / 45, -1, 1); }
         const o = { steer: clamp(steer, -1, 1), pitch: clamp(pitch, -1, 1), brake, nitro, spin: k.has('KeyX') ? 1 : 0, hop: this.hopWant };
@@ -124,12 +125,11 @@ export default {
           else { if (this.driftPts > 60) { this.gain(Math.round(this.driftPts), `Drift +${Math.round(this.driftPts)}`, GOOD); } this.drift = 0; this.driftPts = 0; }
           if (inp.hop) { this.vy = 16; this.grounded = false; this.air = 0; this.accP = this.accR = this.accY = 0; this.sfx('boing'); }
         } else {
-          // In the air: flips, rolls and spins. Let go and the truck slowly levels itself.
+          // In the air: flips, rolls and spins. Whatever rotation you give the truck, it keeps when you let go.
           const rate = 6.2;
           if (inp.pitch) { this.pitch += inp.pitch * rate * dt; this.accP += inp.pitch * rate * dt; }
           if (inp.steer) { this.roll += inp.steer * rate * 0.9 * dt; this.accR += inp.steer * rate * 0.9 * dt; }
           if (inp.spin) { const d = (inp.steer || 1) * 4.2 * dt; this.yaw += d; this.accY += d; }
-          if (!inp.pitch && !inp.steer && this.air > 0.6) { this.pitch *= 1 - 0.9 * dt; this.roll *= 1 - 0.9 * dt; }
           this.air += dt;
         }
         // Move, with arena walls and ramp backs in the way.
