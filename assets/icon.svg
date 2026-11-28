@@ -3,16 +3,17 @@
   <defs><clipPath id="disc"><circle cx="256" cy="256" r="216"/></clipPath></defs>
   <circle cx="256" cy="256" r="216" fill="#f2c14e"/>
   <g clip-path="url(#disc)">
-  <polygon points="352,160 408,196 352,236 304,196" fill="#ffd77a"/>
-  <polygon points="352,160 304,196 352,196" fill="#fff0b8"/>
-  <polygon points="64,400 224,176 288,400" fill="#5b86a8"/><polygon points="224,176 288,400 224,400" fill="#3f6a8c"/>
-  <polygon points="224,176 190,232 224,218 252,236" fill="#ffffff"/>
-  <polygon points="176,432 336,208 480,432" fill="#2f6b43"/><polygon points="336,208 480,432 372,432" fill="#245536"/>
-  <polygon points="336,208 300,262 336,248 364,268" fill="#ffffff"/>
-  <polygon points="0,420 144,396 320,412 512,388 512,512 0,512" fill="#3f8a55"/>
-  <polygon points="144,396 320,412 512,388 512,448 320,476 160,448" fill="#2f6b43"/>
-  <polygon points="0,420 144,396 112,464 0,480" fill="#4fa365"/>
-  <polygon points="216,512 304,512 280,448 264,416 248,448" fill="#e9d9a6"/><polygon points="264,416 280,448 304,512 272,512" fill="#cdb878"/>
+  <polygon points="397.8,175.0 383.5,214.0 347.5,234.8 306.6,227.6 279.9,195.8 279.9,154.2 306.6,122.4 347.5,115.2 383.5,136.0" fill="#ffd77a"/>
+  <polygon points="40.0,391.0 175.0,175.0 269.5,391.0" fill="#5b86a8"/>
+  <polygon points="175.0,175.0 269.5,391.0 215.5,391.0" fill="#3f6a8c"/>
+  <polygon points="188.5,418.0 337.0,215.5 472.0,418.0" fill="#2f6b43"/>
+  <polygon points="337.0,215.5 472.0,418.0 377.5,418.0" fill="#245536"/>
+  <polygon points="337.0,215.5 303.2,269.5 337.0,256.0 364.0,276.2" fill="#ffffff"/>
+  <polygon points="40.0,404.5 161.5,370.8 310.0,411.2 472.0,370.8 472.0,472.0 40.0,472.0" fill="#3f8a55"/>
+  <polygon points="161.5,370.8 310.0,411.2 472.0,370.8 472.0,418.0 310.0,445.0 175.0,418.0" fill="#2f6b43"/>
+  <polygon points="40.0,404.5 161.5,370.8 134.5,431.5 40.0,445.0" fill="#4fa365"/>
+  <polygon points="222.2,472.0 296.5,472.0 276.2,418.0 262.8,391.0 249.2,418.0" fill="#e9d9a6"/>
+  <polygon points="262.8,391.0 276.2,418.0 296.5,472.0 269.5,472.0" fill="#cdb878"/>
   </g>
   <circle cx="256" cy="256" r="216" fill="none" stroke="#1d1b16" stroke-width="14"/>
 </svg>
