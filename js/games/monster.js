@@ -3,7 +3,7 @@ import { shade, poly, gem, gradient, words } from '../lowpoly.js';
 import { makeCamera, project, Scene3D, box, wheel, wedge, xform } from '../mesh.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
 
-const TAU = Math.PI * 2, GRAV = 34, A = 230, B = 340, APRON = 64, EDGE = 12;
+const TAU = Math.PI * 2, GRAV = 34, A = 320, B = 560, APRON = 64, EDGE = 12;
 const norm = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 const CAR_COLORS = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f08a3c', '#e8e8ee'];
 const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea'];
@@ -35,7 +35,7 @@ export default {
     const spot = (r, mx = 40, mz = 50) => { for (let i = 0; i < 80; i++) { const x = (rand() * 2 - 1) * (A - mx), z = (rand() * 2 - 1) * (B - mz); if (free(x, z, r)) { taken.push([x, z, r]); return [x, z]; } } return null; };
     for (let i = 0; i < level.ramps + level.mega; i++) {
       // Ramps sit well inside the arena and point toward the middle, so there is always room to land.
-      const mega = i >= level.ramps, h = mega ? 30 + rand() * 10 : 13 + rand() * 8, len = h * 2.8, p = spot(len / 2 + 24, 120, 190), yaw = ((p?.[1] ?? 0) > 0 ? Math.PI : 0) + (rand() - 0.5) * 0.5;
+      const mega = i >= level.ramps, h = mega ? 30 + rand() * 10 : 13 + rand() * 8, len = h * 2.8, p = spot(len / 2 + 24, 150, 280), yaw = ((p?.[1] ?? 0) > 0 ? Math.PI : 0) + (rand() - 0.5) * 0.5;
       if (p) ramps.push({ x: p[0] - Math.sin(yaw) * len / 2, z: p[1] - Math.cos(yaw) * len / 2, yaw, w: mega ? 38 : 28, len, h, mega });
     }
     for (let i = 0; i < level.hills; i++) { const p = spot(30); if (p) hills.push({ x: p[0], z: p[1], r: 24 + rand() * 12, h: 4 + rand() * 3 }); }
@@ -135,9 +135,21 @@ export default {
           if (inp.spin) { const d = (inp.spinDir ?? (inp.steer || 1)) * 4.2 * dt; this.yaw += d; this.accY += d; }
           this.air += dt;
         }
+        // Nitro speed does not carry all the way across the stadium: in the air the extra speed bleeds off, so a jump stays in the arena.
+        if (!this.grounded) { const dg = Math.max(0, 1 - 0.12 * dt); this.vx *= dg; this.vz *= dg; const hs0 = Math.hypot(this.vx, this.vz), cap = maxS * 1.25; if (hs0 > cap) { const k = (cap + (hs0 - cap) * (1 - 1.0 * dt)) / hs0; this.vx *= k; this.vz *= k; } }
+        // A cushion of air near the walls: a truck flying toward one slows down instead of slamming into it.
+        if (!this.grounded) {
+          const cush = 90, push = (pos, lim, v) => { const near = Math.abs(pos) - (lim - cush); return near > 0 && pos * v > 0 ? 1 - Math.min(0.9, near / cush * 2.2 * dt * 3) : 1; };
+          this.vx *= push(this.x, A, this.vx); this.vz *= push(this.z, B, this.vz);
+        }
         // Move, with arena walls and ramp backs in the way.
         let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
-        if (this.grounded && terrain(nx, nz) - this.y > 4.5) { this.vx *= -0.2; this.vz *= -0.2; nx = this.x; nz = this.z; this.sfx('thud'); this.shake = 0.3; }
+        // Running into the side or back of a ramp: slide along it instead of stopping dead.
+        if (this.grounded && terrain(nx, nz) - this.y > 4.5) {
+          const okX = terrain(nx, this.z) - this.y <= 4.5, okZ = terrain(this.x, nz) - this.y <= 4.5;
+          if (okX) { nz = this.z; this.vz *= -0.2; } else if (okZ) { nx = this.x; this.vx *= -0.2; } else { this.vx *= -0.2; this.vz *= -0.2; nx = this.x; nz = this.z; }
+          if (t - (this.bumpAt ?? -9) > 0.4) { this.bumpAt = t; this.sfx('thud'); this.shake = 0.3; }
+        }
         if (Math.abs(nx) > A - EDGE) { nx = Math.sign(nx) * (A - EDGE); this.vx *= -0.4; this.vz *= 0.8; this.hitWall(t); }
         if (Math.abs(nz) > B - EDGE) { nz = Math.sign(nz) * (B - EDGE); this.vz *= -0.4; this.vx *= 0.8; this.hitWall(t); }
         this.x = nx; this.z = nz;
@@ -171,8 +183,13 @@ export default {
         if (this.grounded && Math.hypot(this.vx, this.vz) > 28 && Math.floor(t * 16) !== Math.floor((t - dt) * 16)) this.puff(this.x - fx * 6 + rx * 5 * (rand() - 0.5) * 2, 0.4, this.z - fz * 6, 1);
         this.speedNow = Math.hypot(this.vx, this.vz);
         // Wedged against something for a couple of seconds? A tow truck points you back at the middle.
-        if (this.grounded && this.speedNow < 5 && !inp.brake) { this.stuck = (this.stuck ?? 0) + dt; if (this.stuck > 2.4) { this.stuck = 0; this.yaw = Math.atan2(-this.x, -this.z); this.vx = Math.sin(this.yaw) * 30; this.vz = Math.cos(this.yaw) * 30; this.say('Tow truck!', GREAT); } } else this.stuck = 0;
+        if (this.grounded && this.speedNow < 5 && !inp.brake) { this.stuck = (this.stuck ?? 0) + dt; if (this.stuck > 2.4) { this.stuck = 0; this.yaw = Math.atan2(-this.x, -this.z); this.freeUp(); this.vx = Math.sin(this.yaw) * 30; this.vz = Math.cos(this.yaw) * 30; this.say('Tow truck!', GREAT); } } else this.stuck = 0;
         this.camera(dt);
+      },
+      // Tow truck: set the truck down on open ground a little way toward the middle of the arena.
+      freeUp() {
+        const d = Math.hypot(this.x, this.z) || 1, ux = -this.x / d, uz = -this.z / d;
+        for (let k = 1; k <= 40; k++) { const x = this.x + ux * k * 4, z = this.z + uz * k * 4; if (terrain(x, z) < 0.5 && terrain(x + 6, z) < 0.5 && terrain(x - 6, z) < 0.5 && terrain(x, z + 6) < 0.5 && terrain(x, z - 6) < 0.5) { this.x = x; this.z = z; this.y = terrain(x, z); return; } }
       },
       // A hop keeps the climb speed of the ramp under you, and popping at the very top of a ramp adds a big extra kick.
       hop(t) {
