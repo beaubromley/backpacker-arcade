@@ -1,15 +1,37 @@
 // Short synthesized effects, so there are no audio files to download. Browsers only allow audio after a tap or key press.
 import { soundSetting, setSoundSetting } from './store.js';
-let ctx, noiseBuf;
+let ctx, noiseBuf, keep;
 export const soundOn = () => soundSetting();
-export function setSound(on) { setSoundSetting(on); if (on) unlock(); }
+export function setSound(on) { setSoundSetting(on); if (on) unlock(); else keep?.pause(); }
+
+// A second of silence as a WAV, built here so there is no file to load.
+function silence() {
+  const n = 8000, bytes = new Uint8Array(44 + n), dv = new DataView(bytes.buffer), txt = (o, t) => [...t].forEach((ch, i) => bytes[o + i] = ch.charCodeAt(0));
+  txt(0, 'RIFF'); dv.setUint32(4, 36 + n, true); txt(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); txt(36, 'data'); dv.setUint32(40, n, true);
+  bytes.fill(128, 44);
+  let bin = ''; bytes.forEach(v => bin += String.fromCharCode(v));
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
+// An iPhone's silent (ringer) switch mutes web audio, but not audio that counts as playback. So the page says it is playing
+// audio, and keeps a silent clip looping, and then only the volume buttons decide what you hear.
+function playback() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  try {
+    if (!keep) { keep = new Audio(silence()); keep.loop = true; keep.preload = 'auto'; keep.setAttribute('playsinline', ''); keep.volume = 0.01; }
+    if (soundOn() && keep.paused) keep.play().catch(() => {});
+  } catch {}
+}
 function unlock() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return;
+  playback();
   ctx ??= new Ctx();
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
 }
-addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
+// iPhones only count some gestures as permission to play, so listen for all of them.
+for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, unlock, { passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) unlock(); });
 
 function tone(freq, at, len, type = 'triangle', vol = 0.16, slide = 0) {
   const o = ctx.createOscillator(), g = ctx.createGain(), s = ctx.currentTime + at;
