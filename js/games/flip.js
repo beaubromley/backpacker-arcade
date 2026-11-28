@@ -88,9 +88,9 @@ export default {
         const perfect = n < 0.14, bonus = perfect ? (flipped ? 150 + 120 * spins : this.apex > 160 ? 25 : 0) : 0;
         if (perfect) { this.perfectAt = t; this.score += bonus; this.sfx('coin'); }
         if (flipped) {
-          const mult = [0, 0.3, 0.7, 1][quality], combo = quality === 3 ? Math.min(3, this.combo + 1) : 0, pts = Math.round(spins * 450 * mult * (1 + 0.5 * (this.combo)) + this.apex / 10 * 3);
+          const mult = [0, 0.3, 0.7, 1][quality], combo = quality === 3 ? Math.min(3, this.combo + 1) : 0, pts = Math.round(spins * spins * 450 * mult * (1 + 0.5 * (this.combo)) + this.apex / 10 * 3); // each extra flip makes every flip count for more: a double is worth 4 singles, a triple 9
           this.combo = combo; this.flips += spins; this.score += pts;
-          text = quality === 3 ? (spins > 1 ? `Double flip stuck! +${pts}` : `Stuck it! +${pts}`) : quality === 2 ? `Nice landing +${pts}` : `Sloppy +${pts}`;
+          text = quality === 3 ? (spins > 2 ? `Triple flip stuck! +${pts}` : spins > 1 ? `Double flip stuck! +${pts}` : `Stuck it! +${pts}`) : quality === 2 ? `Nice landing +${pts}` : `Sloppy +${pts}`;
           if (bonus) text += `  PERFECT +${bonus}`;
           this.card = { text, q: quality }; this.cardAt = t; this.crowd = quality === 3 ? 1.2 : 0.5;
           this.say(text, quality === 3 ? GREAT : quality === 2 ? GOOD : BAD);
