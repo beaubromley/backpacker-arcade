@@ -3,7 +3,7 @@
 import { shade, poly, gem, beam, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, dist, GOOD, BAD, GREAT } from '../kit.js';
 
-const YD = 9, GOAL = 900, END = 990, QB_X = 180, BALL_SPEED = 470, RUN = 108, FG_MAX = 40;
+const YD = 9, GOAL = 900, END = 990, QB_X = 180, BALL_SPEED = 470, RUN = 108, FG_MAX = 40, CATCH_R = 22;
 // On-screen run controls: three action buttons on the right. Touch anywhere else for a control stick that steers.
 const BTN = { spin: [238, 474, 30], arm: [290, 410, 30], burst: [312, 474, 34], handoff: [58, 470, 34] };
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
@@ -262,8 +262,9 @@ export default {
           const b = dp.ball; for (const r of dp.recs) { if (r === dp.target) continue; r.y -= 82 * dt; }
           if (t >= b.t1) {
             const nearest = (arr, x, y) => arr.reduce((m, d) => Math.min(m, Math.hypot(d.x - x, d.y - y)), 1e9), dm = Math.hypot(me.x - b.tx, me.y - b.ty), dmates = nearest(mates, b.tx, b.ty);
-            if (dm < 6) { dp.result = { kind: 'int' }; this.myInts++; this.sfx('win'); this.fx.burst(t, 180, 220, ['#f5c542', '#ffffff'], { n: 24, speed: 200 }); return this.endDef(t); }
-            if (dm < 15 || dmates < 12) { dp.result = { kind: 'knock', gain: 0 }; this.myKnocks++; this.sfx('hit'); return this.endDef(t); }
+            // The ball comes down inside a circle. Stand in it and be the closest to the middle and you pick it off; in it but not closest, you knock it down.
+            if (dm < CATCH_R && dm <= dmates) { dp.result = { kind: 'int' }; this.myInts++; this.sfx('win'); this.fx.burst(t, 180, 220, ['#f5c542', '#ffffff'], { n: 24, speed: 200 }); return this.endDef(t); }
+            if (dm < CATCH_R || dmates < 12) { dp.result = { kind: 'knock', gain: 0 }; this.myKnocks++; this.sfx('hit'); return this.endDef(t); }
             c.has = true; c.stumble = t + 0.4; c.x = b.tx; c.y = b.ty; c.vx = 0; dp.recs = dp.recs.filter(r => r !== dp.target); this.sfx('coin');
           }
         }
@@ -455,7 +456,12 @@ function scene(c, g, level) {
     if (dp.carrier !== dp.back && dp.carrier.has) draws.push([dp.carrier.y, () => player(c, dp.carrier.x, sy(dp.carrier.y), 'them', dp.carrier.run, 0, true, 1.08)]);
     for (const m of dp.mates) draws.push([m.y, () => player(c, m.x, sy(m.y), 'you', m.run)]);
     draws.push([me.y, () => { const x = me.x, y = sy(me.y); c.lineWidth = 3; c.strokeStyle = g.diveD > 0 ? '#ffd45c' : 'rgba(255,255,255,.9)'; c.beginPath(); c.ellipse(x, y + 8, 17, 9, 0, 0, 7); c.stroke(); player(c, x, y, 'you', me.run, 0, false, 1.12); words(c, 'YOU', x, y - 22, 10, '#ffffff', '#1d1b16'); }]);
-    if (dp.ball && dp.thrown && !dp.carrier.has && g.now < dp.ball.t1) { const b = dp.ball, u = clamp((g.now - b.t0) / (b.t1 - b.t0), 0, 1), x = b.x0 + (b.tx - b.x0) * u, y = b.y0 + (b.ty - b.y0) * u, h = Math.sin(u * Math.PI) * 38; shadow(c, x, sy(y) + 2, 6, 2.5, 0.3); gem(c, '#8a4f2a', x, sy(y) - h, 6, 4, { sides: 6, depth: 0.3 }); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.6; c.beginPath(); c.arc(b.tx, sy(b.ty), 12, 0, 7); c.stroke(); }
+    if (dp.ball && dp.thrown && !dp.carrier.has && g.now < dp.ball.t1) { const b = dp.ball, u = clamp((g.now - b.t0) / (b.t1 - b.t0), 0, 1), x = b.x0 + (b.tx - b.x0) * u, y = b.y0 + (b.ty - b.y0) * u, h = Math.sin(u * Math.PI) * 38; shadow(c, x, sy(y) + 2, 6, 2.5, 0.3); gem(c, '#8a4f2a', x, sy(y) - h, 6, 4, { sides: 6, depth: 0.3 }); const dm = Math.hypot(me.x - b.tx, me.y - b.ty), dmates = Math.min(...dp.mates.map(m => Math.hypot(m.x - b.tx, m.y - b.ty))), inside = dm < CATCH_R, pick = inside && dm <= dmates, cx = b.tx, cy = sy(b.ty), pulse = 0.5 + 0.5 * Math.sin(g.now * 14), col = pick ? '#7ae0a4' : inside ? '#ffd45c' : '#ffffff';
+      c.globalAlpha = 0.22 + 0.12 * pulse; c.fillStyle = col; c.beginPath(); c.ellipse(cx, cy, CATCH_R, CATCH_R * 0.8, 0, 0, 7); c.fill(); c.globalAlpha = 1;
+      c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.ellipse(cx, cy, CATCH_R, CATCH_R * 0.8, 0, 0, 7); c.stroke();
+      c.lineWidth = 2; c.beginPath(); c.moveTo(cx - 7, cy); c.lineTo(cx + 7, cy); c.moveTo(cx, cy - 6); c.lineTo(cx, cy + 6); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 2; c.beginPath(); c.ellipse(cx, cy, CATCH_R * (1 - u) + 4, (CATCH_R * (1 - u) + 4) * 0.8, 0, 0, 7); c.stroke();
+      if (inside) words(c, pick ? 'PICK!' : 'swat', cx, cy - CATCH_R - 6, 11, col, '#1d1b16'); }
   }
   draws.sort((a, b) => b[0] - a[0]).forEach(d => d[1]());
   if (g.phase === 'play') g.rec.forEach((r, i) => {
@@ -485,7 +491,7 @@ function scene(c, g, level) {
     footBtn(c, 'arm', 'DIVE', g.diveD > 0, clamp((g.now - g.defDiveAt) / 1.5, 0, 1)); footBtn(c, 'burst', 'SPRINT', g.boostD > 0, clamp((g.now - g.defBoostAt) / 1.6, 0, 1));
     footStick(c, g.stick);
     words(c, 'DEFENSE', 180, 108, 14, '#ffd45c', '#1d1b16');
-    if (g.now - g.dp.t0 < 5 && !g.stick && !g.dp.result) { words(c, 'Drag the stick to chase the ball carrier', 180, 330, 14, '#fffaf0', '#1d1b16'); words(c, 'Get close to tackle. Hit DIVE for a lunge.', 180, 348, 12, '#fffaf0', '#1d1b16'); }
+    if (g.now - g.dp.t0 < 5 && !g.stick && !g.dp.result) { words(c, 'Drag the stick to chase the ball carrier', 180, 330, 14, '#fffaf0', '#1d1b16'); words(c, 'Touch him to tackle. Pass in the air? Be the closest to the middle', 180, 348, 11, '#fffaf0', '#1d1b16'); words(c, 'of the circle to pick it off, or anywhere in it to swat it.', 180, 363, 11, '#fffaf0', '#1d1b16'); }
   }
   if (g.phase === 'choice') {
     // Fourth down in field goal range.
