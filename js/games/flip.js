@@ -22,16 +22,16 @@ export default {
   how: 'Left thumb: hold to bend your legs any time in the air, then let go in the green on the bar, just after you land, to jump higher. Right thumb: hold in the air to flip, let go to land.',
   keys: 'Hold space to bend your knees as you land, let go just after the bounce. Hold right arrow or X in the air to flip.',
   levels: [
-    { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.24, decay: 0.93, stars: [800, 2000, 4000] },
-    { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.21, decay: 0.92, stars: [1000, 2800, 5800] },
-    { name: 'Beach Party', set: 'beach', jumps: 12, vmax: 920, window: 0.18, decay: 0.91, stars: [1300, 4000, 8400] },
-    { name: 'Circus Tent', set: 'tent', jumps: 14, vmax: 980, window: 0.15, decay: 0.9, stars: [1700, 5000, 10000] },
-    { name: 'Olympic Arena', set: 'arena', jumps: 14, vmax: 1040, window: 0.13, decay: 0.89, stars: [2100, 5000, 10000] },
+    { name: 'Backyard Bounce', set: 'yard', vmax: 780, window: 0.24, decay: 0.93, seconds: 60, stars: [600, 1800, 3800] },
+    { name: 'School Gym', set: 'gym', vmax: 850, window: 0.21, decay: 0.92, seconds: 60, stars: [1100, 3300, 7000] },
+    { name: 'Beach Party', set: 'beach', vmax: 920, window: 0.18, decay: 0.91, seconds: 60, stars: [2000, 6000, 13000] },
+    { name: 'Circus Tent', set: 'tent', vmax: 980, window: 0.15, decay: 0.9, seconds: 60, stars: [2800, 8500, 19000] },
+    { name: 'Olympic Arena', set: 'arena', vmax: 1040, window: 0.13, decay: 0.89, seconds: 60, stars: [3300, 10000, 22000] },
   ],
   make(level, rand) {
     return base({
-      level, h: 0, vy: 570, vin: 570, crouchS: 0, stretch: 0, xo: 0, landX: 0, landAt: -9, perfectAt: -9, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, bend: false, bendIds: new Set(), bendAt: -9, letGoAt: -9, touchAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
-      hud() { return `Jump ${Math.min(level.jumps, this.jump + 1)}/${level.jumps}`; },
+      level, h: 0, vy: 570, vin: 570, crouchS: 0, stretch: 0, xo: 0, landX: 0, landAt: -9, perfectAt: -9, a: 0, w: 0, onMat: true, matT: 0, dip: 0, bend: false, bendIds: new Set(), bendAt: -9, letGoAt: -9, touchAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
+      hud() { return `Jumps ${this.jump}`; },
       down(x, y, id) {
         if (x < W / 2) this.bendDown(id);
         else { this.ptrs.add(id); this.holding = true; }
@@ -80,7 +80,7 @@ export default {
         if (quality === 0) { this.wipe(); return; }
         // Land crooked and you land off to the side. Land dead straight and you get a bonus.
         this.xo = clamp(norm(this.a) * 40, -48, 48); this.landX = this.xo; this.landAt = t;
-        const perfect = n < 0.14, bonus = perfect ? (flipped ? 150 + 120 * spins : 40) : 0;
+        const perfect = n < 0.14, bonus = perfect ? (flipped ? 150 + 120 * spins : this.apex > 160 ? 25 : 0) : 0;
         if (perfect) { this.perfectAt = t; this.score += bonus; this.sfx('coin'); }
         if (flipped) {
           const mult = [0, 0.3, 0.7, 1][quality], combo = quality === 3 ? Math.min(3, this.combo + 1) : 0, pts = Math.round(spins * 450 * mult * (1 + 0.5 * (this.combo)) + this.apex / 10 * 3);
@@ -90,15 +90,13 @@ export default {
           this.card = { text, q: quality }; this.cardAt = t; this.crowd = quality === 3 ? 1.2 : 0.5;
           this.say(text, quality === 3 ? GREAT : quality === 2 ? GOOD : BAD);
           this.sfx(quality === 3 ? 'win' : 'ding'); if (quality === 3) this.fx.burst(t, CX, MAT_Y - 30, ['#f5c542', '#ffffff', '#e0508a'], { n: 18, speed: 200 });
-        } else { this.score += Math.round(this.apex / 10); this.combo = quality === 3 ? this.combo : 0; if (bonus) { this.card = { text: `Perfect landing +${bonus}`, q: 3 }; this.cardAt = t; } }
+        } else { this.score += Math.max(0, Math.round((this.apex - 160) / 8)); this.combo = quality === 3 ? this.combo : 0; if (bonus) { this.card = { text: `Perfect landing +${bonus}`, q: 3 }; this.cardAt = t; } }
         this.a = norm(this.a); this.w = 0; this.rot = 0; this.apex = 0;
         if (quality === 1) this.vin *= 0.8;
-        if (this.jump >= level.jumps) { this.finalJump = true; }
       },
       wipe() {
         this.combo = 0; this.score = Math.max(0, this.score - 100); this.fall = 0.9; this.onMat = true; this.matT = 0; this.vin = 540;
         this.say('Wipeout! -100', BAD); this.sfx('thud'); this.fx.shake(this.now, 6); this.card = { text: 'Wipeout!', q: 0 }; this.cardAt = this.now;
-        if (this.jump >= level.jumps) { this.end(true); this.outro = 1.2; }
       },
       launch() {
         // Bend as you land, then let go just after the bottom of the bounce: the later the legs push, the bigger the kick.
@@ -112,7 +110,6 @@ export default {
           else if (off < win * 1.8) v = this.vin * 0.96;
         }
         this.stretch = 1; this.vy = clamp(v, 490, level.vmax); this.onMat = false; this.h = 1; this.letGoAt = -9; this.a = norm(this.a);
-        if (this.finalJump) { this.end(true); this.outro = 1.1; }
       },
       draw(c) { scene(c, this, level); },
     });

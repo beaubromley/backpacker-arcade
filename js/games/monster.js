@@ -78,8 +78,8 @@ export default {
       // A control stick wherever you touch: drag to steer, and drag down to brake. In the air the same stick flips and rolls.
       // While driving there are two big buttons, HOP and NITRO.
       down(x, y, id) {
-        if (this.grounded && Math.hypot(x - 294, y - 436) < 62) { this.pad.add('nitro:' + id); return; }
-        if (this.grounded && Math.hypot(x - 66, y - 436) < 56) { this.hopWant = true; this.hopFlash = this.now; return; }
+        if (this.grounded && Math.hypot(x - 296, y - 436) < 64) { this.pad.add('nitro:' + id); return; }
+        if (this.grounded && Math.hypot(x - 296, y - 336) < 54) { this.hopWant = true; this.hopFlash = this.now; return; }
         if (this.stick) return;
         this.stick = { id, x0: x, y0: y, x, y };
       },
@@ -276,13 +276,14 @@ function scene(c, g, level) {
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 12, 120, 9); c.fillStyle = '#4aa0dc'; c.fillRect(20, 12, 120 * g.nitro / g.tank, 9); words(c, 'NITRO', 80, 36, 11, '#fffaf0', '#1d1b16');
   words(c, `${Math.round(g.speedNow * 1.6)} km/h`, 300, 24, 15, '#fffaf0', '#1d1b16');
   // Controls on screen: big buttons while driving, and the stick wherever it was touched.
-  const btn = (x, y, r, label, on) => { c.globalAlpha = on ? 0.95 : 0.55; gem(c, on ? '#ffd45c' : '#1d1b16', x, y, r, r, { sides: 16, depth: 0.2 }); gem(c, on ? '#ffe99a' : '#3a3f4d', x, y, r * 0.8, r * 0.8, { sides: 16, depth: 0.2 }); c.globalAlpha = 1; words(c, label, x, y + 7, r > 52 ? 20 : 19, on ? '#1d1b16' : '#fffaf0', on ? undefined : '#1d1b16'); };
-  if (g.grounded) { btn(66, 436, 46, 'HOP', g.now - (g.hopFlash ?? -9) < 0.2); btn(294, 436, 54, 'NITRO', g.pad.size > 0); }
+  // Two big flat buttons on the right, away from the stick.
+  const btn = (x, y, r, label, on) => { c.fillStyle = on ? 'rgba(255,212,92,.95)' : 'rgba(29,27,22,.55)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = on ? '#fffaf0' : 'rgba(255,250,240,.85)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); words(c, label, x, y + 7, r > 50 ? 20 : 18, on ? '#1d1b16' : '#fffaf0'); };
+  if (g.grounded) { btn(296, 336, 44, 'HOP', g.now - (g.hopFlash ?? -9) < 0.2); btn(296, 436, 54, 'NITRO', g.pad.size > 0); }
   if (g.stick) {
     const s = g.stick, kx = clamp(s.x, s.x0 - 50, s.x0 + 50), ky = clamp(s.y, s.y0 - 50, s.y0 + 50);
     c.globalAlpha = 0.45; c.lineWidth = 4; c.strokeStyle = '#fffaf0'; c.beginPath(); c.arc(s.x0, s.y0, 50, 0, 7); c.stroke(); c.globalAlpha = 0.9; gem(c, '#fffaf0', kx, ky, 17, 17, { sides: 12, depth: 0.2 }); c.globalAlpha = 1;
     if (!g.grounded) { words(c, 'DIVE', s.x0, s.y0 - 62, 12, '#fffaf0', '#1d1b16'); words(c, 'TIP BACK', s.x0, s.y0 + 72, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 - 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 + 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); }
-  } else if (g.now < 9) words(c, g.grounded ? 'Touch anywhere and drag to steer' : 'Touch and drag to flip and roll', 180, 330, 16, '#fffaf0', '#1d1b16');
+  } else if (g.now < 9) words(c, g.grounded ? 'Touch anywhere and drag to steer' : 'Touch and drag to flip and roll', 150, 330, 15, '#fffaf0', '#1d1b16');
   if (g.pad.size) words(c, 'NITRO!', 180, 400, 22, '#ffd45c', '#1d1b16');
   if (!g.grounded && g.now > 1 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', 180, 120, 14, 'rgba(255,250,240,.92)', '#1d1b16');
 }
