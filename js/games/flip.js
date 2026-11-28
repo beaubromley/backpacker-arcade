@@ -22,15 +22,15 @@ export default {
   how: 'Left thumb: hold to bend your legs any time in the air, then let go in the green on the bar, just after you land, to jump higher. Right thumb: hold in the air to flip, let go to land.',
   keys: 'Hold space to bend your knees as you land, let go just after the bounce. Hold right arrow or X in the air to flip.',
   levels: [
-    { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.24, decay: 0.93, seconds: 60, stars: [600, 2000, 4000] },
-    { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.21, decay: 0.92, seconds: 70, stars: [900, 2800, 5800] },
-    { name: 'Beach Party', set: 'beach', jumps: 12, vmax: 920, window: 0.18, decay: 0.91, seconds: 70, stars: [1200, 4000, 8400] },
-    { name: 'Circus Tent', set: 'tent', jumps: 14, vmax: 980, window: 0.15, decay: 0.9, seconds: 80, stars: [1600, 5000, 10000] },
-    { name: 'Olympic Arena', set: 'arena', jumps: 14, vmax: 1040, window: 0.13, decay: 0.89, seconds: 80, stars: [2000, 5000, 10000] },
+    { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.24, decay: 0.93, seconds: 60, stars: [800, 2000, 4000] },
+    { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.21, decay: 0.92, seconds: 70, stars: [1000, 2800, 5800] },
+    { name: 'Beach Party', set: 'beach', jumps: 12, vmax: 920, window: 0.18, decay: 0.91, seconds: 70, stars: [1300, 4000, 8400] },
+    { name: 'Circus Tent', set: 'tent', jumps: 14, vmax: 980, window: 0.15, decay: 0.9, seconds: 80, stars: [1700, 5000, 10000] },
+    { name: 'Olympic Arena', set: 'arena', jumps: 14, vmax: 1040, window: 0.13, decay: 0.89, seconds: 80, stars: [2100, 5000, 10000] },
   ],
   make(level, rand) {
     return base({
-      level, h: 0, vy: 520, vin: 520, crouchS: 0, stretch: 0, xo: 0, landX: 0, landAt: -9, perfectAt: -9, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, bend: false, bendIds: new Set(), bendAt: -9, letGoAt: -9, touchAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
+      level, h: 0, vy: 570, vin: 570, crouchS: 0, stretch: 0, xo: 0, landX: 0, landAt: -9, perfectAt: -9, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, bend: false, bendIds: new Set(), bendAt: -9, letGoAt: -9, touchAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
       hud() { return `Jump ${Math.min(level.jumps, this.jump + 1)}/${level.jumps}`; },
       down(x, y, id) {
         if (x < W / 2) this.bendDown(id);
@@ -55,7 +55,7 @@ export default {
         this.tuckAmt = (this.tuckAmt ?? 0) + (((flip && !this.onMat && this.h > 12) ? 1 : 0) - (this.tuckAmt ?? 0)) * Math.min(1, dt * 13);
         if (this.fall > 0) { // wiped out: a moment on the mat
           this.fall -= dt; this.dip = Math.max(0, this.dip - 40 * dt);
-          if (this.fall <= 0) { this.fall = 0; this.vy = 500; this.onMat = false; this.h = 1; this.a = 0; this.w = 0; this.rot = 0; this.apex = 0; }
+          if (this.fall <= 0) { this.fall = 0; this.vy = 540; this.onMat = false; this.h = 1; this.a = 0; this.w = 0; this.rot = 0; this.apex = 0; }
           return;
         }
         if (this.onMat) {
@@ -96,7 +96,7 @@ export default {
         if (this.jump >= level.jumps) { this.finalJump = true; }
       },
       wipe() {
-        this.combo = 0; this.score = Math.max(0, this.score - 100); this.fall = 0.9; this.onMat = true; this.matT = 0; this.vin = 500;
+        this.combo = 0; this.score = Math.max(0, this.score - 100); this.fall = 0.9; this.onMat = true; this.matT = 0; this.vin = 540;
         this.say('Wipeout! -100', BAD); this.sfx('thud'); this.fx.shake(this.now, 6); this.card = { text: 'Wipeout!', q: 0 }; this.cardAt = this.now;
         if (this.jump >= level.jumps) { this.end(true); this.outro = 1.2; }
       },
@@ -111,7 +111,7 @@ export default {
           else if (off < win) { v = this.vin * 0.98 + 48; this.say('Good pump', GOOD); this.sfx('boing'); }
           else if (off < win * 1.8) v = this.vin * 0.96;
         }
-        this.stretch = 1; this.vy = clamp(v, 430, level.vmax); this.onMat = false; this.h = 1; this.letGoAt = -9; this.a = norm(this.a);
+        this.stretch = 1; this.vy = clamp(v, 490, level.vmax); this.onMat = false; this.h = 1; this.letGoAt = -9; this.a = norm(this.a);
         if (this.finalJump) { this.end(true); this.outro = 1.1; }
       },
       draw(c) { scene(c, this, level); },
