@@ -90,6 +90,7 @@ const DYES = ['#2fa3b5', '#e0508a', '#6d4fa3', '#2f7dd1', '#e8a02c', '#3fae5a'];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const rgbStr = (v, k = 1, mix = 0) => `rgb(${v.map(x => Math.round(clamp((x + (255 - x) * mix) * k, 0, 255))).join(',')})`;
 
+const SHORT = { scissors: 'Cut', clippers: 'Buzz', razor: 'Shave', brush: 'Brush', dryer: 'Dry', curlers: 'Curl', sprayer: 'Spray', dye: 'Dye', shampoo: 'Wash', tonic: 'Grow' };
 const SLOT = 42, BAR_Y = 474, DONE = { x: 304, w: 52 };
 
 export default {
@@ -324,7 +325,13 @@ function jobGlyph(c, job, x, y) {
   c.restore();
 }
 
-// ---- Tool pictures. Drawn with the working end at the origin and the handle going up.
+// ---- Tool pictures. Drawn with the working end at the origin and the handle going up. Every tool has an outline so it reads on any background.
+const OUT = '#1d1b16';
+function outlined(c, color, pts, light = 0.18, dark = -0.18) {
+  // A flat shape with a darker right half, a lighter left edge and a dark outline.
+  c.lineJoin = 'round'; c.fillStyle = color; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill();
+  c.lineWidth = 2.2; c.strokeStyle = OUT; c.stroke();
+}
 function drawTool(c, tool, t, on, dye) {
   switch (tool) {
     case 'scissors': {
@@ -332,73 +339,99 @@ function drawTool(c, tool, t, on, dye) {
       c.save(); c.translate(0, -30);
       for (const s of [-1, 1]) {
         c.save(); c.rotate(s * open);
-        poly(c, s > 0 ? '#e9edf3' : '#cfd5df', [[-4.6, -1], [4.6, -1], [0, 34]]);
+        outlined(c, s > 0 ? '#eef1f6' : '#cfd5df', [[-4.8, -1], [4.8, -1], [0, 35]]);
         poly(c, s > 0 ? '#aab2c0' : '#98a1b0', [[0, -1], [4.6, -1], [0, 34]]);
         beam(c, '#c8412b', 0, -2, 0, -24, 6.5, 6);
-        c.lineWidth = 5; c.strokeStyle = '#d9533a'; c.beginPath(); c.ellipse(0, -34, 8, 10.5, 0, 0, 7); c.stroke();
-        c.lineWidth = 1.6; c.strokeStyle = '#f08a7a'; c.beginPath(); c.ellipse(-1, -34, 5.6, 8, 0, 3.4, 5.4); c.stroke();
+        c.lineWidth = 5.5; c.strokeStyle = '#d9533a'; c.beginPath(); c.ellipse(0, -34, 8, 10.5, 0, 0, 7); c.stroke();
+        c.lineWidth = 1.6; c.strokeStyle = '#f5b0a2'; c.beginPath(); c.ellipse(-1, -34, 5.6, 8, 0, 3.4, 5.4); c.stroke();
+        c.lineWidth = 1.4; c.strokeStyle = OUT; c.beginPath(); c.ellipse(0, -34, 10.6, 13.2, 0, 0, 7); c.stroke();
         c.restore();
       }
-      gem(c, '#5b6270', 0, 0, 3.6, 3.6, { sides: 6, depth: 0 });
+      gem(c, '#5b6270', 0, 0, 3.8, 3.8, { sides: 6, depth: 0 });
       c.restore(); break;
     }
     case 'clippers': {
       const jx = on ? Math.sin(t * 90) * 0.8 : 0;
       c.save(); c.translate(jx, 0);
-      poly(c, '#3b4a5f', [[-13, -10], [13, -10], [15, -66], [-15, -66]]); poly(c, '#52647d', [[-13, -10], [0, -10], [0, -66], [-15, -66]]);
-      poly(c, '#d5dae3', [[-14, 0], [14, 0], [13, -10], [-13, -10]]);
-      for (let k = -6; k <= 6; k++) poly(c, '#7a8394', [[k * 2 - 0.9, 0], [k * 2 + 0.9, 0], [k * 2, 5]]);
-      poly(c, '#e8604c', [[-4, -32], [4, -32], [4, -42], [-4, -42]]);
+      outlined(c, '#3f4f66', [[-14, -12], [14, -12], [16, -70], [-16, -70]]); poly(c, '#5b6f8a', [[-14, -12], [-2, -12], [-2, -70], [-16, -70]]);
+      for (let k = 0; k < 4; k++) beam(c, '#2b3748', -9, -28 - k * 7, 9, -28 - k * 7, 2, 2);
+      outlined(c, '#dfe4ec', [[-15, 0], [15, 0], [14, -12], [-14, -12]]);
+      for (let k = -7; k <= 7; k++) poly(c, '#6f788a', [[k * 2 - 0.9, 0], [k * 2 + 0.9, 0], [k * 2, 5]]);
+      outlined(c, '#e8604c', [[-4.5, -50], [4.5, -50], [4.5, -60], [-4.5, -60]]);
+      gem(c, '#7ae0a4', 0, -74, 2.6, 2.6, { sides: 6, depth: 0 });
       c.restore(); break;
     }
     case 'razor': {
       const jx = on ? Math.sin(t * 50) * 0.6 : 0;
       c.save(); c.translate(jx, 0);
-      beam(c, '#3b4a5f', 0, -20, 0, -76, 10, 9); poly(c, '#e8604c', [[-5, -34], [5, -34], [5, -52], [-5, -52]]);
-      poly(c, '#e9edf3', [[-16, -4], [16, -4], [14, -20], [-14, -20]]); poly(c, '#aab2c0', [[-16, -4], [0, -4], [0, -20], [-14, -20]]); poly(c, '#7c8699', [[-16, 0], [16, 0], [16, -4], [-16, -4]]);
+      outlined(c, '#3b4a5f', [[-5, -20], [5, -20], [6, -78], [-6, -78]]); poly(c, '#566a85', [[-5, -20], [0, -20], [0, -78], [-6, -78]]);
+      outlined(c, '#e8604c', [[-6.5, -36], [6.5, -36], [6.5, -54], [-6.5, -54]]);
+      outlined(c, '#e9edf3', [[-17, -4], [17, -4], [15, -21], [-15, -21]]); poly(c, '#b4bccb', [[-17, -4], [0, -4], [0, -21], [-15, -21]]);
+      outlined(c, '#8e98aa', [[-17, 0], [17, 0], [17, -4], [-17, -4]]);
       c.restore(); break;
     }
     case 'brush':
-      beam(c, '#8a5a3a', 0, -36, 0, -86, 10, 9);
-      poly(c, '#c98a4a', [[-17, -6], [17, -6], [19, -38], [-19, -38]]); poly(c, '#dba264', [[-17, -6], [0, -6], [0, -38], [-19, -38]]);
-      for (let k = -8; k <= 8; k++) beam(c, '#2a2320', k * 2, -6, k * 2 + (on ? Math.sin(t * 40 + k) : 0), 6, 1.8, 1);
+      outlined(c, '#8a5a3a', [[-5, -32], [5, -32], [6, -88], [-6, -88]]); poly(c, '#a8734c', [[-5, -32], [0, -32], [0, -88], [-6, -88]]);
+      outlined(c, '#d9a066', [[-19, -8], [19, -8], [21, -36], [-21, -36]]); poly(c, '#ecbd86', [[-19, -8], [0, -8], [0, -36], [-21, -36]]);
+      for (let r = 0; r < 2; r++) for (let k = -8; k <= 8; k++) { const sway = on ? Math.sin(t * 40 + k + r) * 1.2 : 0; beam(c, '#2a2320', k * 2.2, -8 + r * 0, k * 2.2 + sway, 7 + (r ? 0 : 0), 1.8, 1.2); }
+      for (let k = -2; k <= 2; k++) gem(c, '#8a5a3a', k * 8, -22, 1.8, 1.8, { sides: 5, depth: 0 });
       break;
     case 'dryer': {
-      beam(c, '#2a3a5c', 12, -58, 24, -92, 12, 11);
-      poly(c, '#f08a7a', [[-10, 0], [10, 0], [18, -22], [-18, -22]]); for (let k = -2; k <= 2; k++) beam(c, '#c8412b', k * 5, -2, k * 6, -20, 1.6);
-      gem(c, '#e8604c', 0, -46, 21, 26, { sides: 9, depth: 0.25 });
-      if (on) for (let k = 0; k < 4; k++) { const u = ((t * 3 + k * 0.25) % 1); c.globalAlpha = 1 - u; beam(c, '#ffffff', (k - 1.5) * 9, 6 + u * 46, (k - 1.5) * 10, 20 + u * 60, 2.4, 1); } c.globalAlpha = 1;
+      // A real hair dryer: a barrel with a nozzle you point at the hair, a grille on the back and an angled handle.
+      outlined(c, '#6b7385', [[-11, 0], [11, 0], [17, -20], [-17, -20]]);
+      for (let k = -2; k <= 2; k++) beam(c, '#2b3140', k * 4.4, -1, k * 5.4, -19, 1.6);
+      outlined(c, '#ec6a54', [[-19, -20], [19, -20], [19, -62], [-19, -62]]); poly(c, '#f58f7c', [[-19, -20], [-4, -20], [-4, -62], [-19, -62]]); poly(c, '#c8412b', [[8, -20], [19, -20], [19, -62], [8, -62]]);
+      outlined(c, '#c8412b', [[-19, -62], [19, -62], [15, -72], [-15, -72]]);
+      for (let k = -2; k <= 2; k++) beam(c, '#7a2a1c', k * 5, -64, k * 4.2, -71, 1.5);
+      outlined(c, '#2f3d63', [[7, -50], [20, -50], [30, -92], [17, -92]]); poly(c, '#46598a', [[7, -50], [13, -50], [23, -92], [17, -92]]);
+      outlined(c, '#e8e8e0', [[-4, -44], [4, -44], [4, -50], [-4, -50]]);
+      beam(c, '#2b3140', 24, -92, 26, -100, 3, 3);
+      if (on) for (let k = 0; k < 5; k++) { const u = ((t * 3 + k * 0.2) % 1); c.globalAlpha = (1 - u) * 0.9; beam(c, '#ffffff', (k - 2) * 8, 6 + u * 46, (k - 2) * 10, 18 + u * 62, 2.6, 1); } c.globalAlpha = 1;
       break;
     }
     case 'curlers': {
-      beam(c, '#7b4fa3', 0, -28, 0, -80, 9, 8);
-      poly(c, '#e87aa8', [[-13, -2], [13, -2], [13, -30], [-13, -30]]); poly(c, '#f4a3c4', [[-13, -2], [0, -2], [0, -30], [-13, -30]]);
-      for (let k = 0; k < 4; k++) { const y = -6 - ((k * 7 + (on ? t * 40 : 0)) % 28); beam(c, '#ffffff', -13, y, 13, y - 3, 2.4, 2.4); }
+      // A curling iron: a long barrel with a clamp, a handle and a dial.
+      outlined(c, '#d9577f', [[-9, 0], [9, 0], [11, -58], [-11, -58]]); poly(c, '#f08aab', [[-9, 0], [-1, 0], [-1, -58], [-11, -58]]);
+      for (let k = 0; k < 4; k++) { const y = -8 - ((k * 12 + (on ? t * 44 : 0)) % 48); beam(c, 'rgba(255,255,255,.55)', -10, y, 10, y - 4, 2, 2); }
+      outlined(c, '#cfd5df', [[8, -6], [18, -10], [18, -50], [10, -50]]);
+      outlined(c, '#4b3a6b', [[-8, -58], [8, -58], [9, -90], [-9, -90]]); poly(c, '#6b53a0', [[-8, -58], [0, -58], [0, -90], [-9, -90]]);
+      gem(c, '#ffd45c', 0, -72, 3.4, 3.4, { sides: 6, depth: 0.1 });
       break;
     }
     case 'sprayer':
-      poly(c, '#2a3a5c', [[-3, 0], [3, 0], [6, -12], [-6, -12]]);
-      poly(c, '#e8604c', [[-13, -12], [13, -12], [13, -34], [-13, -34]]); poly(c, '#f08a7a', [[-13, -12], [0, -12], [0, -34], [-13, -34]]);
-      poly(c, '#7fd0ff', [[-15, -34], [15, -34], [15, -84], [-15, -84]]); poly(c, '#b9e6ff', [[-15, -34], [-5, -34], [-5, -84], [-15, -84]]);
-      poly(c, '#2a3a5c', [[10, -20], [20, -18], [16, -30]]);
-      break;
-    case 'shampoo':
-      poly(c, '#f4f4f0', [[-3, -2], [3, -2], [4, -12], [-4, -12]]);
-      poly(c, '#7b4fa3', [[-14, -12], [14, -12], [15, -62], [-15, -62]]); poly(c, '#9b72c4', [[-14, -12], [0, -12], [0, -62], [-15, -62]]);
-      poly(c, '#f6fbff', [[-9, -30], [9, -30], [9, -46], [-9, -46]]); poly(c, '#7b4fa3', [[-4, -34], [4, -34], [4, -42], [-4, -42]]);
-      beam(c, '#cfd5df', 0, -62, 0, -76, 6, 6); beam(c, '#cfd5df', 0, -76, 12, -76, 5, 5);
-      if (on) for (let k = 0; k < 3; k++) gem(c, '#ffffff', (k - 1) * 8, 6 + ((t * 40 + k * 9) % 18), 4, 4, { sides: 6, depth: 0 });
-      break;
-    case 'tonic':
-      poly(c, '#2f8a4a', [[-5, -62], [5, -62], [5, -72], [-5, -72]]);
-      poly(c, '#3fae5a', [[-13, -10], [13, -10], [11, -58], [-11, -58]]); poly(c, '#5fcb7c', [[-13, -10], [0, -10], [0, -58], [-11, -58]]);
-      poly(c, '#f5fff5', [[-8, -26], [8, -26], [8, -44], [-8, -44]]); poly(c, '#3fae5a', [[-1.6, -41], [1.6, -41], [1.6, -29], [-1.6, -29]]); poly(c, '#3fae5a', [[-6, -37], [6, -37], [6, -33], [-6, -33]]);
-      if (on) for (let k = 0; k < 4; k++) { const u = (t * 2 + k * 0.25) % 1; c.globalAlpha = 1 - u; gem(c, '#7ae0a4', (k - 1.5) * 8, 4 + u * 30, 3, 3, { sides: 5, depth: 0 }); } c.globalAlpha = 1;
+      // A spray bottle held nozzle-down: the nozzle at the tip, the trigger head, then the water.
+      outlined(c, '#cfd5df', [[-3, 0], [3, 0], [5, -14], [-5, -14]]); gem(c, '#ffffff', 0, 1, 2, 2, { sides: 5, depth: 0 });
+      outlined(c, '#e8604c', [[-14, -14], [14, -14], [16, -34], [-14, -34]]); poly(c, '#f58f7c', [[-14, -14], [-2, -14], [-2, -34], [-14, -34]]);
+      outlined(c, '#2f3d63', [[10, -20], [22, -16], [18, -32]]);
+      outlined(c, '#9edbff', [[-16, -34], [16, -34], [16, -86], [-16, -86]]); poly(c, '#cfeeff', [[-16, -34], [-5, -34], [-5, -86], [-16, -86]]); poly(c, '#4aa9e8', [[-16, -52], [16, -52], [16, -86], [-16, -86]]);
+      outlined(c, '#2f3d63', [[-6, -86], [6, -86], [6, -92], [-6, -92]]);
+      if (on) for (let k = 0; k < 4; k++) { const u = ((t * 4 + k * 0.25) % 1); c.globalAlpha = 1 - u; gem(c, '#cfeeff', (k - 1.5) * 8, 10 + u * 30, 2.6, 2.6, { sides: 5, depth: 0 }); } c.globalAlpha = 1;
       break;
     case 'dye':
-      beam(c, '#2a3a5c', 0, -34, 0, -86, 9, 8);
-      poly(c, '#cfd5df', [[-8, -34], [8, -34], [8, -42], [-8, -42]]);
-      poly(c, dye, [[-10, -34], [10, -34], [5, 0], [-5, 0]]); poly(c, shade(dye, 0.3), [[-10, -34], [0, -34], [0, 0], [-5, 0]]);
+      // A bottle of colour with an applicator brush at the tip.
+      outlined(c, '#e8d9b0', [[-3.5, 0], [3.5, 0], [6, -14], [-6, -14]]); poly(c, dye, [[-3, 0], [3, 0], [2, 8], [-2, 8]]);
+      outlined(c, '#cfd5df', [[-9, -14], [9, -14], [9, -22], [-9, -22]]);
+      outlined(c, dye, [[-13, -22], [13, -22], [14, -78], [-14, -78]]); poly(c, shade(dye, 0.3), [[-13, -22], [-3, -22], [-3, -78], [-14, -78]]);
+      outlined(c, '#f4efe0', [[-9, -38], [9, -38], [9, -62], [-9, -62]]); gem(c, dye, 0, -50, 4.4, 4.4, { sides: 8, depth: 0.1 });
+      outlined(c, '#2f3d63', [[-8, -78], [8, -78], [6, -88], [-6, -88]]);
+      break;
+    case 'shampoo':
+      // A pump bottle held cap-down, with foam at the tip.
+      for (const [fx, fy, fr] of [[0, 4, 7], [-7, 0, 5], [7, 1, 5.5], [3, -5, 5]]) gem(c, '#ffffff', fx, fy, fr, fr, { sides: 8, depth: 0.1 });
+      outlined(c, '#cfd5df', [[-5, -6], [5, -6], [7, -16], [-7, -16]]);
+      outlined(c, '#8a5fc4', [[-14, -16], [14, -16], [15, -76], [-15, -76]]); poly(c, '#ac86dc', [[-14, -16], [-2, -16], [-2, -76], [-15, -76]]);
+      outlined(c, '#f6fbff', [[-10, -30], [10, -30], [10, -58], [-10, -58]]); gem(c, '#8a5fc4', 0, -44, 5, 5, { sides: 8, depth: 0.1 });
+      outlined(c, '#cfd5df', [[-4, -76], [4, -76], [4, -90], [-4, -90]]); beam(c, '#cfd5df', 0, -90, 11, -90, 5, 5);
+      if (on) for (let k = 0; k < 3; k++) gem(c, '#ffffff', (k - 1) * 9, 8 + ((t * 40 + k * 9) % 20), 4, 4, { sides: 6, depth: 0 });
+      break;
+    case 'tonic':
+      // A green dropper bottle: the drop is at the tip.
+      gem(c, '#7ae0a4', 0, 5, 3.4, 4.4, { sides: 6, depth: 0.1 });
+      outlined(c, '#e8f3e8', [[-3, -2], [3, -2], [4, -16], [-4, -16]]);
+      outlined(c, '#2f8a4a', [[-6, -16], [6, -16], [6, -26], [-6, -26]]);
+      outlined(c, '#3fae5a', [[-15, -26], [15, -26], [13, -74], [-13, -74]]); poly(c, '#6fd08a', [[-15, -26], [-3, -26], [-3, -74], [-13, -74]]);
+      outlined(c, '#f5fff5', [[-9, -38], [9, -38], [9, -62], [-9, -62]]); poly(c, '#3fae5a', [[-2, -58], [2, -58], [2, -42], [-2, -42]]); poly(c, '#3fae5a', [[-7, -52], [7, -52], [7, -48], [-7, -48]]);
+      if (on) for (let k = 0; k < 4; k++) { const u = (t * 2 + k * 0.25) % 1; c.globalAlpha = 1 - u; gem(c, '#7ae0a4', (k - 1.5) * 8, 6 + u * 30, 3, 3, { sides: 5, depth: 0 }); } c.globalAlpha = 1;
       break;
   }
 }
@@ -493,15 +526,16 @@ function scene(c, g, level) {
   const jobs = g.jobs, cw = Math.min(46, (W - 16) / jobs.length - 3), x0 = CX - (jobs.length * (cw + 3) - 3) / 2, scaleT = cw < 42 ? 0.32 : 0.37;
   jobs.forEach((j, k) => {
     const x = x0 + k * (cw + 3), m = g.prog(j), done = g.done[j], hidden = j === 'undye' && !g.done.dye;
-    poly(c, done ? '#1f7a4a' : hidden ? 'rgba(29,27,22,.42)' : 'rgba(29,27,22,.78)', [[x, 32], [x + cw, 32], [x + cw, 78], [x, 78]]);
-    if (hidden) { words(c, '?', x + cw / 2, 62, 26, '#fffaf0'); }
+    poly(c, done ? '#1f7a4a' : hidden ? 'rgba(29,27,22,.42)' : 'rgba(29,27,22,.78)', [[x, 32], [x + cw, 32], [x + cw, 90], [x, 90]]);
+    if (hidden) { words(c, '?', x + cw / 2, 64, 26, '#fffaf0'); }
     else {
       const tool = JOBS[j][1], dyeCol = j === 'dye' ? level.jobs.dye : level.hair;
-      c.save(); c.translate(x + cw / 2 + 2, 71); c.scale(scaleT, scaleT); drawTool(c, tool, 0, false, j === 'undye' || j === 'dye' ? dyeCol : g.dye); c.restore();
+      c.save(); c.translate(x + cw / 2 + 2, 70); c.scale(scaleT, scaleT); drawTool(c, tool, 0, false, j === 'undye' || j === 'dye' ? dyeCol : g.dye); c.restore();
       jobGlyph(c, j, x + 2, 34);
       if (j === 'dye' || j === 'undye') { c.fillStyle = dyeCol; c.beginPath(); c.arc(x + cw - 8, 42, 5, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 1.4; c.stroke(); }
     }
-    c.fillStyle = done ? '#7ae0a4' : '#ffd45c'; c.fillRect(x + 2, 75, (cw - 4) * (hidden ? 0 : m), 2.5);
+    words(c, hidden ? 'Surprise' : JOBS[j][0], x + cw / 2, 85, cw < 42 ? 8.5 : 10, '#fffaf0');
+    c.fillStyle = done ? '#7ae0a4' : '#ffd45c'; c.fillRect(x + 2, 87, (cw - 4) * (hidden ? 0 : m), 2.5);
     if (done) { c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + cw - 16, 52); c.lineTo(x + cw - 11, 58); c.lineTo(x + cw - 3, 44); c.stroke(); }
   });
   if (g.free) {
@@ -527,22 +561,22 @@ function scene(c, g, level) {
     g.tools.forEach((tool, k) => {
       const sx = 4 + k * g.slot, sel = tool === g.tool;
       poly(c, sel ? '#e0a526' : '#3a3f4d', [[sx, BAR_Y + 2], [sx + g.slot - 3, BAR_Y + 2], [sx + g.slot - 3, H - 4], [sx, H - 4]]);
-      c.save(); c.translate(sx + (g.slot - 3) / 2, H - 8); c.scale(g.slot < 38 ? 0.34 : 0.4, g.slot < 38 ? 0.34 : 0.4); drawTool(c, tool, 0, false, g.dye); c.restore();
-      words(c, String(k + 1), sx + 8, BAR_Y + 14, 10, sel ? '#1d1b16' : '#9aa3b2');
+      c.save(); c.translate(sx + (g.slot - 3) / 2, H - 6); c.scale(g.slot < 38 ? 0.3 : 0.36, g.slot < 38 ? 0.3 : 0.36); drawTool(c, tool, 0, false, g.dye); c.restore();
+      words(c, SHORT[tool], sx + (g.slot - 3) / 2, BAR_Y + 13, g.slot < 38 ? 8 : 9.5, sel ? '#1d1b16' : '#d5dbe6');
     });
     const ready = Object.keys(g.jobs).every(j => g.done[j]);
     poly(c, ready ? '#1f7a4a' : '#e8604c', [[DONE.x, BAR_Y + 2], [DONE.x + DONE.w, BAR_Y + 2], [DONE.x + DONE.w, H - 4], [DONE.x, H - 4]]);
     // Done is a big tick, not a word.
-    c.strokeStyle = '#fffaf0'; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(DONE.x + 12, BAR_Y + 28); c.lineTo(DONE.x + 23, BAR_Y + 40); c.lineTo(DONE.x + 41, BAR_Y + 16); c.stroke();
+    c.strokeStyle = '#fffaf0'; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(DONE.x + 12, BAR_Y + 22); c.lineTo(DONE.x + 23, BAR_Y + 33); c.lineTo(DONE.x + 41, BAR_Y + 12); c.stroke(); words(c, 'DONE', DONE.x + DONE.w / 2, BAR_Y + 46, 11, '#fffaf0');
     if (t - g.hintAt < 2.5) {
       // A hint is a picture of the tool you need first, with a bang.
       const a = clamp(2.5 - (t - g.hintAt), 0, 1); c.globalAlpha = Math.min(1, a * 2);
-      poly(c, 'rgba(196,61,43,.92)', [[CX - 40, 84], [CX + 40, 84], [CX + 40, 150], [CX - 40, 150]]); c.save(); c.translate(CX - 8, 142); c.scale(0.5, 0.5); drawTool(c, g.hint, t, false, g.dye); c.restore(); words(c, '!', CX + 26, 126, 34, '#fffaf0', '#7a1f12'); c.globalAlpha = 1;
+      poly(c, 'rgba(196,61,43,.92)', [[CX - 40, 84], [CX + 40, 84], [CX + 40, 150], [CX - 40, 150]]); c.save(); c.translate(CX - 8, 142); c.scale(0.5, 0.5); drawTool(c, g.hint, t, false, g.dye); c.restore(); words(c, '!', CX + 26, 126, 34, '#fffaf0', '#7a1f12'); words(c, g.hint === 'brush' ? 'Brush first' : g.hint === 'sprayer' ? 'Spray first' : SHORT[g.hint], CX, 164, 14, '#fffaf0', '#1d1b16'); c.globalAlpha = 1;
     } else if (t < 6) {
       // At the start, point at the hair with the tool in hand.
       c.globalAlpha = clamp(6 - t, 0, 1); const bob = Math.sin(t * 6) * 4;
-      poly(c, 'rgba(29,27,22,.6)', [[CX - 34, 84], [CX + 34, 84], [CX + 34, 148], [CX - 34, 148]]); c.save(); c.translate(CX, 140 + bob * 0.3); c.scale(0.5, 0.5); drawTool(c, g.tool, t, false, g.dye); c.restore();
-      poly(c, '#ffd45c', [[CX - 12, 154 + bob], [CX + 12, 154 + bob], [CX, 170 + bob]]); c.globalAlpha = 1;
+      poly(c, 'rgba(29,27,22,.6)', [[CX - 34, 96], [CX + 34, 96], [CX + 34, 160], [CX - 34, 160]]); c.save(); c.translate(CX, 140 + bob * 0.3); c.scale(0.5, 0.5); drawTool(c, g.tool, t, false, g.dye); c.restore();
+      words(c, SHORT[g.tool] + ' tool', CX, 166, 13, '#fffaf0', '#1d1b16'); poly(c, '#ffd45c', [[CX - 12, 172 + bob], [CX + 12, 172 + bob], [CX, 188 + bob]]); c.globalAlpha = 1;
     }
   }
 }
