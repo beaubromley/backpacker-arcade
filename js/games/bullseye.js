@@ -7,9 +7,9 @@ const RINGS = [['#f5d442', 10], ['#e8412b', 9], ['#e8412b', 8], ['#4aa0dc', 7], 
 
 export default {
   id: 'bullseye', title: 'Bullseye', tag: 'Skill', color: '#e0a526', tapKey: false,
-  blurb: 'Six arrows, one target. Hold to steady your aim, check the wind flag, then release.',
-  how: 'Press and hold to draw and steady your aim. Slide to place the crosshair. Let go to shoot.',
-  keys: 'Move the mouse to aim, hold the button to steady, and release to shoot. Space also shoots.',
+  blurb: 'Six arrows, one target. Steer the crosshair with the stick, hold to steady your aim, check the wind, then release.',
+  how: 'Touch anywhere and drag to use the control stick: it moves the crosshair, which stays where you left it. Keep holding to steady your aim, then let go to shoot.',
+  keys: 'Arrow keys or WASD move the crosshair. Hold Space to steady and release to shoot. With a mouse, click and drag the stick.',
   levels: [
     { name: 'Backyard Range', size: 74, wind: 0, sway: 18, arrows: 6, seconds: 80, stars: [30, 42, 52] },
     { name: 'Meadow Shoot', size: 64, wind: 1, sway: 22, arrows: 6, seconds: 80, stars: [28, 40, 50] },
@@ -19,11 +19,13 @@ export default {
   ],
   make(level, rand) {
     return base({
-      level, aim: { x: TX, y: TY }, held: 0, holding: false, shots: [], inFlight: null, fired: 0, windNow: 0, windDir: rand() < 0.5 ? -1 : 1, tgt: 0, ptr: { x: TX, y: TY }, banner: '', bannerAt: -9, x10: 0,
+      level, aim: { x: TX, y: TY }, held: 0, holding: false, shots: [], inFlight: null, fired: 0, windNow: 0, windDir: rand() < 0.5 ? -1 : 1, tgt: 0, ptr: { x: TX, y: TY }, stick: null, banner: '', bannerAt: -9, x10: 0,
       hud() { return `Arrow ${Math.min(level.arrows, this.fired + 1)}/${level.arrows}`; },
-      down(x, y) { this.holding = true; this.held = 0; this.ptr = { x, y }; }, move(x, y) { this.ptr = { x, y: y - (this.touch ? 50 : 0) }; }, hover(x, y) { if (!this.holding) this.ptr = { x, y }; },
+      // The crosshair is moved by a control stick, so it stays put when you touch down, wherever your finger lands.
+      down(x, y, id) { this.holding = true; this.held = 0; if (!this.stick) this.stick = { id, x0: x, y0: y, x, y }; },
+      move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
       key(code, on) { if (code === 'Space') { if (on) { this.holding = true; this.held = 0; } else this.release(); } },
-      up() { this.release(); },
+      up(x, y, from, id) { if (this.stick && this.stick.id === id) this.stick = null; this.release(); },
       release() { if (!this.holding || this.inFlight || this.finished) return; this.holding = false; this.shoot(); },
       lock() { this.gems = 0; },
       crosshair(t) {
@@ -38,6 +40,12 @@ export default {
         this.windNow = level.wind * this.windDir * (0.7 + 0.3 * Math.sin(t * 0.7));
         this.tgt = level.move ? Math.sin(t * 0.9) * level.move : 0;
         if (this.holding) this.held += dt;
+        // Push the stick to slide the crosshair: a small push is slow and precise, a full push is quick.
+        let vx = 0, vy = 0; const k = this.keys;
+        if (this.stick) { const sx = this.stick.x - this.stick.x0, sy = this.stick.y - this.stick.y0, sd = Math.hypot(sx, sy), m = Math.min(1, sd / 56); if (sd > 5) { const sp = 30 + 190 * m * m; vx = sx / sd * sp; vy = sy / sd * sp; } }
+        const kx = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0), ky = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
+        if (kx || ky) { vx += kx * 110; vy += ky * 110; }
+        if (vx || vy) this.ptr = { x: clamp(this.ptr.x + vx * dt, 18, W - 18), y: clamp(this.ptr.y + vy * dt, 62, 430) };
         const f = this.inFlight;
         if (f && t - f.t0 >= f.dur) {
           this.inFlight = null;
@@ -93,5 +101,11 @@ function scene(c, g, level) {
   c.lineWidth = 2; c.strokeStyle = g.holding ? '#ffffff' : 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(ch.x, ch.y, 14, 0, 7); c.moveTo(ch.x - 22, ch.y); c.lineTo(ch.x - 6, ch.y); c.moveTo(ch.x + 6, ch.y); c.lineTo(ch.x + 22, ch.y); c.moveTo(ch.x, ch.y - 22); c.lineTo(ch.x, ch.y - 6); c.moveTo(ch.x, ch.y + 6); c.lineTo(ch.x, ch.y + 22); c.stroke();
   if (g.holding) { c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 52, 90, 8); c.fillStyle = g.held > 2.5 ? '#e8412b' : '#7ae0a4'; c.fillRect(20, 52, 90 * clamp(1 - g.held / 3.2, 0, 1), 8); words(c, 'BREATH', 66, 48, 11, '#fffaf0', '#1d1b16'); }
   if (g.now - g.bannerAt < 1.2) { c.globalAlpha = clamp(1.2 - (g.now - g.bannerAt), 0, 1); words(c, g.banner, 180, 110, 32, '#ffd45c', '#1d1b16'); c.globalAlpha = 1; }
-  if (t < 6 && !g.fired) words(c, 'Hold to steady, release to shoot', 180, 380, 15, '#fffaf0', '#1d1b16');
+  if (g.stick) {
+    const st = g.stick, dx = st.x - st.x0, dy = st.y - st.y0, d = Math.hypot(dx, dy) || 1, m = Math.min(d, 46), kx = st.x0 + dx / d * m, ky = st.y0 + dy / d * m;
+    c.globalAlpha = 0.4; c.fillStyle = '#1d1b16'; c.beginPath(); c.arc(st.x0, st.y0, 46, 0, 7); c.fill();
+    c.globalAlpha = 0.8; c.lineWidth = 4; c.strokeStyle = '#fffaf0'; c.beginPath(); c.arc(st.x0, st.y0, 46, 0, 7); c.stroke();
+    c.globalAlpha = 0.95; gem(c, '#fffaf0', kx, ky, 17, 17, { sides: 12, depth: 0.2 }); c.globalAlpha = 1;
+  }
+  if (t < 8 && !g.fired) { words(c, 'Drag to move the crosshair', 180, 366, 14, '#fffaf0', '#1d1b16'); words(c, 'Hold to steady, release to shoot', 180, 386, 14, '#fffaf0', '#1d1b16'); }
 }

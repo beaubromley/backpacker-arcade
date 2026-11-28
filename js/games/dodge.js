@@ -8,8 +8,8 @@ const TYPES = { red: { r: 11, c: '#e8412b', sp: 1, bounce: 0 }, fast: { r: 7, c:
 export default {
   id: 'dodge', title: 'Dodge Arena', tag: 'Action', color: '#c8412b', tapKey: false,
   blurb: 'Survive the dodgeball ring. Red flashes mean a ball is coming. Stars are worth the risk.',
-  how: 'Drag to move. Dodge the balls, grab the stars, and use shields to take a hit for free.',
-  keys: 'Arrow keys or WASD, or move the mouse.',
+  how: 'Touch anywhere and drag to use the control stick: your player runs the way you push it. Dodge the balls, grab the stars, and use shields to take a hit for free.',
+  keys: 'Arrow keys or WASD, or click and drag for the stick.',
   levels: [
     { name: 'Gym Class', radius: 160, spawn: 1.3, ramp: 0.012, speed: 130, types: ['red'], seconds: 45, stars: [250, 420, 600] },
     { name: 'Field Day', radius: 160, spawn: 1.1, ramp: 0.014, speed: 150, types: ['red', 'fast'], seconds: 45, stars: [300, 480, 680] },
@@ -19,15 +19,21 @@ export default {
   ],
   make(level, rand) {
     return base({
-      level, p: { x: CX, y: CY, vx: 0, vy: 0 }, tx: CX, ty: CY, lives: 3, safe: 0, shield: 0, balls: [], warns: [], stars: [], pickups: [], nextSpawn: 1.0, nextStar: 2.5, collected: 0, hitFlash: 0,
+      level, p: { x: CX, y: CY, vx: 0, vy: 0 }, tx: CX, ty: CY, stick: null, lives: 3, safe: 0, shield: 0, balls: [], warns: [], stars: [], pickups: [], nextSpawn: 1.0, nextStar: 2.5, collected: 0, hitFlash: 0,
       ring(t) { return level.radius - (level.shrink ? level.shrink * Math.min(1, t / level.seconds) : 0); },
       hud() { return `Lives ${this.lives}${this.shield ? '  Shield' : ''}`; },
-      down(x, y) { this.tx = x; this.ty = y; }, move(x, y) { this.tx = x; this.ty = y - (this.touch ? 30 : 0); }, hover(x, y) { this.tx = x; this.ty = y; },
+      // A control stick wherever you touch: push it the way you want to run, and push harder to run faster.
+      down(x, y, id) { if (!this.stick) this.stick = { id, x0: x, y0: y, x, y }; },
+      move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
+      up(x, y, from, id) { if (this.stick && this.stick.id === id) this.stick = null; },
       lock() { this.gems = Math.floor(this.score / 150); },
       update(dt, t) {
         const k = this.keys, ax = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0), ay = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
         if (ax || ay) { this.tx = this.p.x + ax * 80; this.ty = this.p.y + ay * 80; }
-        const p = this.p, dx = this.tx - p.x, dy = this.ty - p.y, d = Math.hypot(dx, dy), step = Math.min(d, 270 * dt);
+        // The stick's push (0 to 1) sets the speed; the keys and the test bot aim at a point instead.
+        let spd = 270;
+        if (this.stick) { const sx = this.stick.x - this.stick.x0, sy = this.stick.y - this.stick.y0, sd = Math.hypot(sx, sy), m = Math.min(1, sd / 46); if (sd > 6) { this.tx = this.p.x + sx / sd * 80; this.ty = this.p.y + sy / sd * 80; spd = 270 * Math.max(0.25, m); } else { this.tx = this.p.x; this.ty = this.p.y; } }
+        const p = this.p, dx = this.tx - p.x, dy = this.ty - p.y, d = Math.hypot(dx, dy), step = Math.min(d, spd * dt);
         if (d > 1) { p.x += dx / d * step; p.y += dy / d * step; }
         const R = this.ring(t), pd = dist(p.x, p.y, CX, CY); if (pd > R - 12) { p.x = CX + (p.x - CX) / pd * (R - 12); p.y = CY + (p.y - CY) / pd * (R - 12); }
         this.safe = Math.max(0, this.safe - dt); this.hitFlash = Math.max(0, this.hitFlash - dt);
@@ -83,5 +89,16 @@ function scene(c, g, level) {
   }
   if (g.hitFlash > 0) { c.globalAlpha = g.hitFlash; c.fillStyle = '#e8412b'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
   words(c, level.name, 180, 26, 16, '#fffaf0', '#1d1b16');
-  if (t < 4) words(c, 'Red arrows show where balls will come from', 180, 500, 14, '#fffaf0', '#1d1b16');
+  drawStick(c, g.stick);
+  if (t < 5 && !g.stick) words(c, 'Touch anywhere and drag to run', 180, 482, 14, '#fffaf0', '#1d1b16');
+  if (t < 4) words(c, 'Red arrows show where balls will come from', 180, 504, 14, '#fffaf0', '#1d1b16');
+}
+
+// The on-screen control stick: a ring where you touched and a knob that follows your finger.
+function drawStick(c, st) {
+  if (!st) return;
+  const dx = st.x - st.x0, dy = st.y - st.y0, d = Math.hypot(dx, dy) || 1, m = Math.min(d, 46), kx = st.x0 + dx / d * m, ky = st.y0 + dy / d * m;
+  c.globalAlpha = 0.4; c.fillStyle = '#1d1b16'; c.beginPath(); c.arc(st.x0, st.y0, 46, 0, 7); c.fill();
+  c.globalAlpha = 0.8; c.lineWidth = 4; c.strokeStyle = '#fffaf0'; c.beginPath(); c.arc(st.x0, st.y0, 46, 0, 7); c.stroke();
+  c.globalAlpha = 0.95; gem(c, '#fffaf0', kx, ky, 17, 17, { sides: 12, depth: 0.2 }); c.globalAlpha = 1;
 }
