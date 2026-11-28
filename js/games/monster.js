@@ -11,7 +11,7 @@ const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea']
 export default {
   id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
   blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
-  how: 'Touch anywhere and drag to steer (pull down to brake and drift). Use the big HOP and NITRO buttons; hop at the very top of a ramp for extra air. In the air the same stick flips and rolls you: up dives forward, down tips back, sideways rolls. Hold SPIN to turn around and land backwards, then drive in reverse. Every trick in one jump chains the combo higher (up to x10), and landings in a row build a streak. Land crooked and the truck bounces around: it either lands it or ends up upside down.',
+  how: 'Drag anywhere to steer (pull down to brake). HOP and NITRO are the big buttons; hop at the top of a ramp for extra air. In the air the stick flips and rolls you and SPIN turns you around. Chain tricks for combos up to x10, string landings into a streak, and watch out: a crooked landing bounces you around and you may end up upside down.',
   keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
   levels: [
     { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [4000, 9000, 15000] },

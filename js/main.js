@@ -32,7 +32,7 @@ function header(subtitle) {
     el('div', { className: 'push' }, el('span', { className: 'pill', title: 'Gems buy upgrades' }, el('i', { className: 'gemicon' }), el('span', { id: 'gemcount' }, store.gems())), sound));
 }
 function footer() {
-  return el('footer', {}, el('span', {}, 'Scores, stars and upgrades are saved on this device only.'),
+  return el('footer', {}, el('span', {}, 'Scores, stars and upgrades are saved on this device only. Pack light, play hard.'),
     el('button', { onclick: () => { if (confirm('Erase all saved scores, stars, gems and upgrades on this device?')) { store.reset(); route(); } } }, 'Reset progress'));
 }
 
