@@ -38,18 +38,18 @@ export default {
       announce(text) { this.banner = text; this.bannerAt = this.now; },
       setup() {
         const los = this.los, flip = rand() < 0.5 ? 1 : -1;
-        this.phase = 'huddle'; this.phaseAt = this.now; this.ball = null; this.runner = null; this.playTime = 0;
+        this.phase = 'huddle'; this.phaseAt = this.now; this.ball = null; this.runner = null; this.playTime = 0; this.blitzed = false;
         this.qb = { x: QB_X, y: los - 20 };
         const names = ['go', 'slant', 'out', 'post', 'curl', 'corner'], starts = [[48, 0], [312, 0], [232, 6]];
         const routeOf = (x, i) => { const dir = x < 180 ? 1 : -1, r = ROUTES[names[Math.floor(rand() * names.length)]]; return typeof r === 'function' ? r(dir) : r; };
-        this.rec = starts.map(([x, off], i) => { const rt = routeOf(x, i); return { id: i, x, y: los + off, vx: 0, vy: 0, wp: rt.map(([dx, dy]) => [x + dx, los + off + dy]), seg: 0, speed: 98 + i * 3, open: 0, delay: 0.25 + i * 0.05 }; });
+        this.rec = starts.map(([x, off], i) => { const rt = routeOf(x, i); return { id: i, x, y: los + off, vx: 0, vy: 0, wp: rt.map(([dx, dy]) => [clamp(x + dx, 28, W - 28), los + off + dy]), seg: 0, speed: 98 + i * 3, open: 0, delay: 0.25 + i * 0.05 }; });
         this.def = [];
         const men = level.men;
         for (let i = 0; i < Math.min(men, 3); i++) this.def.push({ k: 'cover', mark: i, x: starts[i][0], y: los + 36 + (i === 2 ? 14 : 0), speed: 98 * level.cover });
         if (men > 3) this.def.push({ k: 'zone', x: 180, y: los + 110, speed: 90 * level.cover });
         if (men > 4) this.def.push({ k: 'zone', x: 110 * flip + 180, y: los + 70, speed: 88 * level.cover });
-        // Safeties wait deep downfield. They stay out of the passing game but run you down after the catch.
-        for (let i = 0; i < level.deep; i++) this.def.push({ k: 'deep', x: 180 + (i - (level.deep - 1) / 2) * 120 + (level.deep === 1 ? (rand() - 0.5) * 100 : 0), y: los + 305 + (i % 2) * 40, speed: 80 });
+        // Safeties play over the top: they stay deeper than the receiver they are watching, and run you down after the catch.
+        for (let i = 0; i < level.deep; i++) this.def.push({ k: 'deep', lane: i, x: 180 + (i - (level.deep - 1) / 2) * 120, y: los + 175 + (i % 2) * 25, speed: 96 * level.cover });
         const rn = level.rushes;
         for (let i = 0; i < rn; i++) this.def.push({ k: 'rush', x: 180 + (i - (rn - 1) / 2) * 60, y: los + 10, speed: 74 + level.chase * 0.25, at: level.rushAt + i * 0.25 });
       },
@@ -120,6 +120,8 @@ export default {
         if (this.phase === 'huddle') { if (!this.rec.length) this.setup(); if (t - this.phaseAt > 0.9) { this.phase = 'play'; this.phaseAt = t; this.sfx('tick'); } return; }
         if (this.phase === 'dead') { if (t - this.phaseAt > 1.4) this.setup(); return; }
         this.playTime += dt;
+        // The five second rush: hold the ball too long and everybody comes after the quarterback.
+        if (this.phase === 'play' && this.playTime >= 5 && !this.blitzed) { this.blitzed = true; for (const d of this.def) if (d.k !== 'deep' && d.k !== 'rush') { d.k = 'rush'; d.at = 0; d.speed = 112; } for (const d of this.def) if (d.k === 'rush') { d.at = 0; d.speed = Math.max(d.speed, 108); } this.say('RUSH!', BAD); this.sfx('whoosh'); }
         const pass = this.phase === 'play' || this.phase === 'air';
         if (pass) {
           for (const r of this.rec) {
@@ -140,11 +142,16 @@ export default {
             tx = clamp(rn.x + (rn.vx || 0) * lead, 10, W - 10); ty = rn.y + (rn.y > d.y ? 0 : RUN * lead); sp = spd;
             if (rn.react > 0 && d.y > rn.y + 40) { tx = d.x; ty = d.y; sp = d.speed * 0.6; }
           }
-          else if (d.k === 'deep') { tx = d.x; ty = d.y; sp = 0; }
+          else if (d.k === 'deep') {
+            // Over the top: watch the deepest receiver in this safety's part of the field, stay behind him and slide with him.
+            const n = level.deep, inLane = r => n === 1 || (n === 2 ? (d.lane === 0) === (r.x < 180) : d.lane === 0 ? r.x < 120 : d.lane === 1 ? r.x >= 120 && r.x <= 240 : r.x > 240);
+            let w = null; for (const r of this.rec) if (inLane(r) && (!w || r.y > w.y)) w = r; if (!w) for (const r of this.rec) if (!w || r.y > w.y) w = r;
+            tx = w.x * 0.85 + d.x * 0.15; ty = Math.max(this.los + 120, w.y + 34); sp = d.speed;
+          }
           else if (d.k === 'rush') { if (this.playTime < d.at) { tx = d.x; ty = d.y; } else { tx = this.qb.x; ty = this.qb.y; } }
           else if (d.k === 'cover') { const r = this.rec[d.mark]; tx = r.x + r.vx * 0.12; ty = r.y + 11; }
           else { let n = null, bd = 1e9; for (const r of this.rec) { const dd = Math.hypot(r.x - d.x, r.y - d.y); if (dd < bd) { bd = dd; n = r; } } tx = n.x; ty = n.y + 22; }
-          if (this.phase === 'air' && this.ball && d.k !== 'rush' && d.k !== 'deep') { tx = this.ball.tx; ty = this.ball.ty; sp *= 0.9; }
+          if (this.phase === 'air' && this.ball && d.k !== 'rush' && (d.k !== 'deep' || this.ball.ty > this.los + 100)) { tx = this.ball.tx; ty = this.ball.ty; sp *= 0.9; }
           const dd = Math.hypot(tx - d.x, ty - d.y);
           if (dd > 1) { const step = Math.min(dd, sp * dt); d.x += (tx - d.x) / dd * step; d.y += (ty - d.y) / dd * step; }
           d.face = Math.atan2(ty - d.y, tx - d.x);
@@ -190,7 +197,6 @@ export default {
               this.sfx('thud'); this.fx.shake(t, 4); this.tackles++; return this.endPlay('Tackled', BAD, rn.y);
             }
           }
-          if (rn.x <= 11 || rn.x >= W - 11) { if (rn.y > this.los + 8) return this.endPlay('Out of bounds', BAD, rn.y); }
         }
       },
       draw(c) { scene(c, this, level); },
@@ -280,5 +286,11 @@ function scene(c, g, level) {
   if (g.now - g.bannerAt < 1.4 && g.banner) { const a = clamp(1.4 - (g.now - g.bannerAt), 0, 1); c.globalAlpha = Math.min(1, a * 2); poly(c, 'rgba(29,27,22,.7)', [[0, 214], [W, 214], [W, 262], [0, 262]]); words(c, g.banner, 180, 250, 34, '#ffd45c', '#1d1b16'); c.globalAlpha = 1; }
   if (g.phase === 'huddle' && g.now > 0.3) words(c, `${ORDINAL[g.dn]} and ${g.gain >= GOAL ? 'goal' : Math.max(1, Math.round((g.gain - g.los) / YD))}`, 180, 150, 26, '#fffaf0', '#1d1b16');
   words(c, `TD ${g.tds}   Yards ${g.yards}`, 180, 40, 14, '#fffaf0', '#1d1b16');
+  if (g.phase === 'play' || g.phase === 'air') {
+    // The pocket clock: five seconds before the rush comes.
+    const left = Math.max(0, 5 - g.playTime), danger = left < 1.5;
+    poly(c, 'rgba(29,27,22,.6)', [[120, 52], [240, 52], [240, 62], [120, 62]]); poly(c, left <= 0 ? '#e8412b' : danger ? '#ff9a3c' : '#7ae0a4', [[122, 54], [122 + 116 * (left / 5), 54], [122 + 116 * (left / 5), 60], [122, 60]]);
+    words(c, left <= 0 ? 'RUSH!' : `Rush in ${left.toFixed(1)}`, 180, 76, 12, left <= 0 || danger ? '#ffd45c' : '#fffaf0', '#1d1b16');
+  }
   words(c, level.name, 180, 24, 13, 'rgba(255,250,240,.9)', '#1d1b16');
 }
