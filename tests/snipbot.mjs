@@ -15,12 +15,13 @@ for (let i = 0; i < def.levels.length; i++) {
   const lv = def.levels[i], jobs = Object.keys(lv.jobs);
   const done = simulate(def, i, { seconds: 100, bot(g) {
     if (g.__done) return; g.__done = true;
-    if (jobs.includes('brush')) { g.pick('brush'); g.down(60, 200); for (let p = 0; p < 12; p++) { g.now += 0.05; g.move(p % 2 ? 80 : 280, 200 + (p % 3) * 70); } g.up(); }
-    if (jobs.includes('cut')) { g.pick('scissors'); for (const run of g.guide()) { g.now += 0.5; g.down(run[0][0], run[0][1]); for (let k = 1; k < run.length; k++) { g.now += 0.01; g.move(run[k][0], run[k][1]); } g.up(); } }
+    if (jobs.includes('brush')) { g.pick('brush'); g.down(60, 200); for (let p = 0; p < 12; p++) { g.now += 0.05; g.move(p % 2 ? 80 : 280, 200 + (p % 5) * 60); } g.up(); }
+    if (jobs.includes('cut') || jobs.includes('beard')) { g.pick('scissors'); for (const run of g.guide()) { g.now += 0.5; g.down(run[0][0], run[0][1]); for (let k = 1; k < run.length; k++) { g.now += 0.01; g.move(run[k][0], run[k][1]); } g.up(); } }
     if (jobs.includes('dye')) { g.dye = lv.jobs.dye; work(g, 'dye', everywhere(g), 0.08); }
     if (jobs.includes('curl')) { work(g, 'sprayer', everywhere(g, 10), 0.08); work(g, 'curlers', everywhere(g, 10), 0.14); }
     if (jobs.includes('dry')) work(g, 'dryer', everywhere(g, 12), 0.15);
     if (jobs.includes('buzz')) { g.pick('clippers'); g.using = true; for (let k = 0; k < g.len.length; k++) { const p = g.pt(k, 10); g.now += 0.01; g.stroke(p[0], p[1], 0); } g.using = false; }
+    if (lv.free) { g.pick('scissors'); for (const run of [[[100, 330], [160, 330], [220, 330]], [[120, 300], [240, 300]]]) { g.now += 0.5; g.down(run[0][0], run[0][1]); for (let k = 1; k < run.length; k++) { g.now += 0.01; g.move(run[k][0], run[k][1]); } g.up(); } g.dye = '#e0508a'; work(g, 'dye', everywhere(g), 0.08); work(g, 'sprayer', everywhere(g, 10), 0.08); work(g, 'curlers', everywhere(g, 10), 0.14); work(g, 'dryer', everywhere(g, 12), 0.1); g.pick('brush'); g.down(60, 200); for (let p = 0; p < 12; p++) { g.now += 0.05; g.move(p % 2 ? 80 : 280, 200 + (p % 3) * 70); } g.up(); g.pick('clippers'); g.using = true; for (let k = 0; k < g.len.length; k++) { const p = g.pt(k, 10); g.now += 0.01; g.stroke(p[0], p[1], 0); } g.using = false; }
     g.update(STEP, g.now); g.end(true);
   } });
   const g = done.g, m = Object.fromEntries(jobs.map(j => [j, g.measure(j).toFixed(2)]));
