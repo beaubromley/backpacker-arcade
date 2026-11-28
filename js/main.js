@@ -113,10 +113,11 @@ const gemsFor = (score, level, index, got) => score > 0 ? Math.round(Math.min(1.
 const MESSAGES = ['Not quite. Give it another go!', 'Nice run!', 'Great job!', 'Perfect!'];
 function results(id, index, r) {
   const def = GAMES[id], level = def.levels[index];
-  const got = level.stars.filter(s => r.score >= s).length;
-  const record = store.record(id, index, r.score, got);
+  // A failed song earns nothing: no stars, no best score and no gems.
+  const got = r.failed ? 0 : level.stars.filter(s => r.score >= s).length;
+  const record = r.failed ? false : store.record(id, index, r.score, got);
   // Gems pay the same in every game: it is about how close you got to the top star, with a little more on later levels.
-  r.gems = gemsFor(r.score, level, index, got);
+  r.gems = r.failed ? 0 : gemsFor(r.score, level, index, got);
   if (r.gems) store.addGems(r.gems);
   play(got ? 'win' : 'lose');
   stopAll();
@@ -132,10 +133,10 @@ function results(id, index, r) {
   layer = el('div', { className: 'result', role: 'dialog', ariaLabel: 'Results' },
     el('h1', {}, def.title), el('p', { className: 'lv' }, `Level ${index + 1}: ${level.name}`),
     el('div', { className: 'rate' }, [0, 1, 2].map(i => star(i < got, 56))),
-    el('p', { className: 'final' }, String(r.score)),
-    el('p', { className: 'msg' }, MESSAGES[got]),
-    el('p', { className: 'note' }, record && r.score > 0 ? 'A new best!' : `Your best: ${store.best(id, index)}`),
-    nextStar !== undefined && el('p', { className: 'note' }, `Next star at ${nextStar} points.`),
+    el('p', { className: 'final' }, r.failed ? 'FAILED' : String(r.score)),
+    el('p', { className: 'msg' }, r.failed ? 'The crowd booed you off the stage. Play it again!' : MESSAGES[got]),
+    el('p', { className: 'note' }, r.failed ? `Your score when the song ended: ${r.score}` : record && r.score > 0 ? 'A new best!' : `Your best: ${store.best(id, index)}`),
+    !r.failed && nextStar !== undefined && el('p', { className: 'note' }, `Next star at ${nextStar} points.`),
     r.gems > 0 && el('span', { className: 'pill earn' }, el('i', { className: 'gemicon' }), `+${r.gems} gems`),
     canNext && el('button', { className: 'big go', onclick: () => startLevel(id, index + 1) }, `Next: ${def.levels[index + 1].name}`),
     el('button', { className: canNext ? 'big alt' : 'big go', onclick: () => startLevel(id, index) }, 'Play again'),

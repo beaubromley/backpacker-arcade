@@ -60,25 +60,50 @@ function playerNotes(level, song, rand) {
     for (const e of f.guitar) if (e.b % 1 === 0.5 && keep(dens * 0.8)) push(e.t, 2, 'guitar', midi(e.midi), 0.5);
     for (const e of f.vox) if (keep(dens)) push(e.t, 3, 'vox', midi(e.midi), e.d);
   }
-  return out.sort((a, b) => a.t - b.t);
+  // Runs: stair steps up and down, zig-zags, skips and two-note hits, in the last two beats of some bars. They replace the plain notes there.
+  if (level.runs && ['drums', 'bass', 'guitar'].includes(level.mode)) {
+    const nl = level.mode === 'guitar' ? 5 : 4, step = level.runStep ?? 0.5, count = Math.floor(2 / step), kinds = ['kick', 'snare', 'hat', 'crash'], semis = [0, 7, 10, 12], prog = PROGS[level.prog ?? 0];
+    const SKIPS = nl === 5 ? [[0, 3, 1, 4, 2], [4, 1, 3, 0, 2]] : [[0, 2, 1, 3], [3, 1, 2, 0], [0, 3, 1, 2]];
+    const noteFor = (bar, lane, t) => { const root = prog[bar % 4][0]; return level.mode === 'guitar' ? { t, lane, kind: 'guitar', freq: midi(root + 12 + PENT[lane]), len: 0.4 } : level.mode === 'bass' ? { t, lane, kind: 'bass', freq: midi(root - 12 + semis[lane]), len: 0.3 } : { t, lane, kind: kinds[lane], freq: 0, len: kinds[lane] === 'crash' ? 0.6 : 0.2 }; };
+    for (let bar = 0; bar < level.bars; bar++) {
+      if (bar % (level.runEvery ?? 4) !== (level.runEvery ?? 4) - 1) continue;
+      const w0 = (bar * 4 + 4 - count * step) * song.beat, w1 = (bar + 1) * 4 * song.beat, type = level.runs[Math.floor(rand() * level.runs.length)];
+      for (let i = out.length - 1; i >= 0; i--) if (out[i].t >= w0 - 0.01 && out[i].t < w1 - 0.01) out.splice(i, 1);
+      const seq = [];
+      if (type === 'double') { const pairs = nl === 5 ? [[0, 2], [1, 3], [2, 4], [0, 3]] : [[0, 2], [1, 3], [0, 3], [1, 2]]; for (let i = 0; i < Math.floor(count / 2); i++) seq.push(pairs[(i + Math.floor(rand() * 4)) % 4]); }
+      else for (let i = 0; i < count; i++) seq.push([type === 'up' ? i % nl : type === 'down' ? nl - 1 - (i % nl) : type === 'zig' ? (() => { const m = i % (2 * nl - 2); return m < nl ? m : 2 * nl - 2 - m; })() : SKIPS[bar % SKIPS.length][i % SKIPS[0].length]]);
+      seq.forEach((lanes, i) => { const t = type === 'double' ? w0 + i * step * 2 * song.beat : w0 + i * step * song.beat; for (const lane of lanes) out.push({ ...noteFor(bar, Math.min(lane, nl - 1), t), hit: false, miss: false }); });
+    }
+  }
+  out.sort((a, b) => a.t - b.t);
+  // We play with two thumbs, so never more than two notes at once. The extras are not thrown away: the band plays them for you.
+  const PRI = { crash: 0, kick: 1, snare: 2, bass: 3, vox: 4, guitar: 5, hat: 6 }, dropped = [], kept = [];
+  for (let i = 0; i < out.length;) {
+    let j = i; while (j < out.length && out[j].t - out[i].t < 0.05) j++;
+    const cluster = out.slice(i, j).sort((a, b) => (PRI[a.kind] ?? 9) - (PRI[b.kind] ?? 9));
+    kept.push(...cluster.slice(0, 2)); dropped.push(...cluster.slice(2)); i = j;
+  }
+  kept.sort((a, b) => a.t - b.t);
+  return { notes: kept, dropped };
 }
 
 export default {
   id: 'band', title: 'Circuit Jam', tag: 'Rhythm', color: '#e0508a', deep: true, tapKey: false,
-  blurb: 'Join a robot band. Play drums, bass, guitar or vocals, then take on the whole band. Miss a note and the music drops out.',
-  how: 'Tap lanes as the notes reach the glowing line. In Voice Box, slide up and down to follow the pitch. The OVERDRIVE meter fills as you hit notes and switches on by itself when it is full: double points.',
+  blurb: 'Join a robot band. Play drums, bass, guitar or vocals, then take on the whole band. Miss notes and the crowd turns on you.',
+  how: 'Tap lanes as the notes reach the glowing line, using two thumbs: never more than two notes at once, but expect stair steps, zig-zags and skips. In Voice Box, slide up and down to follow the pitch. Misses drain the CROWD bar and an empty bar fails the song. Overdrive fills as you hit notes, switches on by itself for double points, and protects you from failing.',
   keys: 'D F J K (and L for five lanes), or the arrow keys. In Voice Box use the up and down arrows.',
   levels: [
-    { name: 'Beat Check', mode: 'drums', bpm: 100, bars: 16, density: 0.8, groove: 0, seed: 0, stars: [2200, 4000, 5700] },
-    { name: 'Low Voltage', mode: 'bass', bpm: 108, bars: 18, density: 0.85, groove: 1, seed: 1, stars: [1450, 2600, 3700] },
-    { name: 'Six-String Circuit', mode: 'guitar', bpm: 116, bars: 20, density: 0.8, groove: 1, prog: 1, seed: 2, stars: [1800, 3200, 4600] },
+    { name: 'Beat Check', mode: 'drums', bpm: 100, bars: 16, density: 0.8, groove: 0, seed: 0, runs: ['up', 'zig'], runStep: 0.5, runEvery: 4, stars: [2200, 3900, 5600] },
+    { name: 'Low Voltage', mode: 'bass', bpm: 108, bars: 18, density: 0.85, groove: 1, seed: 1, runs: ['up', 'down', 'zig'], runStep: 0.5, runEvery: 3, stars: [1650, 2950, 4200] },
+    { name: 'Six-String Circuit', mode: 'guitar', bpm: 116, bars: 20, density: 0.8, groove: 1, prog: 1, seed: 2, runs: ['up', 'down', 'zig', 'skip', 'double'], runStep: 0.25, runEvery: 2, stars: [3100, 5600, 8000] },
     { name: 'Voice Box', mode: 'vocals', bpm: 104, bars: 16, density: 1, groove: 0, seed: 0, stars: [500, 900, 1320] },
-    { name: 'Full Circuit', mode: 'band', bpm: 116, bars: 20, density: 0.7, groove: 2, prog: 1, seed: 1, stars: [3500, 6300, 9000] },
-    { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [5000, 9000, 12800] },
+    { name: 'Full Circuit', mode: 'band', bpm: 116, bars: 20, density: 0.7, groove: 2, prog: 1, seed: 1, stars: [3300, 5900, 8500] },
+    { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [4700, 8300, 12000] },
   ].map(l => ({ ...l, seconds: Math.ceil(LEAD + l.bars * 4 * 60 / l.bpm + 1.8) })),
   make(level, rand) {
     const song = compose(level, rand), vocals = level.mode === 'vocals', kit = KITS[level.mode] ?? KITS.band, n = kit.length;
-    const notes = vocals ? song.full.vox.map(e => ({ t: e.t, d: e.d, p: e.p, midi: e.midi, held: 0, hit: false, miss: false, lane: 0 })) : playerNotes(level, song, rand);
+    const chart = vocals ? null : playerNotes(level, song, rand);
+    const notes = vocals ? song.full.vox.map(e => ({ t: e.t, d: e.d, p: e.p, midi: e.midi, held: 0, hit: false, miss: false, lane: 0 })) : chart.notes;
     // What plays by itself: everything except the part you are playing.
     const autoDefs = { pad: { list: song.auto.pad, kind: 'pad', vol: 1 }, arp: { list: song.auto.arp, kind: 'arp', vol: 0.8 } };
     const addAuto = (name, list, fn) => { autoDefs[name] = { list: list.map(fn), kind: null, vol: 1 }; };
@@ -88,9 +113,10 @@ export default {
     if (level.mode !== 'bass' && level.mode !== 'band') addAuto('bass', song.full.bass, bm);
     if (level.mode !== 'guitar' && level.mode !== 'band') addAuto('guitar', song.full.guitar, gm);
     if (level.mode !== 'vocals' && level.mode !== 'band') addAuto('vox', song.full.vox, vm);
+    if (chart?.dropped.length) autoDefs.spill = { list: chart.dropped, kind: null, vol: 1 };
     for (const a of Object.values(autoDefs)) { a.i = 0; a.j = 0; }
     const g = base({
-      level, song, notes, kit, n, vocals, autoDefs, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, t0: null, flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
+      level, song, notes, kit, n, vocals, autoDefs, health: 0.6, failed: false, savedAt: -9, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, t0: null, flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
       tt() { return this.now - LEAD; },
       // Seconds from now until song time `at`, measured on the audio clock when there is one.
       delayFor(at, tt) { const ac = clock(); return Math.max(0, this.t0 !== null && ac > 0 ? this.t0 + at - ac : at - tt); },
@@ -109,15 +135,25 @@ export default {
         const l = LANE_KEYS.indexOf(code); if (l >= 0 && l < n) return this.press(l);
         if (code in ARROWS && ARROWS[code] < n) this.press(ARROWS[code]);
       },
+      // The crowd meter. Misses drain it and hits refill it. Run it dry and the song is over, unless overdrive is up: while it is on, misses cannot
+      // hurt you, and a charged overdrive meter (half or more) spends itself to save you at the last moment.
+      heal(x) { this.health = Math.min(1, this.health + x); },
+      hurt(x) {
+        if (this.finished || this.odUntil > this.now) return;
+        this.health -= x;
+        if (this.health > 0) return;
+        if (this.od >= 0.5) { this.od -= 0.5; this.health = 0.4; this.savedAt = this.now; this.say('OVERDRIVE SAVED THE SONG!', GREAT); this.sfx('boing'); return; }
+        this.health = 0; this.failed = true; this.say('SONG FAILED', BAD); this.sfx('crash'); this.end(false); this.outro = 1.2;
+      },
       // A full meter deploys overdrive on its own, for eight seconds of double points.
       overdrive() { if (this.od >= 1 && this.odUntil < this.now) { this.odUntil = this.now + 8; this.say('OVERDRIVE!', GREAT); this.sfx('boing'); } },
       press(lane) {
         const tt = this.tt(); this.flash[lane] = this.now;
         let best = null, bd = 0.16;
         for (const nt of this.notes) { if (nt.hit || nt.miss || nt.lane !== lane) continue; const d = Math.abs(nt.t - tt); if (d < bd) { bd = d; best = nt; } if (nt.t - tt > 0.3) break; }
-        if (!best) { this.combo = 0; this.mult = 1; this.voice('flub', 0, 0, 0.1, 0.6); return; }
+        if (!best) { this.combo = 0; this.mult = 1; this.voice('flub', 0, 0, 0.1, 0.6); this.hurt(0.04); return; }
         best.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 10));
-        const perfect = bd < 0.07, pts = (perfect ? 10 : 5) * this.mult * (this.odUntil > this.now ? 2 : 1); this.score += pts; perfect ? this.perfects++ : this.goods++;
+        const perfect = bd < 0.07, pts = (perfect ? 10 : 5) * this.mult * (this.odUntil > this.now ? 2 : 1); this.score += pts; perfect ? this.perfects++ : this.goods++; this.heal(perfect ? 0.03 : 0.018);
         this.judge = perfect ? 'PERFECT' : 'GOOD'; this.judgeAt = this.now; if (this.odUntil < this.now) this.od = Math.min(1, this.od + (perfect ? 0.045 : 0.025));
         // The note you play is the sound you hear.
         this.voice(best.kind, best.freq, this.delayFor(best.t, tt), best.len, 1); this.anim[best.kind] = tt; this.anim.lane = lane;
@@ -135,7 +171,7 @@ export default {
         }
         if (this.odUntil > t) this.od = Math.max(0, (this.odUntil - t) / 8); else if (this.od >= 1) this.overdrive();
         if (vocals) this.vocalStep(dt, t, tt);
-        else for (const nt of this.notes) if (!nt.hit && !nt.miss && tt - nt.t > 0.16) { nt.miss = true; this.misses++; if (this.combo >= 4) { this.sfx('buzz'); this.voice('flub', 0, 0, 0.12, 0.6); } this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; }
+        else for (const nt of this.notes) if (!nt.hit && !nt.miss && tt - nt.t > 0.16) { nt.miss = true; this.misses++; if (this.combo >= 4) { this.sfx('buzz'); this.voice('flub', 0, 0, 0.12, 0.6); } this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.09); }
         if (!this.finished && tt > this.song.length + 1.2) { const done = this.notes.filter(x => x.hit).length, total = Math.max(1, this.notes.length), acc = done / total, full = done === total, bonus = Math.round(acc * acc * 10 * total + (full ? 5 * total : 0)); this.gain(bonus, full ? `FULL COMBO! +${bonus}` : `Encore! +${bonus}`, GREAT); this.sfx('win'); this.end(true); this.outro = 0.9; }
       },
       vocalStep(dt, t, tt) {
@@ -146,7 +182,7 @@ export default {
           const on = Math.abs(this.pc - active.p) < 0.1;
           if (on) { active.held += dt; this.score += Math.round(15 * dt * this.mult * (this.odUntil > t ? 2 : 1)); this.od = this.odUntil > t ? this.od : Math.min(1, this.od + dt * 0.06); this.sung = t; if (t - this.singAt > 0.17) { this.singAt = t; this.voice('vox', midi(active.midi), 0, 0.28, 1); this.anim.vox = tt; } }
         }
-        for (const nt of this.notes) if (!nt.hit && !nt.miss && tt > nt.t + nt.d) { if (nt.held / nt.d >= 0.65) { nt.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 4)); this.perfects++; this.judge = nt.held / nt.d > 0.9 ? 'PERFECT' : 'GOOD'; this.judgeAt = t; } else { nt.miss = true; this.misses++; this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; } }
+        for (const nt of this.notes) if (!nt.hit && !nt.miss && tt > nt.t + nt.d) { if (nt.held / nt.d >= 0.65) { nt.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 4)); this.perfects++; this.heal(0.06); this.judge = nt.held / nt.d > 0.9 ? 'PERFECT' : 'GOOD'; this.judgeAt = t; } else { nt.miss = true; this.misses++; this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.12); } }
       },
       draw(c) { scene(c, this, level); },
     });
@@ -223,6 +259,12 @@ function scene(c, g, level) {
   if (g.vocals) vocalView(c, g, level, tt); else highway(c, g, tt, laneW, n);
   // ---- Overlays.
   c.fillStyle = 'rgba(29,27,22,.6)'; c.fillRect(8, 214, 12, 200); c.fillStyle = hot ? '#ffd45c' : g.od >= 1 ? '#7ae0a4' : '#e0508a'; const h = 200 * clamp(g.od, 0, 1); c.fillRect(8, 414 - h, 12, h);
+  // The crowd meter across the top: red when the song is about to fail, gold and protected while overdrive is on.
+  { const hp = clamp(g.health, 0, 1), low = hp < 0.28, col = hot ? '#ffd45c' : low ? '#ff5a4a' : hp < 0.5 ? '#f5c542' : '#5cbf6a', pulse = low && !hot ? 0.7 + 0.3 * Math.sin(t * 14) : 1;
+    c.fillStyle = 'rgba(12,10,28,.7)'; c.fillRect(60, 52, 240, 12); c.globalAlpha = pulse; c.fillStyle = col; c.fillRect(62, 54, 236 * hp, 8); c.globalAlpha = 1;
+    c.strokeStyle = hot ? '#ffd45c' : 'rgba(255,250,240,.5)'; c.lineWidth = hot ? 2.5 : 1.5; c.strokeRect(60, 52, 240, 12);
+    words(c, 'CROWD', 31, 62, 10, '#fffaf0', '#0c0a1c'); if (hot) words(c, 'SAFE', 331, 62, 10, '#ffd45c', '#0c0a1c'); }
+  if (t - g.savedAt < 1.2) { c.globalAlpha = clamp(1.2 - (t - g.savedAt), 0, 1); words(c, 'SAVED!', 180, 120, 30, '#ffd45c', '#0c0a1c'); c.globalAlpha = 1; }
   if (g.combo >= 3) words(c, String(g.combo), 180, 262, 44, 'rgba(255,250,240,.28)');
   if (t - g.judgeAt < 0.45) { c.globalAlpha = clamp(1 - (t - g.judgeAt) / 0.45, 0, 1); words(c, g.judge, 180, 330, 24, g.judge === 'PERFECT' ? '#ffd45c' : g.judge === 'GOOD' ? '#7ae0a4' : '#ff7a6a', '#0c0a1c'); c.globalAlpha = 1; }
   words(c, level.name, 100, 40, 14, '#fffaf0', '#0c0a1c'); words(c, ROLES[level.mode], 300, 40, 14, '#ffd45c', '#0c0a1c');
