@@ -1,0 +1,165 @@
+// Flip Zone: bounce on a trampoline, build height with well-timed pumps, then tuck into backflips and stick the landing.
+import { shade, poly, gem, beam, gradient, sky, cloud, shadow, words, pine } from '../lowpoly.js';
+import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
+
+const MAT_Y = 410, GRAV = 1500, CX = 180;
+const TAU = Math.PI * 2;
+const norm = a => { const n = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; return n; };
+const SETS = {
+  yard: { top: '#8fd0f0', bottom: '#eaf7e0', ground: '#6aa14f', far: '#9fc9a8', crowd: false },
+  gym: { top: '#d9c8a0', bottom: '#f1e5c4', ground: '#c98a4a', far: '#c8b48a', crowd: true },
+  beach: { top: '#6fc4ee', bottom: '#fdeec8', ground: '#efd49a', far: '#7fbfd0', crowd: false },
+  tent: { top: '#8a3a4a', bottom: '#d9784a', ground: '#9a6a3a', far: '#7a3040', crowd: true },
+  arena: { top: '#1f2547', bottom: '#59609a', ground: '#4a5fa0', far: '#343a6b', crowd: true },
+};
+
+export default {
+  id: 'flip', title: 'Flip Zone', tag: 'Sports', color: '#e0508a', deep: true, tapKey: false,
+  blurb: 'Pump the trampoline for height, tuck into backflips, and stick every landing for the judges.',
+  how: 'Left thumb: tap as you land to pump. Right thumb: hold in the air to flip, let go to land.',
+  keys: 'Space to pump on landing. Hold right arrow or X in the air to flip.',
+  levels: [
+    { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.16, decay: 0.93, seconds: 60, stars: [600, 2000, 4000] },
+    { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.14, decay: 0.92, seconds: 70, stars: [900, 2800, 5800] },
+    { name: 'Beach Party', set: 'beach', jumps: 12, vmax: 920, window: 0.12, decay: 0.91, seconds: 70, stars: [1200, 4000, 8400] },
+    { name: 'Circus Tent', set: 'tent', jumps: 14, vmax: 980, window: 0.1, decay: 0.9, seconds: 80, stars: [1600, 5000, 10000] },
+    { name: 'Olympic Arena', set: 'arena', jumps: 14, vmax: 1040, window: 0.085, decay: 0.89, seconds: 80, stars: [2000, 5000, 10000] },
+  ],
+  make(level, rand) {
+    return base({
+      level, h: 0, vy: 520, vin: 520, finalJump: false, a: 0, w: 0, onMat: true, matT: 0, dip: 0, pressAt: -9, holding: false, ptrs: new Set(), flipPtr: null, jump: 0, rot: 0, apex: 0, combo: 0, fall: 0, stuck: 0, flips: 0, card: null, cardAt: -9, wobble: 0, pumpAt: -9, crowd: 0,
+      hud() { return `Jump ${Math.min(level.jumps, this.jump + 1)}/${level.jumps}`; },
+      down(x, y, id) {
+        if (x < W / 2) { this.pressAt = this.now; if (this.onMat) this.tryPump(); }
+        else { this.ptrs.add(id); this.holding = true; }
+      },
+      up(x, y, from, id) { if (from.x >= W / 2) { this.ptrs.delete(id); if (!this.ptrs.size) this.holding = false; } },
+      key(code, on) {
+        if (code === 'Space' && on) { this.pressAt = this.now; if (this.onMat) this.tryPump(); }
+        if (['ArrowRight', 'KeyX', 'KeyD', 'ArrowUp'].includes(code)) this.keyHold = on;
+      },
+      tryPump() {},
+      lock() { this.gems = Math.floor(this.score / 150); },
+      update(dt, t) {
+        const flip = this.holding || this.keys.has('ArrowRight') || this.keys.has('KeyX') || this.keys.has('KeyD') || this.keys.has('ArrowUp');
+        this.crowd = Math.max(0, this.crowd - dt);
+        if (this.fall > 0) { // wiped out: a moment on the mat
+          this.fall -= dt; this.dip = Math.max(0, this.dip - 40 * dt);
+          if (this.fall <= 0) { this.fall = 0; this.vy = 500; this.onMat = false; this.h = 1; this.a = 0; this.w = 0; this.rot = 0; this.apex = 0; }
+          return;
+        }
+        if (this.onMat) {
+          // On the mat: it sags, then throws you back up.
+          this.matT += dt; this.dip = Math.sin(clamp(this.matT / 0.2, 0, 1) * Math.PI) * 22 * clamp(this.vin / 700, 0.4, 1.4);
+          if (this.matT >= 0.2) this.launch();
+          return;
+        }
+        // In the air.
+        this.vy -= GRAV * dt; this.h += this.vy * dt; this.apex = Math.max(this.apex, this.h);
+        if (flip && this.h > 12) this.w = Math.min(10.5, this.w + 46 * dt); else this.w *= 1 - Math.min(1, 7 * dt);
+        this.a += this.w * dt; this.rot += this.w * dt;
+        this.dip = Math.max(0, this.dip - 60 * dt);
+        if (this.h <= 0 && this.vy < 0) this.land(t);
+      },
+      land(t) {
+        this.h = 0; this.vin = -this.vy; this.onMat = true; this.matT = 0; this.sfx('bounce');
+        this.jump++;
+        const n = Math.abs(norm(this.a)), spins = Math.round(Math.abs(this.rot) / TAU), flipped = Math.abs(this.rot) > TAU * 0.8;
+        let quality = n < 0.38 ? 3 : n < 0.75 ? 2 : n < 1.25 ? 1 : 0, text;
+        if (quality === 0) { this.wipe(); return; }
+        if (flipped) {
+          const mult = [0, 0.3, 0.7, 1][quality], combo = quality === 3 ? Math.min(3, this.combo + 1) : 0, pts = Math.round(spins * 450 * mult * (1 + 0.5 * (this.combo)) + this.apex / 10 * 3);
+          this.combo = combo; this.flips += spins; this.score += pts;
+          text = quality === 3 ? (spins > 1 ? `Double flip stuck! +${pts}` : `Stuck it! +${pts}`) : quality === 2 ? `Nice landing +${pts}` : `Sloppy +${pts}`;
+          this.card = { text, q: quality }; this.cardAt = t; this.crowd = quality === 3 ? 1.2 : 0.5;
+          this.say(text, quality === 3 ? GREAT : quality === 2 ? GOOD : BAD);
+          this.sfx(quality === 3 ? 'win' : 'ding'); if (quality === 3) this.fx.burst(t, CX, MAT_Y - 30, ['#f5c542', '#ffffff', '#e0508a'], { n: 18, speed: 200 });
+        } else { this.score += Math.round(this.apex / 10); this.combo = quality === 3 ? this.combo : 0; }
+        this.a = norm(this.a); this.w = 0; this.rot = 0; this.apex = 0;
+        if (quality === 1) this.vin *= 0.8;
+        if (this.jump >= level.jumps) { this.finalJump = true; }
+      },
+      wipe() {
+        this.combo = 0; this.score = Math.max(0, this.score - 100); this.fall = 0.9; this.onMat = true; this.matT = 0; this.vin = 500;
+        this.say('Wipeout! -100', BAD); this.sfx('thud'); this.fx.shake(this.now, 6); this.card = { text: 'Wipeout!', q: 0 }; this.cardAt = this.now;
+        if (this.jump >= level.jumps) { this.end(true); this.outro = 1.2; }
+      },
+      launch() {
+        // Pumps: tap as you land. The closer to the moment of touchdown, the bigger the kick.
+        const off = Math.abs(this.pressAt - (this.now - 0.2)), win = level.window;
+        let v = this.vin * level.decay;
+        if (off < win * 0.45) { v = this.vin * 0.98 + 105; this.say('Perfect pump!', GREAT); this.sfx('boing'); }
+        else if (off < win) { v = this.vin * 0.98 + 45; this.say('Good pump', GOOD); this.sfx('boing'); }
+        else if (off < win * 1.8) v = this.vin * 0.96;
+        this.vy = clamp(v, 430, level.vmax); this.onMat = false; this.h = 1; this.pressAt = -9; this.a = norm(this.a);
+        if (this.finalJump) { this.end(true); this.outro = 1.1; }
+      },
+      draw(c) { scene(c, this, level); },
+    });
+  },
+};
+
+function kid(c, g, x, y) {
+  // Feet at (x, y), drawn rotated about the middle of the body. Tucked while the flip is held.
+  const tuck = !g.onMat && g.w > 3 ? 1 : 0, skin = '#e8b58e', shirt = '#e0508a', pants = '#2f5d8c';
+  c.save(); c.translate(x, y - 26); c.rotate(-g.a); c.translate(0, 26);
+  const open = g.onMat ? 0 : 1 - tuck;
+  // Backpack (it is a backpacker arcade).
+  poly(c, '#d9822b', [[-17, -40], [-8, -42], [-8, -18], [-16, -20]]); poly(c, '#b8681c', [[-17, -40], [-8, -42], [-8, -36], [-17, -34]]);
+  // Legs.
+  const knee = tuck ? 16 : 0;
+  beam(c, pants, -4, -20, -6 + knee * 0.2, -9 + knee * 0.1, 8, 7); beam(c, pants, -6 + knee * 0.2, -9 + knee * 0.1, -3 + knee, tuck ? -14 : 0, 7, 6);
+  beam(c, pants, 4, -20, 6 + knee * 0.3, -9 + knee * 0.1, 8, 7); beam(c, pants, 6 + knee * 0.3, -9 + knee * 0.1, 6 + knee, tuck ? -12 : 0, 7, 6);
+  gem(c, '#ffffff', -3 + knee, tuck ? -14 : 1, 5, 3.5, { sides: 6, depth: 0.1 }); gem(c, '#ffffff', 7 + knee, tuck ? -12 : 1, 5, 3.5, { sides: 6, depth: 0.1 });
+  // Body, arms, head.
+  gem(c, shirt, 0, -30, 10, 13, { sides: 8, depth: 0.25 }); poly(c, '#ffffff', [[-9, -26], [9, -26], [8, -22], [-8, -22]]);
+  const ax = tuck ? 12 : 8, ay = tuck ? -16 : -50 + (g.onMat ? 28 : 0);
+  beam(c, skin, 6, -36, ax, tuck ? -22 : ay + 10, 5, 4); beam(c, skin, -6, -36, tuck ? 10 : -ax, tuck ? -22 : ay + 10, 5, 4);
+  const hy = tuck ? -34 : -48;
+  gem(c, skin, 4, hy, 8.5, 9, { sides: 9, depth: 0.2 });
+  poly(c, '#5a3a24', [[-4, hy - 4], [12, hy - 9], [13, hy - 3], [-3, hy]]); poly(c, '#c8412b', [[-4, hy - 2], [13, hy - 5], [13, hy - 2], [-4, hy + 1]]);
+  gem(c, '#1d2433', 9, hy - 0.5, 1.4, 1.6, { sides: 6, depth: 0 });
+  poly(c, '#7a3a2a', [[8, hy + 4], [12, hy + 3], [10, hy + 6]]);
+  c.restore();
+}
+
+function scene(c, g, level) {
+  const set = SETS[level.set], t = g.now;
+  sky(c, set.top, set.bottom, MAT_Y + 40);
+  if (level.set === 'yard' || level.set === 'beach') { gem(c, '#fff2b0', 290, 80, 28, 28, { sides: 12, depth: 0.1 }); for (let i = 0; i < 3; i++) cloud(c, wrap(i * 190 + t * 6, 520) - 80, 70 + i * 40, 1 - i * 0.2); }
+  if (level.set === 'yard') for (let i = 0; i < 5; i++) pine(c, 30 + i * 80 + (i % 2) * 14, MAT_Y + 26, 1.2 - (i % 3) * 0.15, i % 2 ? '#3d8a55' : '#4a9a5c');
+  if (level.set === 'beach') { poly(c, '#4fa8d0', [[0, 280], [W, 280], [W, 340], [0, 340]]); poly(c, '#7fd0e8', [[0, 280], [W, 280], [W, 296], [0, 296]]); for (let i = 0; i < 6; i++) poly(c, '#ffffff', [[wrap(i * 70 + t * 12, 400) - 20, 330], [wrap(i * 70 + t * 12, 400), 324], [wrap(i * 70 + t * 12, 400) + 20, 330]]); }
+  if (set.crowd) {
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 14; i++) {
+      const bounce = g.crowd > 0 ? Math.abs(Math.sin(t * 12 + i + row)) * 10 : Math.sin(t * 2 + i * 2 + row) * 1.2, x = i * 28 + (row % 2) * 14 - 6, y = 250 + row * 34 - bounce;
+      gem(c, ['#c25a48', '#d6a944', '#5a97bd', '#8a73b0', '#6fae6a'][(i * 3 + row) % 5], x, y + 12, 9, 11, { sides: 6, depth: 0.2 }); gem(c, ['#e8b58e', '#c98d66', '#8f5f44'][(i + row) % 3], x, y - 2, 6, 6.5, { sides: 7, depth: 0.2 });
+    }
+    poly(c, 'rgba(29,27,22,.25)', [[0, 240], [W, 240], [W, MAT_Y + 40], [0, MAT_Y + 40]]);
+  }
+  if (level.set === 'arena') for (const x of [50, 180, 310]) { c.globalAlpha = 0.14; poly(c, '#fff6cf', [[x - 6, 0], [x + 6, 0], [x + 60, 360], [x - 60, 360]]); c.globalAlpha = 1; }
+  if (level.set === 'tent') for (let i = 0; i < 8; i++) poly(c, i % 2 ? '#c8412b' : '#f5e9c8', [[i * 48 - 30, 0], [i * 48 + 18, 0], [180, -40 + 0]]);
+  poly(c, set.ground, [[0, MAT_Y + 40], [W, MAT_Y + 40], [W, H], [0, H]]);
+  for (let i = 0; i < 9; i++) poly(c, shade(set.ground, i % 2 ? 0.06 : -0.06), [[i * 44 - 10, MAT_Y + 40], [i * 44 + 34, MAT_Y + 40], [i * 44 + 90, H], [i * 44 + 30, H]]);
+  // The trampoline: legs, frame, springs and a sagging mat.
+  const dip = g.dip, left = 90, right = 270, mat = MAT_Y;
+  for (const lx of [left + 6, right - 6]) beam(c, '#3a4256', lx, mat + 14, lx - (lx < CX ? 10 : -10), mat + 52, 8, 7);
+  beam(c, '#3a4256', left, mat + 8, right, mat + 8, 6, 6);
+  for (let i = 0; i <= 14; i++) { const x = left + i * (right - left) / 14, sag = Math.sin(i / 14 * Math.PI) * dip; beam(c, '#cfd5df', x, mat + 8, x, mat + 8 + sag * 0.0 - 1, 2, 2); }
+  c.beginPath(); for (let i = 0; i <= 28; i++) { const x = left + i * (right - left) / 28, y = mat + Math.sin(i / 28 * Math.PI) * dip; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.lineTo(right, mat + 9); c.lineTo(left, mat + 9); c.closePath(); c.fillStyle = '#2f5d8c'; c.fill();
+  c.beginPath(); for (let i = 0; i <= 28; i++) { const x = left + i * (right - left) / 28, y = mat + Math.sin(i / 28 * Math.PI) * dip; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.lineWidth = 5; c.strokeStyle = '#5b8fc4'; c.stroke();
+  for (const x of [left, right]) gem(c, '#e0508a', x, mat + 2, 7, 7, { sides: 6, depth: 0.2 });
+  // Shadow shrinks with height. Then the kid.
+  const feet = mat + (g.onMat ? dip : -g.h);
+  shadow(c, CX, mat + 26, clamp(34 - g.h / 9, 8, 34), 6, 0.2);
+  if (g.fall > 0) { c.save(); c.translate(CX, mat + dip - 8); c.rotate(-1.5); c.translate(-CX, -(mat + dip - 8)); kid(c, g, CX, mat + dip - 8); c.restore(); }
+  else kid(c, g, CX, feet);
+  // Height meter, judges' card and pump timing hint.
+  poly(c, 'rgba(29,27,22,.5)', [[330, 60], [342, 60], [342, 400], [330, 400]]); const hm = clamp((g.h + (g.onMat ? 0 : 0)) / 340, 0, 1); poly(c, '#f5c542', [[331, 400 - 340 * hm], [341, 400 - 340 * hm], [341, 400], [331, 400]]);
+  if (g.card && t - g.cardAt < 1.5) { c.globalAlpha = clamp(1.5 - (t - g.cardAt), 0, 1); words(c, g.card.text, 180, 110, 22, g.card.q === 3 ? '#ffd45c' : '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
+  c.globalAlpha = 0.9; poly(c, 'rgba(29,27,22,.65)', [[10, 478], [W / 2 - 6, 478], [W / 2 - 6, 512], [10, 512]]); poly(c, g.holding ? '#f5c542' : 'rgba(29,27,22,.65)', [[W / 2 + 6, 478], [W - 10, 478], [W - 10, 512], [W / 2 + 6, 512]]); c.globalAlpha = 1;
+  words(c, 'TAP: PUMP', 90, 501, 16, '#fffaf0'); words(c, 'HOLD: FLIP', 270, 501, 16, g.holding ? '#1d1b16' : '#fffaf0');
+  if (g.onMat && !g.fall) { const u = clamp(g.matT / 0.2, 0, 1); if (u < 1) { c.globalAlpha = 0.9; c.lineWidth = 3; c.strokeStyle = '#7ae0a4'; c.beginPath(); c.arc(CX, mat - 40, 34 - u * 22, 0, 7); c.stroke(); c.globalAlpha = 1; } }
+  words(c, `Flips ${g.flips}  Combo x${g.combo + 1}`, 180, 34, 15, '#fffaf0', '#1d1b16');
+}

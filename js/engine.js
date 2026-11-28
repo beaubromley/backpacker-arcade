@@ -45,13 +45,14 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
   const limit = seconds(level);
   const at = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
   const live = () => running && !paused && endAt < 0;
-  let from = null;
-  canvas.onpointerdown = e => { e.preventDefault(); game.touch = e.pointerType === 'touch'; canvas.setPointerCapture?.(e.pointerId); from = at(e); if (live()) game.down?.(from.x, from.y); };
-  canvas.onpointermove = e => { if (from && live()) { const p = at(e); game.move?.(p.x, p.y); } };
-  canvas.onpointerup = e => { if (from && live()) { const p = at(e); game.up?.(p.x, p.y, from); } from = null; };
-  canvas.onpointercancel = () => { from = null; };
+  // Each finger is tracked on its own, so games can use two thumbs.
+  const pointers = new Map();
+  canvas.onpointerdown = e => { e.preventDefault(); game.touch = e.pointerType === 'touch'; canvas.setPointerCapture?.(e.pointerId); const p = at(e); pointers.set(e.pointerId, p); if (live()) game.down?.(p.x, p.y, e.pointerId); };
+  canvas.onpointermove = e => { if (pointers.has(e.pointerId) && live()) { const p = at(e); game.move?.(p.x, p.y, e.pointerId); } };
+  const release = e => { const from = pointers.get(e.pointerId); if (from && live()) { const p = at(e); game.up?.(p.x, p.y, from, e.pointerId); } pointers.delete(e.pointerId); };
+  canvas.onpointerup = release; canvas.onpointercancel = release;
   // A hovering mouse can steer games that follow the pointer.
-  canvas.onmousemove = e => { if (!from && live() && e.buttons === 0) { const p = at(e); game.hover?.(p.x, p.y); } };
+  canvas.onmousemove = e => { if (!pointers.size && live() && e.buttons === 0) { const p = at(e); game.hover?.(p.x, p.y); } };
 
   let tapping = false;
   const keydown = e => {
