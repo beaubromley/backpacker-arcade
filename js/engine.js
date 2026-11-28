@@ -4,7 +4,7 @@ import { W, H, random } from './kit.js';
 import { play } from './sound.js';
 
 export const STEP = 1 / 120;
-const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'Enter']);
+const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'Enter', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7']);
 const TAP_KEYS = new Set(['Space', 'Enter', 'ArrowUp', 'KeyW']);
 
 // Adds the standard painting (screen shake, then flying bits and messages) to a made game.

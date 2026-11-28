@@ -8,7 +8,9 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } ca
 export const best = (id, i) => data.scores[id]?.[i]?.best ?? 0;
 export const stars = (id, i) => data.scores[id]?.[i]?.stars ?? 0;
 export const gameStars = (id, count) => Array.from({ length: count }, (_, i) => stars(id, i)).reduce((a, b) => a + b, 0);
-export const unlocked = (id, i) => i === 0 || stars(id, i - 1) >= 1;
+// Add ?unlock to the address to open every level (handy for testing).
+const OPEN = typeof location !== 'undefined' && /[?&]unlock/.test(location.search);
+export const unlocked = (id, i) => OPEN || i === 0 || stars(id, i - 1) >= 1;
 export const plays = id => data.plays[id] ?? 0;
 export function record(id, i, score, earned) {
   const row = (data.scores[id] ??= {}), old = row[i] ?? { best: 0, stars: 0 };

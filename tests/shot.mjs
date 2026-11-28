@@ -11,7 +11,7 @@ page.on('console', m => { if (['error', 'warning'].includes(m.type())) console.l
 page.on('pageerror', e => console.log('PAGE ERROR', e.message));
 await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
 await page.addInitScript(() => { window.countStep = 60; });
-await page.goto(url + '/#/g/' + id, { waitUntil: 'domcontentloaded' });
+await page.goto(url + '/?unlock#/g/' + id, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/${id}-page.png`, fullPage: true });
 await page.locator('.tile').nth(Number(level) - 1).click();

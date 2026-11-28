@@ -46,6 +46,12 @@ const FX = {
   engine: a => tone(70, a, 0.12, 'sawtooth', 0.04, 30),
   win: a => [523, 659, 784, 1047].forEach((f, i) => tone(f, a + i * 0.11, 0.3, 'triangle', 0.12)),
   lose: a => [392, 330, 262].forEach((f, i) => tone(f, a + i * 0.16, 0.3, 'triangle', 0.12)),
+  spray: a => noise(a, 0.16, 0.07, 6500, 0.6),
+  dryer: a => noise(a, 0.2, 0.09, 700, 0.5),
+  brush: a => noise(a, 0.07, 0.07, 2600, 1.5),
+  clip: a => { tone(180, a, 0.08, 'sawtooth', 0.05); noise(a, 0.08, 0.06, 4000, 1.5); },
+  curl: a => tone(420, a, 0.12, 'sine', 0.08, 260),
+  dye: a => tone(320, a, 0.14, 'sine', 0.08, -140),
   note: a => tone(880, a, 0.12, 'triangle', 0.1),
 };
 export function play(name) { if (ctx?.state === 'running' && soundOn()) FX[name]?.(0); }
