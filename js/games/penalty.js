@@ -10,11 +10,11 @@ export default {
   how: 'Swipe up from the ball. The direction picks the corner and a longer swipe sends it higher. Curve your swipe and the ball bends the same way: the keeper dives on where it starts out, so a curler can fool him.',
   keys: 'Mouse or touch. Click near the ball and drag up toward the corner you want, curving your line to bend it.',
   levels: [
-    { name: 'Practice Match', kicks: 5, read: 0.2, reach: 40, seconds: 90, stars: [250, 450, 700] },
-    { name: 'Local Derby', kicks: 5, read: 0.35, reach: 44, seconds: 90, stars: [250, 450, 700] },
-    { name: 'Cup Quarter Final', kicks: 5, read: 0.45, reach: 46, seconds: 90, stars: [200, 400, 650] },
-    { name: 'Semi Final', kicks: 6, read: 0.55, reach: 48, seconds: 100, stars: [250, 500, 800] },
-    { name: 'The Final', kicks: 6, read: 0.65, reach: 52, seconds: 100, stars: [250, 450, 750] },
+    { name: 'Practice Match', kicks: 5, read: 0, reach: 40, seconds: 90, stars: [250, 450, 700] },
+    { name: 'Local Derby', kicks: 5, read: 0, reach: 42, seconds: 90, stars: [250, 450, 700] },
+    { name: 'Cup Quarter Final', kicks: 5, read: 0, reach: 44, seconds: 90, stars: [200, 400, 650] },
+    { name: 'Semi Final', kicks: 6, read: 0, reach: 46, seconds: 100, stars: [250, 500, 800] },
+    { name: 'The Final', kicks: 6, read: 0.3, reach: 48, seconds: 100, stars: [250, 450, 750] },
   ],
   make(level, rand) {
     return base({
@@ -37,10 +37,11 @@ export default {
         this.ball = { sx: 180, sy: 440, tx, ty, bend, t0: this.now, dur: 0.55, done: false };
         // The keeper may read the shot, or guess a side.
         // The keeper dives on where the ball is heading early in its flight, so a bent shot can send him the wrong way.
-        const early = lerp(180, tx, 0.35) + bend * Math.sin(Math.PI * 0.35), read = rand() < level.read, side = early < 165 ? -1 : early > 195 ? 1 : 0, guess = [-1, 0, 1][Math.floor(rand() * 3)];
-        const dir = read ? side : guess;
+        const early = lerp(180, tx, 0.35) + bend * Math.sin(Math.PI * 0.35), read = rand() < level.read, side = early < 165 ? -1 : early > 195 ? 1 : 0;
+        // Most keepers are only guessing: they dive somewhere in the goal. Only the toughest read the shot.
+        const gx = POST_L + 20 + rand() * (POST_R - POST_L - 40), guessDir = gx < 165 ? -1 : gx > 195 ? 1 : 0, dir = read ? side : guessDir;
         this.keeper.dir = dir; this.keeper.t0 = this.now + 0.08;
-        this.keeper.tx = 180 + dir * 105 * (read ? clamp(Math.abs(tx - 180) / 105, 0.35, 1) : 1); this.keeper.ty = read ? clamp(ty, 160, GROUND - 24) : 195;
+        this.keeper.tx = read ? 180 + dir * 105 * clamp(Math.abs(tx - 180) / 105, 0.35, 1) : gx; this.keeper.ty = read ? clamp(ty, 160, GROUND - 24) : 172 + rand() * 56;
         this.state = 'kick'; this.stateAt = this.now; this.sfx('kick');
         this.taken++;
       },
