@@ -14,11 +14,11 @@ export default {
   how: 'Drag anywhere to steer (pull down to brake). HOP and NITRO are the big buttons; hop at the top of a ramp for extra air. In the air the stick flips and rolls you and SPIN turns you around. Chain tricks for combos up to x10, string landings into a streak, and watch out: a crooked landing bounces you around and you may end up upside down.',
   keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
   levels: [
-    { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [4000, 9000, 15000] },
-    { name: 'Car Crusher', ramps: 4, groups: 9, hills: 2, mega: 0, seconds: 90, stars: [5000, 11000, 19000] },
-    { name: 'Mega Ramp Show', ramps: 4, groups: 6, hills: 3, mega: 2, seconds: 90, stars: [4000, 9000, 15000] },
-    { name: 'Night Stadium', ramps: 5, groups: 8, hills: 3, mega: 2, night: true, seconds: 90, stars: [4000, 9000, 15000] },
-    { name: 'Grand Finale', ramps: 6, groups: 10, hills: 4, mega: 3, night: true, seconds: 100, stars: [3500, 8000, 13000] },
+    { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [6000, 15000, 28000] },
+    { name: 'Car Crusher', ramps: 4, groups: 9, hills: 2, mega: 0, seconds: 90, stars: [7000, 17000, 32000] },
+    { name: 'Mega Ramp Show', ramps: 4, groups: 6, hills: 3, mega: 2, seconds: 90, stars: [9000, 21000, 38000] },
+    { name: 'Night Stadium', ramps: 5, groups: 8, hills: 3, mega: 2, night: true, seconds: 90, stars: [10000, 24000, 42000] },
+    { name: 'Grand Finale', ramps: 6, groups: 10, hills: 4, mega: 3, night: true, seconds: 100, stars: [12000, 28000, 48000] },
   ],
   upgrades: [
     { id: 'engine', name: 'Engine', desc: 'More power and a higher top speed.', max: 5, cost: l => [30, 60, 100, 160, 240][l] },

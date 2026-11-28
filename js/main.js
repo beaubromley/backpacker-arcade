@@ -108,11 +108,15 @@ function startLevel(id, index) {
   document.body.append(layer);
   count(`Level ${index + 1}: ${level.name}`, def.how, () => running.start());
 }
+// A run that just reaches the third star pays about 40 gems on level 1 (more on later levels); a bare start pays only a few.
+const gemsFor = (score, level, index, got) => score > 0 ? Math.round(Math.min(1.6, score / level.stars[2]) * 30 * (1 + 0.12 * index) + got * 3.3) : 0;
 const MESSAGES = ['Not quite. Give it another go!', 'Nice run!', 'Great job!', 'Perfect!'];
 function results(id, index, r) {
   const def = GAMES[id], level = def.levels[index];
   const got = level.stars.filter(s => r.score >= s).length;
   const record = store.record(id, index, r.score, got);
+  // Gems pay the same in every game: it is about how close you got to the top star, with a little more on later levels.
+  r.gems = gemsFor(r.score, level, index, got);
   if (r.gems) store.addGems(r.gems);
   play(got ? 'win' : 'lose');
   stopAll();

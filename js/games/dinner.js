@@ -2,16 +2,19 @@
 import { shade, poly, gem, beam, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, dist, GOOD, BAD, GREAT } from '../kit.js';
 
-const EAT = 1.18, DASH = 1.7, PAD = [82, 428, 56], SPRINT = [290, 436, 48];
+// Bigger eats smaller, however slightly. Only dinos of exactly the same size (within TIE) are a tie, and they bounce off each other.
+const TIE = 0.75, DASH = 1.7, PAD = [82, 428, 56], SPRINT = [290, 436, 48];
 const PALS = [['#43a65a', '#e8d28a'], ['#e8a02c', '#f4e3a8'], ['#4aa0dc', '#d5ecf8'], ['#b47ad9', '#ecd9f6'], ['#e8604c', '#f6d2c8'], ['#7ac27a', '#e0f2c8'], ['#5fb7b0', '#d0eeea']];
 const SKIN = { raptor: 0, stego: 1, trike: 2, rex: 3, spino: 4 };
 const kindFor = r => r < 14 ? 'raptor' : r < 26 ? 'stego' : r < 42 ? 'trike' : r < 62 ? 'rex' : 'spino';
+// Speed barely drops with size, so big dinos are not helpless and small ones cannot always flee. You are a little quicker than a rival your size.
+const speedFor = r => Math.max(84, 116 - r * 0.3);
 const wrapA = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
 export default {
   id: 'dinner', title: 'Dino Dinner', tag: 'Action', color: '#e8a02c', deep: true, tapKey: false,
   blurb: 'Eat smaller dinosaurs and you grow. Bump into a bigger one and you are lunch. Rule the valley.',
-  how: 'Use the control pad on the left to steer and hold SPRINT on the right to run. Green rings are safe to eat, red rings will eat you. Small dinos make you a little bigger; big ones make you much bigger.',
+  how: 'Use the control pad on the left to steer and hold SPRINT on the right to run. The bigger dino eats the smaller one, so watch the sizes and bite with your mouth. Small dinos make you a little bigger; big ones make you much bigger.',
   keys: 'Arrow keys or WASD to steer, space to sprint. With a mouse, click and drag the pad.',
   levels: [
     { name: 'Hatchling Meadow', world: 1100, count: 26, r0: 12, goal: 44, pred: 0.08, seconds: 90, stars: [800, 1500, 2300] },
@@ -39,7 +42,7 @@ export default {
         const p = this.p;
         // Mix of food, rivals and a few big ones, scaled to how big you are.
         // Small snacks, a few big juicy ones you can just barely eat, rivals about your size, and the occasional giant.
-        const roll = rand(), ratio = roll < 0.46 ? 0.35 + rand() * 0.3 : roll < 0.66 ? 0.7 + rand() * 0.14 : roll < 1 - level.pred ? 0.9 + rand() * 0.22 : 1.4 + rand() * 1.0;
+        const roll = rand(), ratio = roll < 0.46 ? 0.35 + rand() * 0.3 : roll < 0.66 ? 0.7 + rand() * 0.14 : roll < 1 - level.pred ? (rand() < 0.5 ? 0.86 + rand() * 0.08 : 1.08 + rand() * 0.12) : 1.4 + rand() * 1.0;
         const r = clamp(p.r * ratio, 6, 130);
         for (let tries = 0; tries < 12; tries++) {
           const a = rand() * Math.PI * 2, d = fresh ? 150 + rand() * (WORLD / 2.2) : 260 + rand() * 260, x = clamp(p.x + Math.cos(a) * d, 40, WORLD - 40), y = clamp(p.y + Math.sin(a) * d, 40, WORLD - 40);
@@ -58,7 +61,7 @@ export default {
         else if (this.aim || this.mouse) { const tp = this.aim ?? this.mouse, ax = (tp.x - sx) / sc - (p.x - this.cam.x), ay = (tp.y - (this.touch ? 40 : 0) * 0 - sy) / sc - (p.y - this.cam.y), d = Math.hypot(ax, ay); if (d > 4) { dx = ax / d; dy = ay / d; mag = clamp(d / (p.r * 2.5), 0.25, 1); } }
         const dash = (k.has('Space') || this.pad.size > 0) && this.stamina > 5 && mag > 0;
         this.stamina = clamp(this.stamina + (dash ? -45 : 14) * dt, 0, 100);
-        const top = Math.max(64, 142 - p.r * 0.8) * (dash ? DASH : 1) * mag;
+        const top = speedFor(p.r) * 1.1 * (dash ? DASH : 1) * mag;
         p.vx += (dx * top - p.vx) * Math.min(1, dt * 6); p.vy += (dy * top - p.vy) * Math.min(1, dt * 6);
         this.move1(p, dt); if (mag > 0.05) p.ang += wrapA(Math.atan2(dy, dx) - p.ang) * Math.min(1, dt * 9);
         this.dashing = dash; this.safe = Math.max(0, this.safe - dt); this.flash = Math.max(0, this.flash - dt); p.chomp = Math.max(0, p.chomp - dt * 4);
@@ -68,12 +71,12 @@ export default {
           if (d.eatenBy) { const e = d.eatenBy; d.x += (e.x - d.x) * Math.min(1, dt * 14); d.y += (e.y - d.y) * Math.min(1, dt * 14); d.r *= 1 - 5 * dt; if (d.r < 2) d.gone = true; continue; }
           if (d.think <= 0) {
             d.think = 0.25 + rand() * 0.25; const sight = 120 + d.r * 2.4; let threat = null, td = 1e9, prey = null, pd = 1e9;
-            for (const o of [p, ...this.ais]) { if (o === d || o.eatenBy) continue; const dd = dist(o.x, o.y, d.x, d.y); if (dd > sight) continue; if (o.r >= d.r * EAT && dd < td) { td = dd; threat = o; } else if (d.r >= o.r * EAT && dd < pd) { pd = dd; prey = o; } }
+            for (const o of [p, ...this.ais]) { if (o === d || o.eatenBy) continue; const dd = dist(o.x, o.y, d.x, d.y); if (dd > sight) continue; if (o.r > d.r + TIE && dd < td) { td = dd; threat = o; } else if (d.r > o.r + TIE && dd < pd) { pd = dd; prey = o; } }
             if (threat) { const a = Math.atan2(d.y - threat.y, d.x - threat.x) + (rand() - 0.5) * 0.4; d.tx = d.x + Math.cos(a) * 160; d.ty = d.y + Math.sin(a) * 160; d.mode = 'flee'; }
             else if (prey && d.bold > 0.55) { d.tx = prey.x; d.ty = prey.y; d.mode = 'hunt'; }
             else if (dist(d.x, d.y, d.tx, d.ty) < 30 || rand() < 0.25) { d.tx = clamp(d.x + (rand() - 0.5) * 420, 50, WORLD - 50); d.ty = clamp(d.y + (rand() - 0.5) * 420, 50, WORLD - 50); d.mode = 'wander'; }
           }
-          const ax = d.tx - d.x, ay = d.ty - d.y, ad = Math.hypot(ax, ay) || 1, sp = Math.max(50, 120 - d.r * 0.75) * (d.mode === 'flee' ? 1.2 : d.mode === 'hunt' ? 0.98 : 0.55) * (ad < 24 ? 0.4 : 1);
+          const ax = d.tx - d.x, ay = d.ty - d.y, ad = Math.hypot(ax, ay) || 1, sp = speedFor(d.r) * (d.mode === 'flee' || d.mode === 'hunt' ? 1 : 0.55) * (ad < 24 ? 0.4 : 1);
           d.vx += (ax / ad * sp - d.vx) * Math.min(1, dt * 4); d.vy += (ay / ad * sp - d.vy) * Math.min(1, dt * 4); this.move1(d, dt); d.ang += wrapA(Math.atan2(d.vy, d.vx) - d.ang) * Math.min(1, dt * 7);
         }
         // Eating: a dino that is a fifth bigger than another, and touching it, swallows it.
@@ -81,9 +84,18 @@ export default {
         for (const a of all) {
           if (a.eatenBy) continue;
           for (const b of all) {
-            if (a === b || b.eatenBy || a.r < b.r * EAT) continue;
+            if (a === b || b.eatenBy) continue;
+            if (Math.abs(a.r - b.r) <= TIE) {
+              // A tie: no eating, just a shove apart.
+              const dd = dist(a.x, a.y, b.x, b.y) || 1, lim = (a.r + b.r) * 0.75;
+              if (dd < lim && !(a.you && this.safe > 0) && !(b.you && this.safe > 0)) { const nx = (a.x - b.x) / dd, ny = (a.y - b.y) / dd, push = (lim - dd) / 2 + 1; a.x += nx * push; a.y += ny * push; b.x -= nx * push; b.y -= ny * push; a.vx += nx * 140; a.vy += ny * 140; b.vx -= nx * 140; b.vy -= ny * 140; if (t - (this.bumpAt ?? -9) > 0.3) { this.bumpAt = t; this.sfx('thud'); } }
+              continue;
+            }
+            if (a.r < b.r) continue;
             if (b.you && this.safe > 0) continue;
-            if (dist(a.x, a.y, b.x, b.y) < a.r * 0.9 + b.r * 0.1) { this.eat(a, b, t); }
+            // Contact is strict: the prey has to reach the biter's mouth, out in front of its head.
+            const mx = a.x + Math.cos(a.ang) * a.r * 1.15, my = a.y + Math.sin(a.ang) * a.r * 1.15;
+            if (dist(mx, my, b.x, b.y) < a.r * 0.3 + b.r * 0.5) { this.eat(a, b, t); }
           }
         }
         for (const pl of this.plants) if (!pl.got && dist(pl.x, pl.y, p.x, p.y) < p.r + 8) { pl.got = true; pl.born = t; this.grow(p, 14); this.sfx('coin'); this.points += 5; }
@@ -160,10 +172,10 @@ function scene(c, g, level) {
   }
   c.strokeStyle = '#2f6b43'; c.lineWidth = 16; c.strokeRect(0, 0, g.W, g.W);
   for (const pl of g.plants) { if (pl.got || pl.x < vx0 || pl.x > vx1 || pl.y < vy0 || pl.y > vy1) continue; for (let i = 0; i < 3; i++) poly(c, i % 2 ? '#2f8a4a' : '#3fae5a', [[pl.x, pl.y], [pl.x + Math.cos(i * 2.1) * 12, pl.y + Math.sin(i * 2.1) * 12 - 8], [pl.x + Math.cos(i * 2.1 + 0.8) * 5, pl.y + Math.sin(i * 2.1 + 0.8) * 5]]); gem(c, '#e8412b', pl.x, pl.y - 2, 4.5, 4.5, { sides: 6, depth: 0.3 }); }
-  // Everybody, drawn from the back of the screen to the front, with rings that show who eats whom.
+  // Everybody, drawn from the back of the screen to the front. Bigger eats smaller.
   const p = g.p, all = [...g.ais, p].filter(d => !d.gone && d.x > vx0 - d.r * 2 && d.x < vx1 + d.r * 2 && d.y > vy0 - d.r * 2 && d.y < vy1 + d.r * 2).sort((a, b) => a.y - b.y);
   for (const d of all) {
-    if (!d.eatenBy) { shadow(c, d.x, d.y + d.r * 0.3, d.r * 1.5, d.r * 0.9, 0.2); if (!d.you) { const prey = p.r >= d.r * EAT, danger = d.r >= p.r * EAT; c.lineWidth = Math.max(2, d.r * 0.12); c.strokeStyle = prey ? 'rgba(122,224,164,.85)' : danger ? 'rgba(255,90,70,.9)' : 'rgba(255,212,92,.7)'; c.beginPath(); c.ellipse(d.x, d.y, d.r * 1.55, d.r * 1.1, d.ang, 0, 7); c.stroke(); } }
+    if (!d.eatenBy) { shadow(c, d.x, d.y + d.r * 0.3, d.r * 1.5, d.r * 0.9, 0.2); }
     if (d.you && g.safe > 0 && Math.floor(t * 12) % 2) continue;
     dino(c, d, t, d.you, d.chomp);
   }
@@ -185,5 +197,5 @@ function scene(c, g, level) {
   c.strokeStyle = g.stamina < 25 ? '#ff7a5a' : '#4aa0dc'; c.beginPath(); c.arc(SPRINT[0], SPRINT[1], SPRINT[2], -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.stamina / 100); c.stroke();
   words(c, 'SPRINT', SPRINT[0], SPRINT[1] + 6, 17, sprinting ? '#1d1b16' : '#fffaf0', sprinting ? '#fff2b0' : '#1d1b16');
   if (t < 9) words(c, 'Steer with the pad, hold SPRINT to run', 180, 96, 13, '#fffaf0', '#1d1b16');
-  if (t < 7) words(c, 'Green rings: eat them. Red rings: run!', 180, 118, 15, '#fffaf0', '#1d1b16');
+  if (t < 7) words(c, 'Bigger dinos eat smaller ones', 180, 118, 15, '#fffaf0', '#1d1b16');
 }
