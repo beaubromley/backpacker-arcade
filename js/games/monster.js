@@ -11,7 +11,7 @@ const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea']
 export default {
   id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
   blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
-  how: 'Touch anywhere and drag to steer (pull down to brake and drift). Use the big HOP and NITRO buttons. In the air the same stick flips and rolls you: up dives forward, down tips back, sideways rolls.',
+  how: 'Touch anywhere and drag to steer (pull down to brake and drift). Use the big HOP and NITRO buttons; hop at the very top of a ramp for extra air. In the air the same stick flips and rolls you: up dives forward, down tips back, sideways rolls. Hold SPIN to turn around and land backwards, then drive in reverse.',
   keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
   levels: [
     { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [4000, 9000, 15000] },
@@ -76,15 +76,15 @@ export default {
       susp: [0, 0, 0, 0], spin: 0, steerVis: 0, cam: makeCamera(), camYaw: 0, camY: 8, dust: [], pad: new Set(), stick: null, hopWant: false, ovr: null, shake: 0, lastLand: -9, speedNow: 0, fov: 300,
       hud() { return `Combo x${this.combo}`; },
       // A control stick wherever you touch: drag to steer, and drag down to brake. In the air the same stick flips and rolls.
-      // While driving there are two big buttons, HOP and NITRO.
+      // While driving there are two big buttons, HOP and NITRO; in the air the lower one becomes SPIN.
       down(x, y, id) {
-        if (this.grounded && Math.hypot(x - 296, y - 436) < 64) { this.pad.add('nitro:' + id); return; }
+        if (Math.hypot(x - 296, y - 436) < 64) { this.pad.add((this.grounded ? 'nitro:' : 'spin:') + id); return; }
         if (this.grounded && Math.hypot(x - 296, y - 336) < 54) { this.hopWant = true; this.hopFlash = this.now; return; }
         if (this.stick) return;
         this.stick = { id, x0: x, y0: y, x, y };
       },
       move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
-      up(x, y, from, id) { if (this.stick && this.stick.id === id) this.stick = null; this.pad.delete('nitro:' + id); },
+      up(x, y, from, id) { if (this.stick && this.stick.id === id) this.stick = null; this.pad.delete('nitro:' + id); this.pad.delete('spin:' + id); },
       key(code, on) { if (on && code === 'KeyZ') this.hopWant = true; },
       lock() { this.gems = Math.floor(this.score / 150); },
       inputs(dt = 1 / 120) {
@@ -92,14 +92,14 @@ export default {
         let steer = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
         // Flight-stick style: up sends the nose down, down tips it back.
         let pitch = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
-        let brake = k.has('ArrowDown') || k.has('KeyS'), nitro = k.has('Space') || this.pad.size > 0;
+        let brake = k.has('ArrowDown') || k.has('KeyS'), nitro = k.has('Space') || [...this.pad].some(n => n[0] === 'n'), spinHeld = k.has('KeyX') || [...this.pad].some(n => n[0] === 's');
         // The stick: how far you drag from where you touched, up to 50 pixels. On the ground it steers (smoothly) and a pull
         // down brakes. In the air it is exact, so letting go stops the turn and keeps the rotation.
         const sx = s ? clamp((s.x - s.x0) / 50, -1, 1) : 0, sy = s ? clamp((s.y - s.y0) / 50, -1, 1) : 0;
         this.ts = this.grounded ? (this.ts ?? 0) + (sx - (this.ts ?? 0)) * Math.min(1, dt * 10) : sx;
         steer += this.ts;
         if (s) { if (this.grounded) { if (sy > 0.7) brake = true; } else pitch += sy; }
-        const o = { steer: clamp(steer, -1, 1), pitch: clamp(pitch, -1, 1), brake, nitro, spin: k.has('KeyX') ? 1 : 0, hop: this.hopWant };
+        const o = { steer: clamp(steer, -1, 1), pitch: clamp(pitch, -1, 1), brake, nitro, spin: spinHeld ? 1 : 0, spinDir: s && Math.abs(sx) > 0.3 ? Math.sign(sx) : 1, hop: this.hopWant };
         return this.ovr ? { ...o, ...this.ovr } : o;
       },
       update(dt, t) {
@@ -111,26 +111,28 @@ export default {
         const boost = inp.nitro && this.nitro > 0;
         if (boost) this.nitro = Math.max(0, this.nitro - 38 * dt); else this.nitro = Math.min(this.tank, this.nitro + (6 + 2 * nit) * dt);
         if (this.grounded) {
-          const top = maxS * (boost ? 1.5 : 1), want = inp.brake ? (sp > 3 ? 0 : -16) : top;
+          // After a backwards landing the truck keeps driving in reverse until you brake to a stop (or a few seconds pass).
+          if (this.rev && (t - this.revAt > 3 || (inp.brake && Math.abs(sp) < 3))) this.rev = false;
+          const rv = this.rev ? -1 : 1, top = maxS * (boost ? 1.5 : 1) * (this.rev ? 0.7 : 1), want = this.rev ? (inp.brake ? 0 : -top) : inp.brake ? (sp > 3 ? 0 : -16) : top;
           const turn = (4.0 - Math.abs(sp) * 0.012) * (inp.brake && sp > 25 ? 1.35 : 1);
           this.yaw += inp.steer * turn * clamp(Math.abs(sp) / 30, 0.45, 1) * (sp < 0 ? -1 : 1) * dt;
           // Speed along the new heading, plus whatever is still sliding sideways (grip bleeds it off).
           const nfx = Math.sin(this.yaw), nfz = Math.cos(this.yaw);
           let along = this.vx * nfx + this.vz * nfz;
           const slx = this.vx - nfx * along, slz = this.vz - nfz * along;
-          along += clamp(want - along, -90 * dt, accel * (boost ? 2.1 : 1) * dt);
+          along = rv * (rv * along + clamp(rv * want - rv * along, -90 * dt, accel * (boost ? 2.1 : 1) * dt));
           const gp = grip * (inp.brake && Math.abs(inp.steer) > 0.2 ? 0.28 : 1), keep = Math.max(0, 1 - gp * dt);
           this.vx = nfx * along + slx * keep; this.vz = nfz * along + slz * keep;
           const lat = Math.abs(this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw));
           if (lat > 12 && Math.abs(sp) > 25) { this.drift += dt; this.driftPts += dt * 60; if (Math.floor(t * 12) % 2 === 0) this.puff(this.x - fx * 6, 0.5, this.z - fz * 6, 2); if (this.drift > 0.4) this.fx.say(t, `Drift ${Math.round(this.driftPts)}`, GOOD); }
           else { if (this.driftPts > 60) { this.gain(Math.round(this.driftPts), `Drift +${Math.round(this.driftPts)}`, GOOD); } this.drift = 0; this.driftPts = 0; }
-          if (inp.hop) { this.vy = 16; this.grounded = false; this.air = 0; this.accP = this.accR = this.accY = 0; this.sfx('boing'); }
+          if (inp.hop) { this.hop(t); this.grounded = false; this.air = 0; this.accP = this.accR = this.accY = 0; }
         } else {
           // In the air: flips, rolls and spins. Whatever rotation you give the truck, it keeps when you let go.
           const rate = 6.2;
           if (inp.pitch) { this.pitch += inp.pitch * rate * dt; this.accP += inp.pitch * rate * dt; }
           if (inp.steer) { this.roll += inp.steer * rate * 0.9 * dt; this.accR += inp.steer * rate * 0.9 * dt; }
-          if (inp.spin) { const d = (inp.steer || 1) * 4.2 * dt; this.yaw += d; this.accY += d; }
+          if (inp.spin) { const d = (inp.spinDir ?? (inp.steer || 1)) * 4.2 * dt; this.yaw += d; this.accY += d; }
           this.air += dt;
         }
         // Move, with arena walls and ramp backs in the way.
@@ -172,7 +174,17 @@ export default {
         if (this.grounded && this.speedNow < 5 && !inp.brake) { this.stuck = (this.stuck ?? 0) + dt; if (this.stuck > 2.4) { this.stuck = 0; this.yaw = Math.atan2(-this.x, -this.z); this.vx = Math.sin(this.yaw) * 30; this.vz = Math.cos(this.yaw) * 30; this.say('Tow truck!', GREAT); } } else this.stuck = 0;
         this.camera(dt);
       },
-      hitWall(t) { if (t - (this.wallAt ?? -9) > 0.4) { this.wallAt = t; this.sfx('thud'); this.shake = 0.35; } const sp = Math.hypot(this.vx, this.vz); if (sp > 6) this.yaw += norm(Math.atan2(this.vx, this.vz) - this.yaw) * 0.6; },
+      // A hop keeps the climb speed of the ramp under you, and popping at the very top of a ramp adds a big extra kick.
+      hop(t) {
+        let kick = 0;
+        for (const r of ramps) {
+          const dx = this.x - r.x, dz = this.z - r.z, u = (dx * Math.sin(r.yaw) + dz * Math.cos(r.yaw)) / r.len, v = dx * Math.cos(r.yaw) - dz * Math.sin(r.yaw);
+          if (u > 0.05 && u < 1.02 && Math.abs(v) <= r.w / 2 + 2) kick = Math.max(kick, u > 0.75 ? 6 + r.h * 0.3 : 0);
+        }
+        this.vy = 16 + (this.vyLast ?? 0) * 0.9 + kick; this.vyLast = 0; this.sfx('boing');
+        if (kick) { this.say('Ramp pop!', GOOD); this.nitro = Math.min(this.tank, this.nitro + 6); }
+      },
+      hitWall(t) { if (t - (this.wallAt ?? -9) > 0.4) { this.wallAt = t; this.sfx('thud'); this.shake = 0.35; } const sp = Math.hypot(this.vx, this.vz); if (sp > 6 && !this.rev) this.yaw += norm(Math.atan2(this.vx, this.vz) - this.yaw) * 0.6; },
       puff(x, y, z, n) { for (let i = 0; i < n; i++) this.dust.push({ x, y, z, vx: (rand() - 0.5) * 8, vy: 4 + rand() * 4, vz: (rand() - 0.5) * 8, t: this.now, life: 0.7, size: 3 + rand() * 3 }); },
       smash(c, t) {
         c.crushed = t; this.crushed++; this.combo = Math.min(6, this.combo + 1); this.comboAt = t;
@@ -187,8 +199,11 @@ export default {
         const hard = this.vy < -34;
         if (pe > tol + 0.25 || re > tol + 0.25) { this.wipeout(t); return; }
         this.pitch = norm(this.pitch); this.roll = norm(this.roll);
+        const hs = Math.hypot(this.vx, this.vz), backwards = hs > 12 && this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw) < -0.5 * hs;
+        if (backwards) { this.rev = true; this.revAt = t; }
         const kinds = (flips ? 1 : 0) + (rolls ? 1 : 0) + (spins ? 1 : 0), pts = flips * 500 + rolls * 400 + spins * 300;
         if (pts) { const total = Math.round(pts * (1 + 0.5 * (kinds - 1)) * this.combo); this.gain(total, `${flips ? (this.accP > 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : '') : rolls ? 'Barrel roll' : '360 spin'}${kinds > 1 ? ' combo' : ''}! +${total}`, GREAT); this.flips += flips; this.sfx('win'); this.comboAt = t; this.combo = Math.min(6, this.combo + 1); this.nitro = Math.min(this.tank, this.nitro + 25); }
+        else if (backwards) { const b = Math.round(350 * this.combo + air * 80); this.gain(b, `Backwards landing! +${b}`, GREAT); this.sfx('win'); this.comboAt = t; this.combo = Math.min(6, this.combo + 1); }
         else if (air > 1.0) { const b = Math.round((air - 0.9) * 120); this.gain(b, `Big air +${b}`, GREAT); this.sfx('thud'); }
         else this.sfx('thud');
         this.shake = hard ? 0.4 : 0.2; this.puff(this.x, 1, this.z, 10); this.lastLand = t; this.accP = this.accR = this.accY = 0; this.air = 0;
@@ -201,7 +216,9 @@ export default {
       },
       camera(dt) {
         const cam = this.cam, speed = this.speedNow ?? 0;
-        this.camYaw += norm(this.yaw - this.camYaw) * Math.min(1, dt * 3.2);
+        // The camera follows where the truck is heading; in the air or in reverse that is the direction of travel, not where its nose points.
+        const hs = Math.hypot(this.vx, this.vz), target = !this.grounded && hs > 8 ? Math.atan2(this.vx, this.vz) : this.yaw + (this.rev ? Math.PI : 0);
+        this.camYaw += norm(target - this.camYaw) * Math.min(1, dt * 3.2);
         this.camY += (this.y * 0.55 - this.camY) * Math.min(1, dt * 3);
         const dist = 48 + speed * 0.1, h = 22 + this.camY * 0.5 + (this.grounded ? 0 : 3), sx = Math.sin(this.camYaw), cz = Math.cos(this.camYaw);
         cam.x = this.x - sx * dist; cam.z = this.z - cz * dist; cam.y = h + this.camY;
@@ -278,12 +295,12 @@ function scene(c, g, level) {
   // Controls on screen: big buttons while driving, and the stick wherever it was touched.
   // Two big flat buttons on the right, away from the stick.
   const btn = (x, y, r, label, on) => { c.fillStyle = on ? 'rgba(255,212,92,.95)' : 'rgba(29,27,22,.55)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = on ? '#fffaf0' : 'rgba(255,250,240,.85)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); words(c, label, x, y + 7, r > 50 ? 20 : 18, on ? '#1d1b16' : '#fffaf0'); };
-  if (g.grounded) { btn(296, 336, 44, 'HOP', g.now - (g.hopFlash ?? -9) < 0.2); btn(296, 436, 54, 'NITRO', g.pad.size > 0); }
+  if (g.grounded) { btn(296, 336, 44, 'HOP', g.now - (g.hopFlash ?? -9) < 0.2); btn(296, 436, 54, 'NITRO', [...g.pad].some(n => n[0] === 'n')); } else btn(296, 436, 54, 'SPIN', [...g.pad].some(n => n[0] === 's'));
   if (g.stick) {
     const s = g.stick, kx = clamp(s.x, s.x0 - 50, s.x0 + 50), ky = clamp(s.y, s.y0 - 50, s.y0 + 50);
     c.globalAlpha = 0.45; c.lineWidth = 4; c.strokeStyle = '#fffaf0'; c.beginPath(); c.arc(s.x0, s.y0, 50, 0, 7); c.stroke(); c.globalAlpha = 0.9; gem(c, '#fffaf0', kx, ky, 17, 17, { sides: 12, depth: 0.2 }); c.globalAlpha = 1;
     if (!g.grounded) { words(c, 'DIVE', s.x0, s.y0 - 62, 12, '#fffaf0', '#1d1b16'); words(c, 'TIP BACK', s.x0, s.y0 + 72, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 - 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 + 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); }
   } else if (g.now < 9) words(c, g.grounded ? 'Touch anywhere and drag to steer' : 'Touch and drag to flip and roll', 150, 330, 15, '#fffaf0', '#1d1b16');
-  if (g.pad.size) words(c, 'NITRO!', 180, 400, 22, '#ffd45c', '#1d1b16');
+  if ([...g.pad].some(n => n[0] === 'n')) words(c, 'NITRO!', 180, 400, 22, '#ffd45c', '#1d1b16');
   if (!g.grounded && g.now > 1 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', 180, 120, 14, 'rgba(255,250,240,.92)', '#1d1b16');
 }
