@@ -1,6 +1,6 @@
 # Backpacker Arcade
 
-A low-poly browser arcade: **23 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
+A low-poly browser arcade: **24 games** with levels, stars, saved high scores, and upgrade shops for the bigger ones.
 Family friendly, made for ages 10 and up, no sign-up, no ads, no accounts. It is a plain static site (HTML, CSS and ES modules),
 so it runs on a phone, a laptop, or any static host.
 
@@ -33,6 +33,7 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Bubble Burst | Puzzle | Bubble shooter with wall bounces and dropping clusters |
 | Lamp Lights | Puzzle | Lights-out boards, solved optimally by the game to score your taps |
 | Circuit Jam | Rhythm | A robot band: drums, bass, guitar, vocals or the whole band, with songs written and played by synth code |
+| Campfire Beats | Rhythm | Call and response: the guide drums a pattern around the fire, you drum it back in time |
 
 Every game has several levels. Earn a star on a level to unlock the next. Scores, stars, gems and upgrades are saved in the browser (`localStorage`) on that device.
 Gems earned in any game buy upgrades in Monster Smash, Rex Run and Sky Glider.
