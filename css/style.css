@@ -3,7 +3,7 @@
   --display: "Avenir Next Condensed", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
   --body: "Avenir Next", Avenir, Barlow, "Helvetica Neue", system-ui, sans-serif; color-scheme: light; }
 * { box-sizing: border-box; margin: 0; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 body { font-family: var(--body); background: var(--paper); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 body.playing { overflow: hidden; position: fixed; inset: 0; width: 100%; }
 [hidden] { display: none !important; }
@@ -23,7 +23,9 @@ button:focus-visible, a:focus-visible, canvas:focus-visible { outline: 3px solid
 .top { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 4px solid var(--ink); }
 .top canvas { width: 60px; height: 60px; flex: none; border: 3px solid var(--ink); border-radius: 50%; }
 .top h1 { font-size: clamp(26px, 6vw, 54px); }
-.top > div:nth-child(2) { min-width: 0; }
+.top .brand { display: flex; align-items: center; gap: 14px; min-width: 0; text-decoration: none; color: inherit; cursor: pointer; }
+.top .brand > div { min-width: 0; }
+.top .brand:hover h1 { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .top .sub { font-size: 14px; opacity: .75; margin-top: 4px; }
 .top .push { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .pill { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border: 2px solid var(--ink); border-radius: 20px; background: var(--card); font-weight: 800; font-variant-numeric: tabular-nums; }

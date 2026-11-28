@@ -28,7 +28,8 @@ export function preview(def, canvas, index = 0) {
 
 export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
   const level = def.levels[index];
-  const scale = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
+  // Draw at the real pixel size the board will be shown at (an iPad shows it much bigger than a phone), between 2x and 4x.
+  const shown = Math.min(innerWidth - 20, (innerHeight - 80) * W / H), scale = Math.min(4, Math.max(2, Math.round(shown * (window.devicePixelRatio || 1) / W)));
   const canvas = el('canvas', { className: 'board', width: W * scale, height: H * scale, ariaLabel: def.title, tabIndex: 0 });
   const c = canvas.getContext('2d');
   c.scale(scale, scale);

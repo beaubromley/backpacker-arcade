@@ -28,7 +28,8 @@ function header(subtitle) {
   const logo = el('canvas', { width: 180, height: 180, ariaHidden: 'true' });
   drawLogo(logo);
   const sound = el('button', { className: 'pill sound', onclick: () => { setSound(!soundOn()); sound.textContent = `Sound ${soundOn() ? 'on' : 'off'}`; play('click'); } }, `Sound ${soundOn() ? 'on' : 'off'}`);
-  return el('header', { className: 'top' }, logo, el('div', {}, el('h1', {}, NAME), el('p', { className: 'sub' }, subtitle)),
+  // The logo and the title are one link back to the main page.
+  return el('header', { className: 'top' }, el('a', { className: 'brand', href: '#/', ariaLabel: `${NAME}: back to all games`, onclick: () => { if (!location.hash.startsWith('#/g/')) scrollTo(0, 0); } }, logo, el('div', {}, el('h1', {}, NAME), el('p', { className: 'sub' }, subtitle))),
     el('div', { className: 'push' }, el('span', { className: 'pill', title: 'Gems buy upgrades' }, el('i', { className: 'gemicon' }), el('span', { id: 'gemcount' }, store.gems())), sound));
 }
 function footer() {
