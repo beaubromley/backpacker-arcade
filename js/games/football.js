@@ -19,15 +19,15 @@ const TEAMS = { you: ['#1f5f9e', '#ffffff'], them: ['#c8412b', '#f5c542'] };
 
 export default {
   id: 'football', title: 'Touchdown Drive', tag: 'Sports', color: '#2f6b43', deep: true,
-  blurb: 'Retro football. Read the defense, throw to the open receiver, and run it in for six.',
+  blurb: 'Retro football. Read the defense, throw to the open receiver, and run it in. Every touchdown is worth seven.',
   how: 'Tap a receiver to throw (green ring means open). After the catch, touch anywhere and drag to use the control stick (left and right steer, pull down to slow). SPIN makes a tackler whiff, ARM shoves one away, BURST is a short sprint. Defenders will run you down.',
   keys: 'Keys 1, 2, 3 throw to a receiver. Left and right arrows steer, X spins, Z stiff arms, space is a burst of speed.',
   levels: [
-    { name: 'Pebble Creek Pups', cover: 0.8, rushes: 1, rushAt: 3.8, chase: 100, men: 3, deep: 1, seconds: 90, stars: [1000, 2800, 4800] },
-    { name: 'Maple Ridge Mustangs', cover: 0.86, rushes: 1, rushAt: 3.2, chase: 106, men: 3, deep: 1, seconds: 90, stars: [900, 2300, 4000] },
-    { name: 'Harbor City Hawks', cover: 0.9, rushes: 2, rushAt: 2.8, chase: 112, men: 4, deep: 2, seconds: 90, stars: [800, 1800, 3200] },
-    { name: 'Summit State Titans', cover: 0.95, rushes: 2, rushAt: 2.4, chase: 118, men: 4, deep: 2, seconds: 100, stars: [600, 1200, 2200] },
-    { name: 'Gold Coast Grizzlies', cover: 1.0, rushes: 3, rushAt: 2.1, chase: 124, men: 5, deep: 3, seconds: 100, stars: [500, 1000, 1800] },
+    { name: 'Pebble Creek Pups', cover: 0.8, rushes: 1, rushAt: 3.8, chase: 100, men: 3, deep: 1, seconds: 90, stars: [7, 21, 35] },
+    { name: 'Maple Ridge Mustangs', cover: 0.86, rushes: 1, rushAt: 3.2, chase: 106, men: 3, deep: 1, seconds: 90, stars: [7, 21, 28] },
+    { name: 'Harbor City Hawks', cover: 0.9, rushes: 2, rushAt: 2.8, chase: 112, men: 4, deep: 2, seconds: 90, stars: [7, 14, 28] },
+    { name: 'Summit State Titans', cover: 0.95, rushes: 2, rushAt: 2.4, chase: 118, men: 4, deep: 2, seconds: 100, stars: [7, 14, 21] },
+    { name: 'Gold Coast Grizzlies', cover: 1.0, rushes: 3, rushAt: 2.1, chase: 124, men: 5, deep: 3, seconds: 100, stars: [7, 14, 21] },
   ],
   make(level, rand) {
     const g = base({
@@ -105,10 +105,10 @@ export default {
         this.phase = 'dead'; this.phaseAt = this.now; this.announce(text);
         const yards = Math.round((to - this.los) / YD);
         if (kind === 'turnover') { this.nextDrive('Turnover!'); return; }
-        if (yards > 0) { this.score += yards * 10; this.yards += yards; }
-        if (to >= GOAL) { this.tds++; this.score += 400; this.announce('TOUCHDOWN!'); this.sfx('win'); this.fx.burst(this.now, 180, 200, ['#f5c542', '#ffffff', '#1f5f9e', '#c8412b'], { n: 40, speed: 260 }); this.phaseAt = this.now + 0.8; this.nextDrive(null, true); return; }
+        if (yards > 0) this.yards += yards;
+        if (to >= GOAL) { this.tds++; this.score += 7; this.announce('TOUCHDOWN! +7'); this.sfx('win'); this.fx.burst(this.now, 180, 200, ['#f5c542', '#ffffff', '#1f5f9e', '#c8412b'], { n: 40, speed: 260 }); this.phaseAt = this.now + 0.8; this.nextDrive(null, true); return; }
         this.los = Math.max(40, to);
-        if (this.los >= this.gain) { this.firsts++; this.score += 60; this.dn = 1; this.gain = this.los + 90; this.announce('First down!'); this.sfx('coin'); }
+        if (this.los >= this.gain) { this.firsts++; this.dn = 1; this.gain = this.los + 90; this.announce('First down!'); this.sfx('coin'); }
         else { this.dn++; if (this.dn > 4) { this.nextDrive('Turned over on downs'); } }
       },
       nextDrive(text, keep) {
@@ -172,7 +172,7 @@ export default {
             if (reach > 24) { this.endPlay('Incomplete', BAD, undefined); this.sfx('buzz'); }
             else if (nd < 11 && nd < reach + 3) { this.picks++; this.endPlay('Intercepted!', BAD, undefined, 'turnover'); this.sfx('crash'); this.fx.shake(t, 6); }
             else if (nd < 19) { this.endPlay('Knocked away', BAD); this.sfx('hit'); }
-            else { this.comp++; this.score += 20; this.phase = 'run'; this.phaseAt = t; this.runner = { x: rx, y: ry, vx: 0, boost: 0, spin: 0, arm: 0, armHit: false, react: 0.3 }; this.runs++; this.stick = null; for (const d of this.def) d.stun = 0; this.say('Caught it!', GOOD); this.sfx('coin'); }
+            else { this.comp++; this.phase = 'run'; this.phaseAt = t; this.runner = { x: rx, y: ry, vx: 0, boost: 0, spin: 0, arm: 0, armHit: false, react: 0.3 }; this.runs++; this.stick = null; for (const d of this.def) d.stun = 0; this.say('Caught it!', GOOD); this.sfx('coin'); }
           }
           return;
         }
@@ -182,18 +182,18 @@ export default {
           // Left and right set the sideways speed; it eases in and out so the runner leans into cuts.
           const spinning = rn.spin > 0, sp = RUN * (this.boostLeft > 0 ? 1.6 : 1) * (spinning ? 0.8 : 1) * (1 - 0.4 * this.slowIn());
           rn.vx += (dir * 175 - rn.vx) * Math.min(1, dt * 11);
-          rn.x = clamp(rn.x + rn.vx * dt, 10, W - 10); rn.y += sp * dt * (1 - Math.min(0.2, Math.abs(rn.vx) / 175 * 0.2)); rn.run = (rn.run ?? 0) + sp * dt / 12;
+          rn.x = clamp(rn.x + rn.vx * dt, 10, W - 10); rn.y += sp * dt * (1 - Math.min(0.5, Math.abs(rn.vx) / 175 * 0.5)); rn.run = (rn.run ?? 0) + sp * dt / 12;
           if (rn.y >= GOAL) return this.endPlay('TOUCHDOWN!', GREAT, GOAL);
           // The stiff arm shoves one tackler in front of you or beside you out of the way.
           if (rn.arm > 0 && !rn.armHit) {
             for (const d of this.def) if (!(d.stun > 0) && d.y >= rn.y - 6 && Math.hypot(d.x - rn.x, d.y - rn.y) < 27) {
-              rn.armHit = true; d.stun = 0.9; const dd = Math.hypot(d.x - rn.x, d.y - rn.y) || 1; d.x += (d.x - rn.x) / dd * 22; d.y += 6; this.shoved++; this.score += 30; this.say('Stiff arm!', GREAT); this.sfx('hit'); this.fx.burst(t, rn.x, this.sy(rn.y), ['#ffffff', '#f5c542'], { n: 8, speed: 120 }); break;
+              rn.armHit = true; d.stun = 0.9; const dd = Math.hypot(d.x - rn.x, d.y - rn.y) || 1; d.x += (d.x - rn.x) / dd * 22; d.y += 6; this.shoved++; this.say('Stiff arm!', GREAT); this.sfx('hit'); this.fx.burst(t, rn.x, this.sy(rn.y), ['#ffffff', '#f5c542'], { n: 8, speed: 120 }); break;
             }
           }
           for (const d of this.def) {
             if (d.stun > 0) continue;
             if (Math.hypot(d.x - rn.x, d.y - rn.y) < (this.boostLeft > 0 ? 9 : 13)) {
-              if (spinning) { d.stun = 1.0; this.juked++; this.score += 25; this.say('Juked!', GREAT); this.sfx('boing'); this.fx.burst(t, rn.x, this.sy(rn.y), ['#ffffff', '#7ae0a4'], { n: 8, speed: 120 }); continue; }
+              if (spinning) { d.stun = 1.0; this.juked++; this.say('Juked!', GREAT); this.sfx('boing'); this.fx.burst(t, rn.x, this.sy(rn.y), ['#ffffff', '#7ae0a4'], { n: 8, speed: 120 }); continue; }
               this.sfx('thud'); this.fx.shake(t, 4); this.tackles++; return this.endPlay('Tackled', BAD, rn.y);
             }
           }
@@ -285,12 +285,12 @@ function scene(c, g, level) {
   }
   if (g.now - g.bannerAt < 1.4 && g.banner) { const a = clamp(1.4 - (g.now - g.bannerAt), 0, 1); c.globalAlpha = Math.min(1, a * 2); poly(c, 'rgba(29,27,22,.7)', [[0, 214], [W, 214], [W, 262], [0, 262]]); words(c, g.banner, 180, 250, 34, '#ffd45c', '#1d1b16'); c.globalAlpha = 1; }
   if (g.phase === 'huddle' && g.now > 0.3) words(c, `${ORDINAL[g.dn]} and ${g.gain >= GOAL ? 'goal' : Math.max(1, Math.round((g.gain - g.los) / YD))}`, 180, 150, 26, '#fffaf0', '#1d1b16');
-  words(c, `TD ${g.tds}   Yards ${g.yards}`, 180, 40, 14, '#fffaf0', '#1d1b16');
+  words(c, `TD ${g.tds}   Yards ${g.yards}`, 180, 42, 14, '#fffaf0', '#1d1b16');
   if (g.phase === 'play' || g.phase === 'air') {
     // The pocket clock: five seconds before the rush comes.
     const left = Math.max(0, 5 - g.playTime), danger = left < 1.5;
-    poly(c, 'rgba(29,27,22,.6)', [[120, 52], [240, 52], [240, 62], [120, 62]]); poly(c, left <= 0 ? '#e8412b' : danger ? '#ff9a3c' : '#7ae0a4', [[122, 54], [122 + 116 * (left / 5), 54], [122 + 116 * (left / 5), 60], [122, 60]]);
-    words(c, left <= 0 ? 'RUSH!' : `Rush in ${left.toFixed(1)}`, 180, 76, 12, left <= 0 || danger ? '#ffd45c' : '#fffaf0', '#1d1b16');
+    poly(c, 'rgba(29,27,22,.6)', [[120, 66], [240, 66], [240, 76], [120, 76]]); poly(c, left <= 0 ? '#e8412b' : danger ? '#ff9a3c' : '#7ae0a4', [[122, 68], [122 + 116 * (left / 5), 68], [122 + 116 * (left / 5), 74], [122, 74]]);
+    words(c, left <= 0 ? 'RUSH!' : `Rush in ${left.toFixed(1)}`, 180, 90, 12, left <= 0 || danger ? '#ffd45c' : '#fffaf0', '#1d1b16');
   }
   words(c, level.name, 180, 24, 13, 'rgba(255,250,240,.9)', '#1d1b16');
 }
