@@ -65,7 +65,7 @@ footer button { min-height: 36px; padding: 4px 12px; font-size: 13px; background
 .home { display: inline-flex; align-items: center; min-height: 44px; font-size: 18px; font-weight: 800; text-decoration: none; }
 .gamehead { display: flex; gap: 20px; align-items: flex-start; margin-top: 4px; flex-wrap: wrap; }
 .gamehead canvas { width: min(46vw, 210px); aspect-ratio: 360 / 520; border: 3px solid var(--ink); border-radius: 8px; background: #1d2433; flex: none; }
-.gamehead .text { flex: 1; min-width: 240px; }
+.gamehead .text { flex: 1; min-width: 0; }
 .gamehead h1 { font-size: clamp(40px, 9vw, 64px); border-bottom: 4px solid var(--ink); padding-bottom: 10px; margin-bottom: 12px; }
 .gamehead .blurb { font-size: 18px; margin-bottom: 8px; }
 .gamehead .how { font-weight: 700; margin-bottom: 4px; }

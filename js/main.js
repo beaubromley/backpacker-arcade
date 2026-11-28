@@ -65,8 +65,6 @@ function gamePage(id) {
   const def = GAMES[id];
   if (!def) return home();
   document.title = `${def.title} | ${NAME}`;
-  const thumb = el('canvas', { width: 360, height: 520, ariaHidden: 'true' });
-  later(() => preview(def, thumb), 0);
   const next = Math.max(0, def.levels.findIndex((_, i) => store.stars(id, i) === 0 && store.unlocked(id, i)));
   const target = next === -1 ? 0 : next;
   const levelBox = el('div', { className: 'levels' });
@@ -93,7 +91,7 @@ function gamePage(id) {
   levels(); def.upgrades && shop();
   app.replaceChildren(el('div', { className: 'wrap' }, header('Pick a level and go.'),
     el('a', { className: 'home', href: '#/', style: 'margin-top:10px' }, '← All games'),
-    el('div', { className: 'gamehead' }, thumb, el('div', { className: 'text' },
+    el('div', { className: 'gamehead' }, el('div', { className: 'text' },
       el('h1', {}, def.title), el('p', { className: 'blurb' }, def.blurb), el('p', { className: 'how' }, def.how), el('p', { className: 'keys' }, def.keys ?? ''), playBtn)),
     el('h2', { className: 'section' }, 'Levels', el('small', {}, `${earned(def)} of ${totalOf(def)} stars`)),
     levelBox,
