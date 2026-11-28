@@ -104,7 +104,7 @@ export default {
       },
       update(dt, t) {
         const inp = this.inputs(dt); this.hopWant = false;
-        if (this.tumble) { this.tumbleStep(dt, t); this.camera(dt); return; }
+        if (this.tumble) { this.tumbleStep(dt, t, inp); this.camera(dt); return; }
         const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
         const gh = terrain(this.x, this.z);
         let sp = this.vx * fx + this.vz * fz;
@@ -226,7 +226,8 @@ export default {
         if (backwards) tricks.push(['Backwards', 350]);
         const info = { tricks, air, backwards, hard, flips };
         this.vyLast = 0; this.lastLand = t; this.accP = this.accR = this.accY = 0; this.air = 0;
-        if (Math.max(pe, re) <= 0.3) { this.grounded = true; this.pitch = norm(this.pitch); this.roll = norm(this.roll); this.finish(t, info, 1, false); return; }
+        // Land on your wheels (within the shocks' tolerance) and the truck just takes it. Only a landing on the nose, tail or side bounces.
+        if (Math.max(pe, re) <= tol) { this.grounded = true; this.pitch = norm(this.pitch); this.roll = norm(this.roll); this.finish(t, info, 1, false); return; }
         // Off a little or a lot: bounce. The bigger the miss, the wilder the bounce.
         const miss = Math.max(pe, re), esP = norm(this.pitch - slope), esR = norm(this.roll), kick = clamp(miss, 0.3, 2.4);
         this.tumble = { t: 0, phase: 'bounce', info, bounces: 0, rest: 0 };
@@ -234,12 +235,17 @@ export default {
         this.vy = Math.max(6, -this.vy * 0.4 + 4 * kick); this.wp = (this.lastWp ?? 0) * 0.6 - Math.sin(2 * esP) * 1.8; this.wr = (this.lastWr ?? 0) * 0.6 - Math.sin(2 * esR) * 1.8;
         this.sfx('thud'); this.shake = 0.4; this.puff(this.x, 1, this.z, 10);
       },
-      tumbleStep(dt, t) {
+      tumbleStep(dt, t, inp) {
         const T = this.tumble;
         T.t += dt;
         if (T.phase === 'bounce') {
           this.vy -= GRAV * dt; this.y += this.vy * dt;
           this.pitch += this.wp * dt; this.roll += this.wr * dt;
+          // You can still steer the truck's orientation while it bounces around: line up the wheels and land it.
+          const grab = this.y <= terrain(this.x, this.z) + 0.6 ? 0.55 : 0.9, rate = 6.2 * grab;
+          if (inp.pitch) this.pitch += inp.pitch * rate * dt;
+          if (inp.steer) this.roll += inp.steer * rate * 0.9 * dt;
+          if (inp.spin) this.yaw += (inp.spinDir ?? 1) * 3 * dt;
           let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
           if (Math.abs(nx) > A - EDGE) { nx = Math.sign(nx) * (A - EDGE); this.vx *= -0.4; }
           if (Math.abs(nz) > B - EDGE) { nz = Math.sign(nz) * (B - EDGE); this.vz *= -0.4; }
@@ -259,9 +265,9 @@ export default {
             this.wp += -Math.sin(2 * this.pitch) * k * dt * 0.5; this.wr += -Math.sin(2 * this.roll) * k * dt * 0.5; this.wp *= damp; this.wr *= damp;
             const f = Math.max(0, 1 - 1.3 * dt); this.vx *= f; this.vz *= f;
           } else { this.wp *= 1 - 0.2 * dt; this.wr *= 1 - 0.2 * dt; }
-          const calm = touching && this.vy < 1 && Math.abs(this.wp) < 0.9 && Math.abs(this.wr) < 0.9;
+          const calm = touching && this.vy < 1 && Math.abs(this.wp) < 0.9 && Math.abs(this.wr) < 0.9 && Math.abs(inp.pitch) < 0.25 && Math.abs(inp.steer) < 0.25;
           T.rest = calm ? T.rest + dt : 0;
-          if (T.rest > 0.15 || T.t > 4.5) {
+          if (T.rest > 0.15 || T.t > 6) {
             this.pitch = norm(this.pitch); this.roll = norm(this.roll);
             const up = Math.cos(this.pitch) * Math.cos(this.roll);
             if (up > 0.2) {
@@ -319,7 +325,7 @@ export default {
         this.camY += (this.y * 0.55 - this.camY) * Math.min(1, dt * 3);
         const dist = 48 + speed * 0.1, h = 22 + this.camY * 0.5 + (this.grounded ? 0 : 3), sx = Math.sin(this.camYaw), cz = Math.cos(this.camYaw);
         cam.x = this.x - sx * dist; cam.z = this.z - cz * dist; cam.y = h + this.camY;
-        cam.yaw = this.camYaw; cam.pitch = Math.atan2(cam.y - (this.y * 0.6 + 7), dist) * 0.98; cam.f = lerp(cam.f, 300 + (this.nitro < this.tank && this.nitro > 0 ? 28 : 0) + Math.min(28, speed * 0.2), Math.min(1, dt * 4));
+        cam.yaw = this.camYaw; cam.pitch = Math.atan2(cam.y - (this.y * 0.93 + 7), dist) * 0.98; cam.f = lerp(cam.f, 300 + (this.nitro < this.tank && this.nitro > 0 ? 28 : 0) + Math.min(28, speed * 0.2), Math.min(1, dt * 4));
         cam.cy = 210;
       },
       draw(c) { scene(c, this, level); },
@@ -382,11 +388,11 @@ function scene(c, g, level) {
   const ground = new Scene3D(cam);
   const GX = A + APRON, GZ = B + APRON;
   for (let tx = -Math.ceil(GX / 34) * 34; tx < GX; tx += 34) for (let tz = -Math.ceil(GZ / 34) * 34; tz < GZ; tz += 34) {
-    if (Math.hypot(tx + 17 - g.x, tz + 17 - g.z) > 340) continue;
+    if (Math.hypot(tx + 17 - g.x, tz + 17 - g.z) > 430) continue;
     const k = ((Math.floor(tx / 34) * 7 + Math.floor(tz / 34) * 13) % 5 + 5) % 5, inside = tx + 34 <= A && tx >= -A && tz + 34 <= B && tz >= -B;
     ground.face([[tx, 0, tz], [tx + 34, 0, tz], [tx + 34, 0, tz + 34], [tx, 0, tz + 34]], inside ? ['#a8794b', '#b0804f', '#a07245', '#b38453', '#9c6e42'][k] : ['#8b8f98', '#838790', '#91959e', '#868a93', '#7d818a'][k]);
   }
-  for (let z = -B + 20; z < B; z += 60) ground.face([[-A, 0.05, z], [A, 0.05, z], [A, 0.05, z + 1.2], [-A, 0.05, z + 1.2]], '#d9b88a');
+  for (let z = -B + 20; z < B; z += 60) for (let x = -A; x < A; x += 34) if (Math.hypot(x + 17 - g.x, z - g.z) < 430) ground.face([[x, 0.05, z], [x + 34.5, 0.05, z], [x + 34.5, 0.05, z + 1.2], [x, 0.05, z + 1.2]], '#d9b88a');
   ground.flush(c);
   // Walls, stands and light towers.
   const cs = Math.sin(cam.yaw), cc = Math.cos(cam.yaw);
@@ -424,5 +430,5 @@ function scene(c, g, level) {
     if (!g.grounded) { words(c, 'DIVE', s.x0, s.y0 - 62, 12, '#fffaf0', '#1d1b16'); words(c, 'TIP BACK', s.x0, s.y0 + 72, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 - 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 + 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); }
   } else if (g.now < 9) words(c, g.grounded ? 'Touch anywhere and drag to steer' : 'Touch and drag to flip and roll', 150, 330, 15, '#fffaf0', '#1d1b16');
   if ([...g.pad].some(n => n[0] === 'n')) words(c, 'NITRO!', 180, 400, 22, '#ffd45c', '#1d1b16');
-  if (!g.grounded && g.now > 1 && g.now < 45 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', 180, 300, 14, 'rgba(255,250,240,.92)', '#1d1b16');
+  if (g.tumble?.phase === 'bounce') words(c, 'Steer to land on your wheels!', 180, 300, 15, '#ffd45c', '#1d1b16'); else if (!g.grounded && g.now > 1 && g.now < 45 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', 180, 300, 14, 'rgba(255,250,240,.92)', '#1d1b16');
 }

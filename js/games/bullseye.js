@@ -58,7 +58,7 @@ export default {
 
 function scene(c, g, level) {
   const t = g.now;
-  sky(c, '#7fc4ee', '#eef8ff', 330); gem(c, '#fff3b0', 300, 70, 26, 26, { sides: 12, depth: 0.1 });
+  sky(c, '#7fc4ee', '#eef8ff', 330); gem(c, '#fff3b0', 310, 96, 24, 24, { sides: 12, depth: 0.1 });
   for (let i = 0; i < 3; i++) cloud(c, ((i * 170 + t * 8) % 520) - 80, 60 + i * 40, 1 - i * 0.2);
   ridge(c, '#9fc9a8', 330, 80, 20, 150, 340); ridge(c, '#6fa97e', 346, 56, 90, 110, 360);
   for (let i = 0; i < 5; i++) pine(c, 30 + i * 80, 340, 0.8 + (i % 2) * 0.2, i % 2 ? '#3d8a55' : '#4a9a5c');
@@ -69,9 +69,18 @@ function scene(c, g, level) {
   gem(c, '#d9c07a', cx, TY, R + 8, R + 8, { sides: 20, depth: 0.1 });
   RINGS.forEach(([col, _], i) => gem(c, col, cx, TY, R * (1 - i * 0.1), R * (1 - i * 0.1), { sides: 20, depth: 0.08, turn: 0.1 }));
   for (const s of g.shots) { const x = s.x + (g.tgt - s.off); beam(c, '#8a5f3c', x, s.y, x + 14, s.y + 22, 2.2, 2.2); poly(c, '#e8412b', [[x + 12, s.y + 20], [x + 17, s.y + 19], [x + 15, s.y + 25]]); poly(c, '#ffffff', [[x + 10, s.y + 17], [x + 14, s.y + 16], [x + 13, s.y + 21]]); gem(c, '#4a4f5c', x, s.y, 2, 2, { sides: 5, depth: 0 }); }
-  // Wind flag.
-  const w = g.windNow; beam(c, '#cfd5df', 330, 400, 330, 340, 4, 4); poly(c, '#e8412b', [[330, 342], [330 + w * 14 + (w >= 0 ? 12 : -12), 346 + Math.sin(t * 8) * 2], [330, 354]]);
-  words(c, level.wind ? `Wind ${Math.abs(w).toFixed(1)} ${w < 0 ? '<' : '>'}` : 'No wind', 330, 424, 13, '#fffaf0', '#1d1b16');
+  // Wind gauge across the top: the arrow points the way the wind pushes your arrow, and gets longer as it gets stronger.
+  {
+    const w = g.windNow, y = 29, cx0 = 208, flap = Math.sin(t * 9) * 1.5;
+    c.fillStyle = 'rgba(29,27,22,.62)'; c.beginPath(); c.roundRect(52, 10, 256, 40, 10); c.fill();
+    words(c, level.wind ? `WIND ${Math.abs(w).toFixed(1)}` : 'NO WIND', 100, y + 5, 13, '#fffaf0');
+    c.strokeStyle = 'rgba(255,250,240,.55)'; c.lineWidth = 2; c.beginPath(); c.moveTo(cx0, y - 12); c.lineTo(cx0, y + 12); c.stroke();
+    if (level.wind && Math.abs(w) > 0.05) {
+      const dir = Math.sign(w), tip = cx0 + w * 28, head = 9 + flap;
+      beam(c, '#ffd45c', cx0, y, tip - dir * head, y, 6, 6);
+      poly(c, '#ffd45c', [[tip, y], [tip - dir * head, y - 9], [tip - dir * head, y + 9]]);
+    }
+  }
   // Arrow in flight.
   const f = g.inFlight;
   if (f) { const u = clamp((t - f.t0) / f.dur, 0, 1), x = lerp(f.sx, f.tx, u), y = lerp(f.sy, f.ty, u) - Math.sin(u * Math.PI) * 28, s = lerp(1.3, 0.5, u); beam(c, '#8a5f3c', x, y, x - (f.tx - f.sx) * 0.04 * s, y + 28 * s, 3, 3); poly(c, '#e8412b', [[x - 3, y + 24 * s], [x + 3, y + 24 * s], [x, y + 32 * s]]); }
