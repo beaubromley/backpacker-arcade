@@ -1,5 +1,5 @@
 // Rex Run: a dinosaur outruns a wall of doom. Jump rocks, duck under flyers, dodge meteors, grab eggs.
-import { shade, poly, gem, beam, sky, ridge, cloud, pine, shadow, words } from '../lowpoly.js';
+import { shade, poly, gem, beam, limb, sky, ridge, cloud, pine, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
 
 const GROUND = 400, DX = 96, GRAV = 1900;
@@ -130,12 +130,15 @@ export default {
 function dino(c, g, y) {
   const duck = g.duck && g.y === 0 && !g.falling, running = g.y === 0 && !g.falling, ph = g.run, blink = g.flash > 0 && Math.floor(g.now * 14) % 2;
   if (blink) return;
-  c.save(); c.translate(DX, y);
+  const bob = running ? Math.abs(Math.sin(ph)) * 2.4 : 0, wag = Math.sin(g.now * 10) * (running ? 3.2 : 1.2);
+  c.save(); c.translate(DX, y - bob);
   if (g.falling) c.rotate(Math.min(1.2, g.falling * 3));
   const lean = duck ? 0.35 : running ? 0 : clamp(-g.vy / 2200, -0.2, 0.2), skin = '#43a65a';
   c.rotate(lean);
   // Tail, legs, body, head.
-  poly(c, shade(skin, -0.2), [[-6, -26], [-38, -20 + (duck ? 4 : 0)], [-8, -12]]); poly(c, shade(skin, 0.1), [[-6, -26], [-30, -24], [-38, -20]]);
+  const td = duck ? 4 : 0;
+  poly(c, shade(skin, -0.2), [[-6, -26], [-23, -24 + td + wag * 0.4], [-23, -16 + td + wag * 0.4], [-8, -12]]); poly(c, shade(skin, 0.08), [[-6, -26], [-23, -24 + td + wag * 0.4], [-14, -29 + td]]);
+  poly(c, shade(skin, -0.28), [[-23, -24 + td + wag * 0.4], [-40, -21 + td + wag], [-23, -16 + td + wag * 0.4]]); poly(c, shade(skin, 0.02), [[-23, -24 + td + wag * 0.4], [-40, -21 + td + wag], [-30, -25 + td + wag * 0.5]]);
   for (const side of [0, Math.PI]) {
     const sw = running ? Math.sin(ph + side) : 0.5 - side / 6, lift = running ? Math.max(0, Math.cos(ph + side)) * 7 : 6;
     const fx = sw * 11, fy = -lift;
@@ -145,6 +148,7 @@ function dino(c, g, y) {
   gem(c, skin, 0, bodyY, 19, duck ? 11 : 15, { sides: 9 });
   gem(c, '#e8d28a', 4, bodyY + 5, 11, 7, { sides: 7, depth: 0.2 });
   for (let k = 0; k < 3; k++) poly(c, '#2f7a42', [[-12 + k * 9, bodyY - 12 + (duck ? 4 : 0)], [-8 + k * 9, bodyY - 20 + (duck ? 4 : 0)], [-4 + k * 9, bodyY - 12 + (duck ? 4 : 0)]]);
+  limb(c, shade(skin, -0.1), 10, bodyY + 3, 15, bodyY + 8 + Math.sin(ph * 2) * 1.5, 19 + Math.sin(ph * 2) * 2, bodyY + 5, 4.4, 3.6, 3);
   const hy = duck ? -22 : -44, hx = duck ? 22 : 14;
   beam(c, skin, 8, bodyY - 4, hx, hy + 6, 11, 10);
   gem(c, skin, hx + 6, hy, 14, 10.5, { sides: 8 }); poly(c, shade(skin, -0.2), [[hx + 4, hy + 4], [hx + 21, hy + 3], [hx + 20, hy + 9], [hx + 5, hy + 10]]);

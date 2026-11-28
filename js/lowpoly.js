@@ -22,6 +22,7 @@ export function poly(c, color, points) {
 }
 // A faceted rounded body: triangles from a raised middle out to the rim, each lit by which way it faces.
 export function gem(c, color, x, y, rx, ry = rx, { sides = 9, turn = 0.3, depth = 0.34 } = {}) {
+  sides = Math.max(sides, Math.min(16, Math.round(5 + Math.max(rx, ry) / 3.2)));
   const rim = Array.from({ length: sides }, (_, i) => {
     const a = turn + i / sides * Math.PI * 2;
     return [x + Math.cos(a) * rx, y + Math.sin(a) * ry];
@@ -39,13 +40,26 @@ export function block(c, color, x, y, w, h, d = 10) {
   poly(c, color, [[x, y], [x + w, y], [x + w, y + h]]);
   poly(c, shade(color, 0.06), [[x, y], [x + w, y + h], [x, y + h]]);
 }
-// A tapered limb or post from one point to another, lit along one side.
-export function beam(c, color, x1, y1, x2, y2, w1, w2 = w1) {
+// A tapered limb or post from one point to another, lit along one side, with rounded ends so that
+// neighbouring segments (an upper arm and a forearm, a thigh and a shin) always join without a gap.
+export function beam(c, color, x1, y1, x2, y2, w1, w2 = w1, caps = true) {
   const len = Math.hypot(x2 - x1, y2 - y1) || 1;
   let nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
   if (nx * LIGHT[0] + ny * LIGHT[1] < 0) { nx = -nx; ny = -ny; }
+  if (caps) { cap(c, color, x1, y1, w1 / 2, nx, ny); cap(c, color, x2, y2, w2 / 2, nx, ny); }
   poly(c, shade(color, 0.14), [[x1 + nx * w1 / 2, y1 + ny * w1 / 2], [x2 + nx * w2 / 2, y2 + ny * w2 / 2], [x2, y2], [x1, y1]]);
   poly(c, shade(color, -0.18), [[x1, y1], [x2, y2], [x2 - nx * w2 / 2, y2 - ny * w2 / 2], [x1 - nx * w1 / 2, y1 - ny * w1 / 2]]);
+}
+// A round joint, lit half and shaded half to match the limb it caps.
+function cap(c, color, x, y, r, nx, ny) {
+  if (r < 0.6) return;
+  const a = Math.atan2(ny, nx);
+  c.fillStyle = shade(color, 0.14); c.beginPath(); c.arc(x, y, r, a - Math.PI / 2, a + Math.PI / 2); c.fill();
+  c.fillStyle = shade(color, -0.18); c.beginPath(); c.arc(x, y, r, a + Math.PI / 2, a + Math.PI * 1.5); c.fill();
+}
+// A two-bone limb: upper and lower segments meeting at a round joint. Pass the joint (knee or elbow) position.
+export function limb(c, color, x0, y0, jx, jy, x1, y1, w0, wj, w1) {
+  beam(c, color, x0, y0, jx, jy, w0, wj); beam(c, color, jx, jy, x1, y1, wj, w1);
 }
 export function pine(c, x, y, s, color = '#3d7a55', snow = false) {
   beam(c, '#7a5236', x, y + 12 * s, x, y - 2 * s, 7 * s);

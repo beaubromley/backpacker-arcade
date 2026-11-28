@@ -162,10 +162,12 @@ export default {
 function player(c, x, y, team, run, face = -Math.PI / 2, ball = false, s = 1) {
   const [jersey, trim] = TEAMS[team], sw = Math.sin(run) * 4 * s;
   shadow(c, x, y + 9 * s, 9 * s, 3 * s, 0.22);
-  beam(c, '#2a2f3d', x - 3 * s, y + 2 * s, x - 3 * s + sw, y + 10 * s, 4 * s, 3 * s); beam(c, '#2a2f3d', x + 3 * s, y + 2 * s, x + 3 * s - sw, y + 10 * s, 4 * s, 3 * s);
+  beam(c, '#2a2f3d', x - 3 * s, y + 2 * s, x - 3 * s, y + 6 * s + sw * 0.5, 4.4 * s, 3.6 * s); beam(c, '#2a2f3d', x - 3 * s, y + 6 * s + sw * 0.5, x - 3.4 * s, y + 10 * s + sw, 3.6 * s, 3 * s);
+  beam(c, '#2a2f3d', x + 3 * s, y + 2 * s, x + 3 * s, y + 6 * s - sw * 0.5, 4.4 * s, 3.6 * s); beam(c, '#2a2f3d', x + 3 * s, y + 6 * s - sw * 0.5, x + 3.4 * s, y + 10 * s - sw, 3.6 * s, 3 * s);
   gem(c, jersey, x, y - 2 * s, 8.5 * s, 8 * s, { sides: 7, depth: 0.25 });
   poly(c, trim, [[x - 7 * s, y - 2 * s], [x + 7 * s, y - 2 * s], [x + 6 * s, y + 1 * s], [x - 6 * s, y + 1 * s]]);
-  beam(c, '#e0b08a', x - 8 * s, y - 4 * s, x - 10 * s - sw * 0.5, y + 2 * s, 3 * s, 3 * s); beam(c, '#e0b08a', x + 8 * s, y - 4 * s, x + 10 * s + sw * 0.5, y + 2 * s, 3 * s, 3 * s);
+  beam(c, '#e0b08a', x - 8 * s, y - 4 * s, x - 10 * s, y - 1 * s - sw * 0.5, 3.2 * s, 2.8 * s); beam(c, '#e0b08a', x - 10 * s, y - 1 * s - sw * 0.5, x - 10.5 * s, y + 3 * s - sw, 2.8 * s, 2.6 * s);
+  beam(c, '#e0b08a', x + 8 * s, y - 4 * s, x + 10 * s, y - 1 * s + sw * 0.5, 3.2 * s, 2.8 * s); beam(c, '#e0b08a', x + 10 * s, y - 1 * s + sw * 0.5, x + 10.5 * s, y + 3 * s + sw, 2.8 * s, 2.6 * s);
   gem(c, shade(jersey, -0.15), x, y - 10 * s, 6 * s, 6 * s, { sides: 8, depth: 0.3 });
   poly(c, '#d8dde6', [[x - 4 * s, y - 9 * s], [x + 4 * s, y - 9 * s], [x + 3 * s, y - 6 * s], [x - 3 * s, y - 6 * s]]);
   if (ball) { gem(c, '#8a4f2a', x + 6 * s, y - 6 * s, 5 * s, 3.4 * s, { sides: 6, depth: 0.3 }); }

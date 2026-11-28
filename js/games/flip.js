@@ -1,5 +1,5 @@
 // Flip Zone: bounce on a trampoline, build height with well-timed pumps, then tuck into backflips and stick the landing.
-import { shade, poly, gem, beam, gradient, sky, cloud, shadow, words, pine } from '../lowpoly.js';
+import { shade, poly, gem, beam, limb, gradient, sky, cloud, shadow, words, pine } from '../lowpoly.js';
 import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
 
 const MAT_Y = 410, GRAV = 1500, CX = 180;
@@ -43,6 +43,7 @@ export default {
       update(dt, t) {
         const flip = this.holding || this.keys.has('ArrowRight') || this.keys.has('KeyX') || this.keys.has('KeyD') || this.keys.has('ArrowUp');
         this.crowd = Math.max(0, this.crowd - dt);
+        this.tuckAmt = (this.tuckAmt ?? 0) + (((flip && !this.onMat && this.h > 12) ? 1 : 0) - (this.tuckAmt ?? 0)) * Math.min(1, dt * 13);
         if (this.fall > 0) { // wiped out: a moment on the mat
           this.fall -= dt; this.dip = Math.max(0, this.dip - 40 * dt);
           if (this.fall <= 0) { this.fall = 0; this.vy = 500; this.onMat = false; this.h = 1; this.a = 0; this.w = 0; this.rot = 0; this.apex = 0; }
@@ -101,21 +102,20 @@ export default {
 
 function kid(c, g, x, y) {
   // Feet at (x, y), drawn rotated about the middle of the body. Tucked while the flip is held.
-  const tuck = !g.onMat && g.w > 3 ? 1 : 0, skin = '#e8b58e', shirt = '#e0508a', pants = '#2f5d8c';
+  const tuck = g.tuckAmt ?? 0, skin = '#e8b58e', shirt = '#e0508a', pants = '#2f5d8c';
   c.save(); c.translate(x, y - 26); c.rotate(-g.a); c.translate(0, 26);
-  const open = g.onMat ? 0 : 1 - tuck;
   // Backpack (it is a backpacker arcade).
   poly(c, '#d9822b', [[-17, -40], [-8, -42], [-8, -18], [-16, -20]]); poly(c, '#b8681c', [[-17, -40], [-8, -42], [-8, -36], [-17, -34]]);
   // Legs.
-  const knee = tuck ? 16 : 0;
-  beam(c, pants, -4, -20, -6 + knee * 0.2, -9 + knee * 0.1, 8, 7); beam(c, pants, -6 + knee * 0.2, -9 + knee * 0.1, -3 + knee, tuck ? -14 : 0, 7, 6);
-  beam(c, pants, 4, -20, 6 + knee * 0.3, -9 + knee * 0.1, 8, 7); beam(c, pants, 6 + knee * 0.3, -9 + knee * 0.1, 6 + knee, tuck ? -12 : 0, 7, 6);
-  gem(c, '#ffffff', -3 + knee, tuck ? -14 : 1, 5, 3.5, { sides: 6, depth: 0.1 }); gem(c, '#ffffff', 7 + knee, tuck ? -12 : 1, 5, 3.5, { sides: 6, depth: 0.1 });
+  const knee = 16 * tuck, foot = -14 * tuck, lerpv = (a, b) => a + (b - a) * tuck;
+  beam(c, pants, -4, -20, -6 + knee * 0.2, -9 + knee * 0.1, 8, 7); beam(c, pants, -6 + knee * 0.2, -9 + knee * 0.1, -3 + knee, foot, 7, 6);
+  beam(c, pants, 4, -20, 6 + knee * 0.3, -9 + knee * 0.1, 8, 7); beam(c, pants, 6 + knee * 0.3, -9 + knee * 0.1, 6 + knee, foot * 0.86, 7, 6);
+  gem(c, '#ffffff', -3 + knee, foot + (1 - tuck), 5, 3.5, { sides: 6, depth: 0.1 }); gem(c, '#ffffff', 7 + knee, foot * 0.86 + (1 - tuck), 5, 3.5, { sides: 6, depth: 0.1 });
   // Body, arms, head.
   gem(c, shirt, 0, -30, 10, 13, { sides: 8, depth: 0.25 }); poly(c, '#ffffff', [[-9, -26], [9, -26], [8, -22], [-8, -22]]);
-  const ax = tuck ? 12 : 8, ay = tuck ? -16 : -50 + (g.onMat ? 28 : 0);
-  beam(c, skin, 6, -36, ax, tuck ? -22 : ay + 10, 5, 4); beam(c, skin, -6, -36, tuck ? 10 : -ax, tuck ? -22 : ay + 10, 5, 4);
-  const hy = tuck ? -34 : -48;
+  const armUp = g.onMat ? -22 : -40, swing = Math.sin(g.now * 6) * 3 * (1 - tuck);
+  limb(c, skin, 6, -36, lerpv(11, 13), lerpv(armUp + 8 + swing, -26), lerpv(8, 12), lerpv(armUp + swing, -22), 5, 4.4, 4); limb(c, skin, -6, -36, lerpv(-11, 9), lerpv(armUp + 8 - swing, -26), lerpv(-8, 10), lerpv(armUp - swing, -22), 5, 4.4, 4);
+  const hy = lerpv(-48, -34);
   gem(c, skin, 4, hy, 8.5, 9, { sides: 9, depth: 0.2 });
   poly(c, '#5a3a24', [[-4, hy - 4], [12, hy - 9], [13, hy - 3], [-3, hy]]); poly(c, '#c8412b', [[-4, hy - 2], [13, hy - 5], [13, hy - 2], [-4, hy + 1]]);
   gem(c, '#1d2433', 9, hy - 0.5, 1.4, 1.6, { sides: 6, depth: 0 });
