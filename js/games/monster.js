@@ -2,6 +2,7 @@
 import { shade, poly, gem, gradient, words } from '../lowpoly.js';
 import { makeCamera, project, Scene3D, box, wheel, wedge, xform } from '../mesh.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
+import { halves } from '../halves.js';
 
 const TAU = Math.PI * 2, GRAV = 34, A = 200, B = 300, WALL = 6;
 const norm = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
@@ -11,7 +12,7 @@ const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea']
 export default {
   id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
   blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
-  how: 'Drag left and right to steer. In the air, drag up to dive forward and down to tip back, left and right to roll. Tap HOP, hold BRAKE to drift, hold NITRO to blast.',
+  how: 'Hold the left or right half of the screen to steer. Tap to hop, drag down to brake and drift, hold a second finger for nitro. In the air, drag up to dive forward and down to tip back; the halves roll you.',
   keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
   levels: [
     { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [4000, 9000, 15000] },
@@ -72,26 +73,35 @@ export default {
       x: 0, z: -B + 60, y: 0, yaw: 0, vx: 0, vz: 0, vy: 0, pitch: 0, roll: 0, grounded: true, air: 0, accP: 0, accR: 0, accY: 0, wreck: 0, nitro: tank, tank, combo: 1, comboAt: -9, crushed: 0, flips: 0, drift: 0, driftPts: 0,
       susp: [0, 0, 0, 0], spin: 0, steerVis: 0, cam: makeCamera(), camYaw: 0, camY: 8, dust: [], pad: new Set(), stick: null, hopWant: false, ovr: null, shake: 0, lastLand: -9, speedNow: 0, fov: 300,
       hud() { return `Combo x${this.combo}`; },
+      // One finger: hold the left or right half to steer (and roll in the air). A quick tap hops. Drag down to brake on the
+      // ground, or up and down to flip in the air. A second finger anywhere is nitro.
       down(x, y, id) {
-        if (y > 452) { if (x < 120) this.pad.add('brake:' + id); else if (x > 240) this.pad.add('nitro:' + id); else this.hopWant = true; return; }
-        this.stick = { id, x0: x, y0: y, x, y };
+        if (this.stick) { this.pad.add('nitro:' + id); return; }
+        this.stick = { id, x0: x, y0: y, x, y, t0: this.now };
       },
       move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
-      up(x, y, from, id) { if (this.stick && this.stick.id === id) this.stick = null; this.pad.delete('brake:' + id); this.pad.delete('nitro:' + id); },
+      up(x, y, from, id) {
+        const s = this.stick;
+        if (s && s.id === id) { if (Math.hypot(s.x - s.x0, s.y - s.y0) < 14 && this.now - s.t0 < 0.22) this.hopWant = true; this.stick = null; }
+        this.pad.delete('nitro:' + id);
+      },
       key(code, on) { if (on && code === 'KeyZ') this.hopWant = true; },
       lock() { this.gems = Math.floor(this.score / 150); },
-      inputs() {
+      inputs(dt = 1 / 120) {
         const k = this.keys, s = this.stick;
         let steer = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
         // Flight-stick style: up sends the nose down, down tips it back.
         let pitch = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
-        let brake = k.has('ArrowDown') || k.has('KeyS') || [...this.pad].some(p => p.startsWith('brake')), nitro = k.has('Space') || [...this.pad].some(p => p.startsWith('nitro'));
-        if (s) { steer += clamp((s.x - s.x0) / 45, -1, 1); pitch += clamp((s.y - s.y0) / 45, -1, 1); }
+        let brake = k.has('ArrowDown') || k.has('KeyS'), nitro = k.has('Space') || this.pad.size > 0;
+        // Touch steering eases in and out so a held half turns smoothly.
+        this.ts = (this.ts ?? 0) + ((s ? (s.x < W / 2 ? -1 : 1) : 0) - (this.ts ?? 0)) * Math.min(1, dt * 9);
+        steer += this.ts;
+        if (s) { const dy = s.y - s.y0; if (this.grounded) { if (dy > 32) brake = true; } else pitch += clamp(dy / 45, -1, 1); }
         const o = { steer: clamp(steer, -1, 1), pitch: clamp(pitch, -1, 1), brake, nitro, spin: k.has('KeyX') ? 1 : 0, hop: this.hopWant };
         return this.ovr ? { ...o, ...this.ovr } : o;
       },
       update(dt, t) {
-        const inp = this.inputs(); this.hopWant = false;
+        const inp = this.inputs(dt); this.hopWant = false;
         if (this.wreck > 0) { this.wreckStep(dt); this.camera(dt); return; }
         const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
         const gh = terrain(this.x, this.z);
@@ -263,9 +273,8 @@ function scene(c, g, level) {
   // HUD: nitro, speed and the on-screen buttons.
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 12, 120, 9); c.fillStyle = '#4aa0dc'; c.fillRect(20, 12, 120 * g.nitro / g.tank, 9); words(c, 'NITRO', 80, 36, 11, '#fffaf0', '#1d1b16');
   words(c, `${Math.round(g.speedNow * 1.6)} km/h`, 300, 24, 15, '#fffaf0', '#1d1b16');
-  const pad = (x, w, label, on) => { c.globalAlpha = on ? 0.9 : 0.4; poly(c, on ? '#f5c542' : '#1d1b16', [[x, 462], [x + w, 462], [x + w, 510], [x, 510]]); c.globalAlpha = 1; words(c, label, x + w / 2, 492, 15, on ? '#1d1b16' : '#fffaf0'); };
-  pad(10, 100, 'BRAKE', [...g.pad].some(p => p.startsWith('brake'))); pad(130, 100, 'HOP', false); pad(250, 100, 'NITRO', [...g.pad].some(p => p.startsWith('nitro')));
-  if (g.stick) { c.globalAlpha = 0.5; c.strokeStyle = '#fffaf0'; c.lineWidth = 3; c.beginPath(); c.arc(g.stick.x0, g.stick.y0, 30, 0, 7); c.stroke(); c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(clamp(g.stick.x, g.stick.x0 - 45, g.stick.x0 + 45), clamp(g.stick.y, g.stick.y0 - 45, g.stick.y0 + 45), 13, 0, 7); c.fill(); c.globalAlpha = 1; }
-  else if (g.now < 8) words(c, 'Drag left and right to steer', 180, 440, 15, '#fffaf0', '#1d1b16');
+  const side = g.stick ? (g.stick.x < W / 2 ? -1 : 1) : 0;
+  halves(c, g.now, g.grounded ? 'STEER LEFT' : 'ROLL LEFT', g.grounded ? 'STEER RIGHT' : 'ROLL RIGHT', side < 0, side > 0, 'Tap: hop    Drag down: brake    Second finger: nitro');
+  if (g.pad.size) words(c, 'NITRO!', 180, 440, 20, '#ffd45c', '#1d1b16');
   if (!g.grounded && g.now > 1) words(c, 'Up: dive forward. Down: tip back. Sideways: roll.', 180, 120, 15, 'rgba(255,250,240,.9)', '#1d1b16');
 }

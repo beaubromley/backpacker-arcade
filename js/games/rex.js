@@ -1,6 +1,7 @@
 // Rex Run: a dinosaur outruns a wall of doom. Jump rocks, duck under flyers, dodge meteors, grab eggs.
 import { shade, poly, gem, beam, limb, sky, ridge, cloud, pine, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
+import { halves } from '../halves.js';
 
 const GROUND = 400, DX = 96, GRAV = 1900;
 const THEMES = {
@@ -14,7 +15,7 @@ const THEMES = {
 export default {
   id: 'rex', title: 'Rex Run', tag: 'Action', color: '#2f6b43', deep: true, tapKey: false,
   blurb: 'A meteor shower is coming. Run for your life, grab eggs, and keep ahead of the doom wall.',
-  how: 'Tap to jump (hold for a higher jump). Hold the left side to duck. Eggs push the wall back.',
+  how: 'Tap the right half to jump (hold for a higher jump). Hold the left half to duck. Eggs push the wall back.',
   keys: 'Space or up arrow to jump, down arrow to duck.',
   levels: [
     { name: 'Jungle Trail', theme: 'jungle', length: 7500, v0: 250, accel: 3.5, wall: 0.96, rocks: 1, flyers: 0, pits: 0.1, meteors: 0, stars: [1400, 2500, 3300] },
@@ -58,8 +59,8 @@ export default {
       pct() { return Math.round(100 * clamp(this.d / level.length, 0, 1)); },
       hud() { return `${this.pct()}%  Eggs ${this.count}`; },
       wantJump() { if (this.y === 0 && !this.falling) { this.vy = jumpV; this.sfx('jump'); } this.jumpHeld = true; },
-      down(px) { if (px < W * 0.33) this.ptr = -1; else { this.ptr = 1; this.wantJump(); } },
-      up() { this.ptr = 0; this.jumpHeld = false; },
+      down(px) { if (px < W / 2) this.ptr = -1; else this.wantJump(); },
+      up(x, y, from) { if (from.x < W / 2) this.ptr = 0; else this.jumpHeld = false; },
       key(code, down) {
         if (['Space', 'ArrowUp', 'KeyW'].includes(code)) { if (down) this.wantJump(); else this.jumpHeld = false; }
       },
@@ -207,6 +208,6 @@ function scene(c, g, level) {
     if (g.lead < 110) { c.globalAlpha = (110 - g.lead) / 220 + 0.1 * Math.sin(g.now * 14); c.fillStyle = '#e8412b'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; words(c, 'Run!', 180, 150, 36, '#fffaf0', '#7a1f1a'); }
   }
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 8, W - 40, 6); c.fillStyle = '#f5c542'; c.fillRect(20, 8, (W - 40) * clamp(g.d / level.length, 0, 1), 6);
-  if (g.now < 6) { c.globalAlpha = clamp(6 - g.now, 0, 1); words(c, 'Tap to jump. Hold left to duck.', 180, 470, 16, '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
+  halves(c, g.now, 'HOLD: DUCK', 'TAP: JUMP', g.ptr < 0, g.jumpHeld);
 }
 function pitInRange(g, wx) { for (const o of g.obs) { if (o.k === 'pit' && wx >= o.x && wx < o.x + o.w) return true; if (o.x > wx + 20) break; } return false; }

@@ -1,6 +1,7 @@
 // Flip Zone: bounce on a trampoline, build height with well-timed pumps, then tuck into backflips and stick the landing.
 import { shade, poly, gem, beam, limb, gradient, sky, cloud, shadow, words, pine } from '../lowpoly.js';
 import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
+import { halves } from '../halves.js';
 
 const MAT_Y = 410, GRAV = 1500, CX = 180;
 const TAU = Math.PI * 2;
@@ -168,8 +169,7 @@ function scene(c, g, level) {
   // Height meter, judges' card and pump timing hint.
   poly(c, 'rgba(29,27,22,.5)', [[330, 60], [342, 60], [342, 400], [330, 400]]); const hm = clamp((g.h + (g.onMat ? 0 : 0)) / 340, 0, 1); poly(c, '#f5c542', [[331, 400 - 340 * hm], [341, 400 - 340 * hm], [341, 400], [331, 400]]);
   if (g.card && t - g.cardAt < 1.5) { c.globalAlpha = clamp(1.5 - (t - g.cardAt), 0, 1); words(c, g.card.text, 180, 110, 22, g.card.q === 3 ? '#ffd45c' : '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
-  c.globalAlpha = 0.9; poly(c, 'rgba(29,27,22,.65)', [[10, 478], [W / 2 - 6, 478], [W / 2 - 6, 512], [10, 512]]); poly(c, g.holding ? '#f5c542' : 'rgba(29,27,22,.65)', [[W / 2 + 6, 478], [W - 10, 478], [W - 10, 512], [W / 2 + 6, 512]]); c.globalAlpha = 1;
-  words(c, 'TAP: PUMP', 90, 501, 16, '#fffaf0'); words(c, 'HOLD: FLIP', 270, 501, 16, g.holding ? '#1d1b16' : '#fffaf0');
+  halves(c, t, 'TAP: PUMP', 'HOLD: FLIP', t - g.pressAt < 0.18, g.holding);
   if (g.onMat && !g.fall) { const u = clamp(g.matT / 0.2, 0, 1); if (u < 1) { c.globalAlpha = 0.9; c.lineWidth = 3; c.strokeStyle = '#7ae0a4'; c.beginPath(); c.arc(CX, mat - 40, 34 - u * 22, 0, 7); c.stroke(); c.globalAlpha = 1; } }
   words(c, `Flips ${g.flips}  Combo x${g.combo + 1}`, 180, 34, 15, '#fffaf0', '#1d1b16');
 }

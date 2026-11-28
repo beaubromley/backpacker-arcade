@@ -1,6 +1,7 @@
 // Claw Grab: line up the claw over a prize, drop it, and carry the prize to the chute. Grip is never perfect.
 import { shade, poly, gem, beam, shadow, words, star as starPoly } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
+import { halves } from '../halves.js';
 
 const RAIL = 70, CHUTE_X = 54, FLOOR = 438, LEFT = 22, RIGHT = 338;
 const KINDS = [
@@ -11,8 +12,8 @@ const KINDS = [
 export default {
   id: 'claw', title: 'Claw Grab', tag: 'Skill', color: '#b47ad9', tapKey: false,
   blurb: 'A claw machine with plush prizes. Big ones are tricky and the golden stars are worth the most.',
-  how: 'Slide to move the claw. Tap DROP when it is over a prize. Bring it to the chute on the left.',
-  keys: 'Left and right arrows to move, space or down arrow to drop.',
+  how: 'Hold the left or right half of the screen to slide the claw. Tap both halves together (or double tap) to drop it. Bring the prize to the chute on the left.',
+  keys: 'Left and right arrows to move, space or down arrow to drop. With a mouse, double-click to drop.',
   levels: [
     { name: 'Corner Store', drops: 7, grip: 1.0, sway: 0, prizes: 18, seconds: 80, stars: [60, 120, 190] },
     { name: 'Arcade Alley', drops: 7, grip: 0.92, sway: 0, prizes: 20, seconds: 80, stars: [70, 130, 200] },
@@ -28,17 +29,25 @@ export default {
       prizes.push({ x, y, k: kind, got: false, rot: (rand() - 0.5) * 0.5 }); i++;
     }
     return base({
-      level, prizes, cx: 200, tx: 200, cy: RAIL, state: 'idle', stateAt: 0, open: 1, held: null, dropsLeft: level.drops, gripT: 0, slip: 0, drop: 0, sway: 0, winnings: [],
+      level, prizes, sides: new Map(), lastTap: -9, cx: 200, tx: 200, cy: RAIL, state: 'idle', stateAt: 0, open: 1, held: null, dropsLeft: level.drops, gripT: 0, slip: 0, drop: 0, sway: 0, winnings: [],
       hud() { return `Drops ${this.dropsLeft}`; },
-      down(x, y) { if (this.state === 'idle') { if (y > 458) this.dropClaw(); else this.tx = clamp(x, LEFT + 30, RIGHT - 30); } },
-      move(x, y) { if (this.state === 'idle' && y <= 458) this.tx = clamp(x, LEFT + 30, RIGHT - 30); },
+      down(x, y, id) {
+        this.sides.set(id, x < W / 2 ? -1 : 1);
+        const both = [...this.sides.values()];
+        if (both.includes(-1) && both.includes(1)) this.dropClaw();
+        else if (this.now - this.lastTap < 0.32) this.dropClaw();
+        this.lastTap = this.now;
+      },
+      move(x, y, id) { if (this.sides.has(id)) this.sides.set(id, x < W / 2 ? -1 : 1); },
+      up(x, y, from, id) { this.sides.delete(id); },
       key(code, on) { if (on && (code === 'Space' || code === 'ArrowDown')) this.dropClaw(); },
       dropClaw() { if (this.state !== 'idle' || this.dropsLeft <= 0) return; this.dropsLeft--; this.state = 'down'; this.stateAt = this.now; this.sfx('whoosh'); },
       surface(x) { let top = FLOOR; for (const p of this.prizes) if (!p.got && Math.abs(p.x - x) < p.k.r + 6) top = Math.min(top, p.y - p.k.r * 0.85); return top; },
       lock() { this.gems = 0; },
       update(dt, t) {
         const k = this.keys, dir = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
-        if (this.state === 'idle') { if (dir) this.tx = clamp(this.cx + dir * 60, LEFT + 30, RIGHT - 30); const d = this.tx - this.cx; this.cx += Math.sign(d) * Math.min(Math.abs(d), 170 * dt); this.cy = RAIL; if (this.dropsLeft <= 0 && !this.held && !this.finished) { this.end(true); this.outro = 1.2; } }
+        const sd = [...this.sides.values()], tdir = (sd.includes(1) ? 1 : 0) - (sd.includes(-1) ? 1 : 0);
+        if (this.state === 'idle') { if (dir || tdir) this.tx = clamp(this.cx + (dir || tdir) * 60, LEFT + 30, RIGHT - 30); const d = this.tx - this.cx; this.cx += Math.sign(d) * Math.min(Math.abs(d), 170 * dt); this.cy = RAIL; if (this.dropsLeft <= 0 && !this.held && !this.finished) { this.end(true); this.outro = 1.2; } }
         this.sway = level.sway * Math.sin(t * 2.2);
         if (this.state === 'down') { const lim = this.surface(this.cx) - 6; this.cy += 210 * dt; this.open = 1; if (this.cy >= Math.min(lim, FLOOR - 8)) { this.cy = Math.min(lim, FLOOR - 8); this.state = 'close'; this.stateAt = t; this.sfx('click'); } }
         else if (this.state === 'close') {
@@ -100,7 +109,6 @@ function scene(c, g, level) {
   for (const s of [-1, 1]) { const ax = x + s * 9, bx = x + s * (10 + o * 16), by = y + 24; beam(c, '#cfd5df', ax, y + 4, bx, by - 6, 5, 4); beam(c, '#e8ecf4', bx, by - 6, bx - s * (7 - o * 6), by + 12, 4, 2.5); }
   if (g.held) plush(c, g.held, t);
   // Drop button.
-  const idle = g.state === 'idle'; poly(c, idle ? '#e8412b' : '#6a2a2a', [[110, 466], [250, 466], [250, 506], [110, 506]]); poly(c, idle ? '#ff7a6a' : '#7a3a3a', [[110, 466], [250, 466], [250, 478], [110, 478]]); words(c, 'DROP', 180, 495, 24, '#fffaf0');
+  const sd = [...g.sides.values()]; halves(c, g.now, 'HOLD: LEFT', 'HOLD: RIGHT', sd.includes(-1), sd.includes(1), 'Both halves together, or double tap: DROP');
   words(c, `Prizes ${g.winnings.length}`, 300, 34, 14, '#fffaf0', '#1d1b16');
-  if (t < 6) words(c, 'Slide to aim. Tap DROP.', 180, 40, 15, '#fffaf0', '#1d1b16');
 }

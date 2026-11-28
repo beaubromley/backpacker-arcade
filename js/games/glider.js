@@ -1,6 +1,7 @@
 // Sky Glider: fly a little propeller plane as far as you can. Climbing trades speed for height, diving trades it back.
 import { shade, poly, gem, beam, gradient, sky, cloud, ridge, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
+import { halves } from '../halves.js';
 
 const SX = 110, GROUND_Y = 440, DRAG = 0.00085, GRAV_PITCH = 520, STALL = 95;
 const THEMES = {
@@ -14,7 +15,7 @@ const THEMES = {
 export default {
   id: 'glider', title: 'Sky Glider', tag: 'Action', color: '#1f5f9e', deep: true, tapKey: false,
   blurb: 'Launch, climb, dive and boost your way across the map. Collect coins and buy a better plane.',
-  how: 'Hold the right side to pitch up, let go to dive. Hold the left side to boost. Watch your speed.',
+  how: 'Hold the right half to pitch up, let go to dive. Hold the left half to boost (you can hold both). Watch your speed.',
   keys: 'Space or up arrow: nose up. Right arrow or X: boost. Land gently to finish.',
   levels: [
     { name: 'Sunny Valley', theme: 'meadow', goal: 12000, seconds: 70, hills: 40, peaks: 0, birds: 0, storms: 0, stars: [1200, 2200, 3000] },
@@ -44,17 +45,18 @@ export default {
     for (let x = 2400; x < level.goal; x += 1600 + rand() * 800) if (rand() < level.storms) storms.push({ x, alt: 160 + rand() * 180, r: 80 + rand() * 40 });
     return base({
       level, peaks, coins, rings, cans, birds, storms, groundAt,
-      x: 0, alt: groundAt(0) + 120, s: 330 + 40 * lau, th: 0.32, fuel: maxFuel, maxFuel, hold: false, boost: false, ptr: 0, camAlt: 0, collected: 0, ringsHit: 0, landed: false, crashed: false, jolt: 0, trail: [], sinkV: 0,
+      x: 0, alt: groundAt(0) + 120, s: 330 + 40 * lau, th: 0.32, fuel: maxFuel, maxFuel, hold: false, boost: false, sides: new Map(), camAlt: 0, collected: 0, ringsHit: 0, landed: false, crashed: false, jolt: 0, trail: [], sinkV: 0,
       meters() { return Math.round(this.x / 10); },
       hud() { return `${this.meters()}m  Fuel ${Math.round(100 * this.fuel / this.maxFuel)}%`; },
-      down(px) { if (px < W * 0.34) { this.ptr = -1; } else this.ptr = 1; },
-      move(px) { this.ptr = px < W * 0.34 ? -1 : 1; },
-      up() { this.ptr = 0; },
+      down(px, y, id) { this.sides.set(id, px < W / 2 ? -1 : 1); },
+      move(px, y, id) { if (this.sides.has(id)) this.sides.set(id, px < W / 2 ? -1 : 1); },
+      up(x, y, from, id) { this.sides.delete(id); },
       lock() { this.gems = this.collected + Math.floor(this.score / 100) + (this.win ? 10 : 0); },
       update(dt, t) {
         const k = this.keys;
-        this.hold = this.ptr > 0 || k.has('Space') || k.has('ArrowUp') || k.has('KeyW');
-        this.boost = (this.ptr < 0 || k.has('ArrowRight') || k.has('KeyX') || k.has('KeyD')) && this.fuel > 0 && !this.landed;
+        const held = [...this.sides.values()];
+        this.hold = held.includes(1) || k.has('Space') || k.has('ArrowUp') || k.has('KeyW');
+        this.boost = (held.includes(-1) || k.has('ArrowRight') || k.has('KeyX') || k.has('KeyD')) && this.fuel > 0 && !this.landed;
         const ground = groundAt(this.x);
         if (this.landed) {
           this.s = Math.max(0, this.s - 230 * dt); this.x += this.s * dt; this.alt = groundAt(this.x) + 6; this.th = 0;
@@ -157,6 +159,5 @@ function scene(c, g, level) {
   words(c, 'SPEED', gx + 100, 32, 11, '#fffaf0', '#1d1b16'); words(c, 'FUEL', gx + 94, 46, 11, '#fffaf0', '#1d1b16');
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 8, W - 40, 6); c.fillStyle = '#f5c542'; c.fillRect(20, 8, (W - 40) * clamp(g.x / level.goal, 0, 1), 6);
   if (g.s < STALL + 25 && !g.landed) words(c, 'Too slow! Nose down!', 180, 110, 22, '#fffaf0', '#c43d2b');
-  const pedal = (x, label, on) => { c.globalAlpha = on ? 0.9 : 0.3; poly(c, on ? '#f5c542' : '#1d1b16', [[x, 478], [x + 96, 478], [x + 96, 512], [x, 512]]); c.globalAlpha = 1; words(c, label, x + 48, 502, 16, '#fffaf0'); };
-  if (g.now < 8 || g.ptr) { pedal(10, 'BOOST', g.ptr < 0); pedal(W - 106, 'NOSE UP', g.ptr > 0); }
+  const held = [...g.sides.values()]; halves(c, g.now, 'HOLD: BOOST', 'HOLD: NOSE UP', held.includes(-1), held.includes(1));
 }

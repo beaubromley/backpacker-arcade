@@ -11,8 +11,8 @@ const wrapA = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) 
 export default {
   id: 'dinner', title: 'Dino Dinner', tag: 'Action', color: '#e8a02c', deep: true, tapKey: false,
   blurb: 'Eat smaller dinosaurs and you grow. Bump into a bigger one and you are lunch. Rule the valley.',
-  how: 'Drag to steer your dino. Green rings are safe to eat, red rings will eat you. Hold DASH to sprint.',
-  keys: 'Arrow keys or WASD to steer, space to dash.',
+  how: 'Drag to steer your dino. Green rings are safe to eat, red rings will eat you. Hold a second finger anywhere to sprint.',
+  keys: 'Arrow keys or WASD to steer, space to dash. With a mouse, hold space to sprint.',
   levels: [
     { name: 'Hatchling Meadow', world: 1100, count: 26, r0: 12, goal: 44, pred: 0.08, seconds: 90, stars: [800, 1500, 2300] },
     { name: 'Fern Forest', world: 1300, count: 30, r0: 12, goal: 54, pred: 0.12, seconds: 100, stars: [800, 1500, 2300] },
@@ -25,7 +25,7 @@ export default {
     const g = base({
       level, W: WORLD, p: mk(level.r0, WORLD / 2, WORLD / 2, { pal: PALS[0], you: true }), ais: [], bits: [], plants: [], lives: 3, safe: 2, eaten: 0, points: 0, dashing: false, stamina: 100, aim: null, cam: { x: WORLD / 2, y: WORLD / 2, z: 0.9 }, flash: 0, winAt: 0, kinds: {}, pad: new Set(), keyDir: [0, 0],
       hud() { return `Size ${Math.round(this.p.r)}/${level.goal}`; },
-      down(x, y, id) { if (y > 462 && x > 240) { this.pad.add(id); return; } this.aim = { x, y, id }; },
+      down(x, y, id) { if (this.aim) { this.pad.add(id); return; } this.aim = { x, y, id }; },
       move(x, y, id) { if (this.aim && this.aim.id === id) { this.aim.x = x; this.aim.y = y; } },
       up(x, y, from, id) { this.pad.delete(id); if (this.aim && this.aim.id === id) this.aim = null; },
       hover(x, y) { if (!this.aim && !this.touch) this.mouse = { x, y }; },
@@ -166,6 +166,6 @@ function scene(c, g, level) {
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 10, W - 40, 8); c.fillStyle = '#f5c542'; c.fillRect(20, 10, (W - 40) * frac, 8);
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 24, 90, 6); c.fillStyle = '#4aa0dc'; c.fillRect(20, 24, 90 * g.stamina / 100, 6);
   for (let i = 0; i < g.lives; i++) { gem(c, '#e8412b', 140 + i * 18, 28, 7, 6.5, { sides: 6, depth: 0.3 }); gem(c, '#ff8a7a', 138 + i * 18, 26, 2.4, 2, { sides: 5, depth: 0 }); }
-  c.globalAlpha = g.pad.size ? 0.9 : 0.45; poly(c, g.pad.size ? '#f5c542' : '#1d1b16', [[250, 466], [350, 466], [350, 510], [250, 510]]); c.globalAlpha = 1; words(c, 'DASH', 300, 495, 17, g.pad.size ? '#1d1b16' : '#fffaf0');
+  if (t < 9) words(c, 'Second finger: sprint', 180, 470, 14, '#fffaf0', '#1d1b16'); else if (g.pad.size) words(c, 'SPRINT', 180, 470, 16, '#ffd45c', '#1d1b16');
   if (t < 7) words(c, 'Green rings: eat them. Red rings: run!', 180, 440, 15, '#fffaf0', '#1d1b16');
 }
