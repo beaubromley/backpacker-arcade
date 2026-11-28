@@ -2,6 +2,7 @@
 // Fails on any page error. Run with --shots to save a screenshot of each game in play (in ./shots).
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
+import './stub.mjs';
 import { serve } from '../scripts/serve.mjs';
 import { GAMES, ORDER } from '../js/games/index.js';
 const { chromium } = createRequire(import.meta.url)('playwright');

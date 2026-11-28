@@ -1,8 +1,7 @@
-// Bots for Bubble Burst, Lamp Lights and Beat Rail.
+// Bots for Bubble Burst and Lamp Lights.
 import './stub.mjs';
 import bubbles from '../js/games/bubbles.js';
 import lamps from '../js/games/lamps.js';
-import beat from '../js/games/beat.js';
 import { simulate } from './headless.mjs';
 const only = process.argv[2];
 if (!only || only === 'bubbles') bubbles.levels.forEach((lv, i) => {
@@ -24,9 +23,4 @@ if (!only || only === 'bubbles') bubbles.levels.forEach((lv, i) => {
 if (!only || only === 'lamps') lamps.levels.forEach((lv, i) => {
   const r = simulate(lamps, i, { seconds: lv.seconds, bot(g) { if (g.done) return; const idx = g.sol.findIndex(v => v === 1); if (idx >= 0 && g.now - g.roundStart > 3) g.tap(idx); } }).g;
   console.log(`lamps    ${lv.name.padEnd(14)} perfect-ish ${r.score}  rounds ${r.round}/${lv.rounds}  stars ${lv.stars}`);
-});
-if (!only || only === 'beat') beat.levels.forEach((lv, i) => {
-  const r = simulate(beat, i, { seconds: lv.seconds + 3, bot(g) { for (const n of g.notes) if (!n.hit && !n.miss && g.now - n.t >= 0.0) g.press(n.lane); } }).g;
-  const sloppy = simulate(beat, i, { seconds: lv.seconds + 3, bot(g) { for (const n of g.notes) if (!n.hit && !n.miss && g.now - n.t >= 0.08 && (n.t * 1000 | 0) % 5) g.press(n.lane); } }).g;
-  console.log(`beat     ${lv.name.padEnd(14)} perfect ${r.score}  notes ${r.notes.length}  sloppy ${sloppy.score}  stars ${lv.stars}`);
 });

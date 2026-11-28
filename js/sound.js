@@ -78,6 +78,8 @@ const FX = {
   beat: a => { tone(110, a, 0.12, 'sine', 0.22, -50); }, hat: a => noise(a, 0.04, 0.05, 7000, 1.5),
   note: a => tone(880, a, 0.12, 'triangle', 0.1),
 };
+// The audio clock in seconds, or 0 when sound is off or not unlocked yet. Songs use it to stay exactly on the beat.
+export const clock = () => (ctx?.state === 'running' ? ctx.currentTime : 0);
 export function play(name, delay = 0) { if (ctx?.state === 'running' && soundOn()) FX[name]?.(delay); }
 
 // ---- Instruments for the band game. Notes can be scheduled a little ahead with `delay` (seconds).
