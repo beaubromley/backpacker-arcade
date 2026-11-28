@@ -1,0 +1,118 @@
+// Runs one level of one game on a canvas: fixed time steps, touch/mouse/keyboard input, pause, and the end of the round.
+import { el } from './dom.js';
+import { W, H, random } from './kit.js';
+import { play } from './sound.js';
+
+export const STEP = 1 / 120;
+const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'Enter']);
+const TAP_KEYS = new Set(['Space', 'Enter', 'ArrowUp', 'KeyW']);
+
+// Adds the standard painting (screen shake, then flying bits and messages) to a made game.
+export function prep(game) {
+  game.keys = new Set();
+  game.paint = c => { c.save(); c.translate(...game.fx.offset(game.now)); game.draw(c); game.fx.draw(c, game.now); c.restore(); };
+  return game;
+}
+export const seconds = level => window.arcadeSeconds ?? level.seconds ?? 0;
+
+// A still picture of a game a moment after it starts, for the cards on the home page.
+export function preview(def, canvas, index = 0) {
+  try {
+    const g = prep(def.make(def.levels[index], random(def.previewSeed ?? 7), {}));
+    const c = canvas.getContext('2d');
+    c.scale(canvas.width / W, canvas.width / W);
+    for (let t = STEP, n = 0; n < (def.previewTime ?? 0.7) / STEP; n++, t += STEP) { g.now = t; g.update(STEP, t); }
+    g.paint(c);
+  } catch (e) { console.error('preview', def.id, e); }
+}
+
+export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
+  const level = def.levels[index];
+  const scale = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
+  const canvas = el('canvas', { className: 'board', width: W * scale, height: H * scale, ariaLabel: def.title, tabIndex: 0 });
+  const c = canvas.getContext('2d');
+  c.scale(scale, scale);
+  const game = prep(def.make(level, random(seed), up));
+  const score = el('b', {}, '0'), mid = el('b', {}, ''), clock = el('b', {}, '');
+  const resume = el('button', { className: 'big', onclick: () => setPaused(false) }, 'Resume');
+  const pauseBox = el('div', { className: 'pausebox', hidden: true }, el('h2', {}, 'Paused'), resume, el('button', { className: 'big alt', onclick: () => quit() }, 'Quit level'));
+  const pause = el('button', { className: 'mini', onclick: () => setPaused(true) }, 'Pause');
+  const node = el('div', { className: 'stage' },
+    el('p', { className: 'hud' }, pause, el('span', {}, 'Score ', score), mid, clock),
+    el('div', { className: 'boardwrap' }, canvas, pauseBox));
+
+  let running = false, paused = false, closed = false, t = 0, acc = 0, last = 0, raf = 0, endAt = -1;
+  const limit = seconds(level);
+  const at = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+  const live = () => running && !paused && endAt < 0;
+  let from = null;
+  canvas.onpointerdown = e => { e.preventDefault(); game.touch = e.pointerType === 'touch'; canvas.setPointerCapture?.(e.pointerId); from = at(e); if (live()) game.down?.(from.x, from.y); };
+  canvas.onpointermove = e => { if (from && live()) { const p = at(e); game.move?.(p.x, p.y); } };
+  canvas.onpointerup = e => { if (from && live()) { const p = at(e); game.up?.(p.x, p.y, from); } from = null; };
+  canvas.onpointercancel = () => { from = null; };
+  // A hovering mouse can steer games that follow the pointer.
+  canvas.onmousemove = e => { if (!from && live() && e.buttons === 0) { const p = at(e); game.hover?.(p.x, p.y); } };
+
+  let tapping = false;
+  const keydown = e => {
+    if (e.code === 'Escape') { if (running && endAt < 0) setPaused(!paused); return; }
+    if (!GAME_KEYS.has(e.code)) return;
+    e.preventDefault();
+    if (e.repeat || !live()) return;
+    game.keys.add(e.code);
+    game.key?.(e.code, true);
+    if (def.tapKey && TAP_KEYS.has(e.code) && !tapping) { tapping = true; game.down?.(W / 2, H / 2); }
+  };
+  const keyup = e => {
+    game.keys.delete(e.code);
+    if (live()) game.key?.(e.code, false);
+    if (tapping && TAP_KEYS.has(e.code) && ![...game.keys].some(k => TAP_KEYS.has(k))) { tapping = false; if (live()) game.up?.(W / 2, H / 2, { x: W / 2, y: H / 2 }); }
+  };
+  const hide = () => { if (document.hidden && running && endAt < 0) setPaused(true); };
+  addEventListener('keydown', keydown); addEventListener('keyup', keyup);
+  document.addEventListener('visibilitychange', hide);
+  addEventListener('blur', hide);
+
+  function setPaused(on) {
+    if (!running || endAt >= 0) return;
+    paused = on; pauseBox.hidden = !on; last = performance.now();
+    if (!on) { game.keys.clear(); tapping = false; canvas.focus({ preventScroll: true }); } else resume.focus?.({ preventScroll: true });
+  }
+  function readout() {
+    score.textContent = Math.round(game.score);
+    clock.textContent = limit ? `Time ${Math.max(0, Math.ceil(limit - t))}` : '';
+    mid.textContent = (game.hud?.() ?? level.name ?? '');
+  }
+  function step() {
+    t += STEP; game.now = t;
+    game.update(STEP, t);
+    if (endAt < 0 && (game.finished || (limit && t >= limit))) { game.finished = true; endAt = t + (game.outro ?? 0.7); game.lock?.(); }
+  }
+  function frame(ts) {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (ts - last) / 1000); last = ts;
+    if (running && !paused) {
+      acc += dt;
+      while (acc >= STEP && !closed) { acc -= STEP; step(); if (endAt >= 0 && t >= endAt) return finish(); }
+    }
+    c.fillStyle = '#1d2433'; c.fillRect(0, 0, W, H);
+    game.paint(c);
+    while (game.sounds.length) play(game.sounds.shift());
+    readout();
+  }
+  function finish() {
+    stop();
+    onEnd({ score: Math.round(game.score), win: game.win, gems: Math.floor(game.gems || 0), seed });
+  }
+  function quit() { stop(); onQuit?.(); }
+  function stop() {
+    closed = true; running = false; cancelAnimationFrame(raf);
+    removeEventListener('keydown', keydown); removeEventListener('keyup', keyup);
+    document.removeEventListener('visibilitychange', hide); removeEventListener('blur', hide);
+  }
+  // Show the first frame right away, but only run once the 3, 2, 1 is done.
+  last = performance.now();
+  raf = requestAnimationFrame(frame);
+  readout();
+  return { node, game, stop, canvas, start() { running = true; last = performance.now(); canvas.focus({ preventScroll: true }); } };
+}

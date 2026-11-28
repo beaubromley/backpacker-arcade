@@ -1,0 +1,33 @@
+// Everything saved on this device: best scores and stars per level, gems and upgrades, settings.
+// Storage can be blocked (private windows, embedded pages), so every touch is guarded and it falls back to memory.
+const KEY = 'backpacker-arcade:v1';
+const fresh = () => ({ scores: {}, gems: 0, up: {}, sound: true, plays: {} });
+let data = (() => { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return fresh(); } })();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} };
+
+export const best = (id, i) => data.scores[id]?.[i]?.best ?? 0;
+export const stars = (id, i) => data.scores[id]?.[i]?.stars ?? 0;
+export const gameStars = (id, count) => Array.from({ length: count }, (_, i) => stars(id, i)).reduce((a, b) => a + b, 0);
+export const unlocked = (id, i) => i === 0 || stars(id, i - 1) >= 1;
+export const plays = id => data.plays[id] ?? 0;
+export function record(id, i, score, earned) {
+  const row = (data.scores[id] ??= {}), old = row[i] ?? { best: 0, stars: 0 };
+  const isBest = score > old.best;
+  row[i] = { best: Math.max(old.best, score), stars: Math.max(old.stars, earned) };
+  data.plays[id] = (data.plays[id] ?? 0) + 1;
+  save();
+  return isBest;
+}
+export const gems = () => data.gems;
+export function addGems(n) { data.gems += Math.max(0, Math.floor(n)); save(); }
+export const upgrades = id => ({ ...data.up[id] });
+export function buy(id, upId, cost) {
+  if (data.gems < cost) return false;
+  data.gems -= cost;
+  (data.up[id] ??= {})[upId] = (data.up[id][upId] ?? 0) + 1;
+  save();
+  return true;
+}
+export const soundSetting = () => data.sound;
+export function setSoundSetting(on) { data.sound = on; save(); }
+export function reset() { data = fresh(); save(); }

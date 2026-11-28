@@ -1,0 +1,12 @@
+{
+  "name": "backpacker-arcade",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A low-poly browser arcade: 21 games with levels, upgrades and saved high scores.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node tests/headless.mjs",
+    "test:browser": "node tests/browser.mjs"
+  }
+}

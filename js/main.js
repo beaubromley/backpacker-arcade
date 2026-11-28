@@ -1,0 +1,155 @@
+// The site: home page, a page per game with levels and upgrades, the 3-2-1, and the results screen.
+import { el, star } from './dom.js';
+import { GAMES, ORDER, TAGS } from './games/index.js';
+import * as store from './store.js';
+import { runGame, preview } from './engine.js';
+import { count, stopCount } from './count.js';
+import { play, setSound, soundOn } from './sound.js';
+import { drawLogo } from './logo.js';
+
+const NAME = 'Backpacker Arcade';
+const app = document.getElementById('app');
+let layer = null, running = null, filter = 'All';
+const defs = ORDER.map(id => GAMES[id]);
+const stars3 = (n, size = 16) => el('span', { className: 'stars' }, [0, 1, 2].map(i => star(i < n, size)));
+const topBest = def => Math.max(0, ...def.levels.map((_, i) => store.best(def.id, i)));
+const earned = def => store.gameStars(def.id, def.levels.length);
+const totalOf = def => def.levels.length * 3;
+const later = (fn, i) => setTimeout(fn, 40 + i * 25); // spread out the card pictures so the page stays responsive
+
+function stopAll() {
+  running?.stop(); running = null; stopCount();
+  layer?.remove(); layer = null;
+  document.body.classList.remove('playing');
+}
+
+// ---- Header and footer shared by the pages
+function header(subtitle) {
+  const logo = el('canvas', { width: 180, height: 180, ariaHidden: 'true' });
+  drawLogo(logo);
+  const sound = el('button', { className: 'pill sound', onclick: () => { setSound(!soundOn()); sound.textContent = `Sound ${soundOn() ? 'on' : 'off'}`; play('click'); } }, `Sound ${soundOn() ? 'on' : 'off'}`);
+  return el('header', { className: 'top' }, logo, el('div', {}, el('h1', {}, NAME), el('p', { className: 'sub' }, subtitle)),
+    el('div', { className: 'push' }, el('span', { className: 'pill', title: 'Gems buy upgrades' }, el('i', { className: 'gemicon' }), el('span', { id: 'gemcount' }, store.gems())), sound));
+}
+function footer() {
+  return el('footer', {}, el('span', {}, 'Scores, stars and upgrades are saved on this device only.'),
+    el('button', { onclick: () => { if (confirm('Erase all saved scores, stars, gems and upgrades on this device?')) { store.reset(); route(); } } }, 'Reset progress'));
+}
+
+// ---- Home
+function card(def, i, wide) {
+  const thumb = el('canvas', { width: 360, height: 520, ariaHidden: 'true' });
+  later(() => preview(def, thumb), i);
+  const total = def.levels.length * 3, got = earned(def), bestScore = topBest(def);
+  return el('a', { className: 'card', href: `#/g/${def.id}`, style: `--c:${def.color}` },
+    thumb, el('span', { className: 'tag' }, def.tag), def.upgrades && el('span', { className: 'badge' }, 'Upgrades'),
+    el('div', { className: 'info' }, el('h3', {}, def.title), el('p', { className: 'blurb' }, def.blurb),
+      el('div', { className: 'meta' }, el('span', {}, `${got}/${total} stars`), el('span', {}, bestScore ? `Best ${bestScore}` : `${def.levels.length} levels`))));
+}
+function home() {
+  stopAll(); document.title = NAME;
+  const totalStars = defs.reduce((n, d) => n + earned(d), 0), maxStars = defs.reduce((n, d) => n + totalOf(d), 0);
+  const big = defs.filter(d => d.deep), list = defs.filter(d => filter === 'All' || d.tag === filter);
+  const grid = el('div', { className: 'grid' }, list.map((d, i) => card(d, i + big.length)));
+  const chips = el('div', { className: 'chips' }, el('h2', {}, 'All Stops'), ['All', ...TAGS].map(t => el('button', { className: t === filter ? 'on' : '', onclick: () => { filter = t; home(); } }, t)));
+  app.replaceChildren(el('div', { className: 'wrap' },
+    header(`${defs.length} games. ${totalStars} of ${maxStars} stars collected.`),
+    big.length && el('h2', { className: 'section' }, 'Trailheads', el('small', {}, 'Bigger games with upgrades and long runs')),
+    big.length && el('div', { className: 'trail' }, big.map((d, i) => card(d, i))),
+    chips, grid, footer()));
+}
+
+// ---- A game's page
+function gamePage(id) {
+  stopAll();
+  const def = GAMES[id];
+  if (!def) return home();
+  document.title = `${def.title} | ${NAME}`;
+  const thumb = el('canvas', { width: 360, height: 520, ariaHidden: 'true' });
+  later(() => preview(def, thumb), 0);
+  const next = Math.max(0, def.levels.findIndex((_, i) => store.stars(id, i) === 0 && store.unlocked(id, i)));
+  const target = next === -1 ? 0 : next;
+  const levelBox = el('div', { className: 'levels' });
+  const shopBox = el('div', { className: 'shop' });
+  const playBtn = el('button', { className: 'big go', onclick: () => startLevel(id, target) }, store.stars(id, 0) || store.best(id, 0) ? `Play level ${target + 1}: ${def.levels[target].name}` : `Play level 1: ${def.levels[0].name}`);
+  function levels() {
+    levelBox.replaceChildren(...def.levels.map((lv, i) => {
+      const open = store.unlocked(id, i);
+      return el('button', { className: `tile${open ? '' : ' locked'}`, disabled: !open, onclick: () => startLevel(id, i), ariaLabel: `Level ${i + 1}: ${lv.name}${open ? '' : ', locked'}` },
+        el('span', { className: 'num' }, i + 1), el('span', { className: 'nm' }, lv.name), stars3(store.stars(id, i), 18),
+        el('span', { className: 'bs' }, open ? (store.best(id, i) ? `Best ${store.best(id, i)}` : 'Not played') : 'Earn a star on the last level'));
+    }));
+  }
+  function shop() {
+    const have = store.upgrades(id);
+    shopBox.replaceChildren(...def.upgrades.map(u => {
+      const lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl);
+      return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc),
+        el('span', { className: 'pips' }, Array.from({ length: u.max }, (_, k) => el('i', { className: k < lvl ? 'on' : '' }))),
+        el('button', { disabled: maxed || store.gems() < cost, onclick: () => { if (store.buy(id, u.id, cost)) { play('coin'); shop(); document.getElementById('gemcount').textContent = store.gems(); } } },
+          maxed ? 'Maxed' : [el('i', { className: 'gemicon' }), String(cost)]));
+    }));
+  }
+  levels(); def.upgrades && shop();
+  app.replaceChildren(el('div', { className: 'wrap' }, header('Pick a level and go.'),
+    el('a', { className: 'home', href: '#/', style: 'margin-top:10px' }, '← All games'),
+    el('div', { className: 'gamehead' }, thumb, el('div', { className: 'text' },
+      el('h1', {}, def.title), el('p', { className: 'blurb' }, def.blurb), el('p', { className: 'how' }, def.how), el('p', { className: 'keys' }, def.keys ?? ''), playBtn)),
+    el('h2', { className: 'section' }, 'Levels', el('small', {}, `${earned(def)} of ${totalOf(def)} stars`)),
+    levelBox,
+    def.upgrades && el('h2', { className: 'section' }, 'Upgrades', el('small', {}, 'Earn gems by playing. They carry over to every game.')),
+    def.upgrades && shopBox,
+    footer()));
+}
+
+// ---- Playing a level
+function startLevel(id, index) {
+  stopAll();
+  const def = GAMES[id], level = def.levels[index];
+  document.body.classList.add('playing');
+  running = runGame({ def, index, up: store.upgrades(id), onEnd: r => results(id, index, r), onQuit: () => gamePage(id) });
+  layer = el('div', { className: 'arcade' }, running.node);
+  document.body.append(layer);
+  count(`Level ${index + 1}: ${level.name}`, def.how, () => running.start());
+}
+const MESSAGES = ['Not quite. Give it another go!', 'Nice run!', 'Great job!', 'Perfect!'];
+function results(id, index, r) {
+  const def = GAMES[id], level = def.levels[index];
+  const got = level.stars.filter(s => r.score >= s).length;
+  const record = store.record(id, index, r.score, got);
+  if (r.gems) store.addGems(r.gems);
+  play(got ? 'win' : 'lose');
+  stopAll();
+  document.title = `${def.title} | ${NAME}`;
+  const nextStar = level.stars.find(s => r.score < s);
+  const hasNext = index + 1 < def.levels.length;
+  const canNext = hasNext && store.unlocked(id, index + 1);
+  const bits = got === 3 ? el('div', { className: 'confetti', ariaHidden: 'true' }, Array.from({ length: 60 }, (_, i) => {
+    const b = el('i');
+    b.style.cssText = `left:${(i * 37) % 100}%;background:${['#c8412b', '#1f4e79', '#2f6b43', '#e0a526', '#1d1b16'][i % 5]};--drift:${(i * 53) % 120 - 60}px;--spin:${360 + (i * 97) % 720}deg;animation-duration:${2.2 + (i % 7) * 0.25}s;animation-delay:${(i % 14) * 0.08}s`;
+    return b;
+  })) : null;
+  layer = el('div', { className: 'result', role: 'dialog', ariaLabel: 'Results' },
+    el('h1', {}, def.title), el('p', { className: 'lv' }, `Level ${index + 1}: ${level.name}`),
+    el('div', { className: 'rate' }, [0, 1, 2].map(i => star(i < got, 56))),
+    el('p', { className: 'final' }, String(r.score)),
+    el('p', { className: 'msg' }, MESSAGES[got]),
+    el('p', { className: 'note' }, record && r.score > 0 ? 'A new best!' : `Your best: ${store.best(id, index)}`),
+    nextStar !== undefined && el('p', { className: 'note' }, `Next star at ${nextStar} points.`),
+    r.gems > 0 && el('span', { className: 'pill earn' }, el('i', { className: 'gemicon' }), `+${r.gems} gems`),
+    canNext && el('button', { className: 'big go', onclick: () => startLevel(id, index + 1) }, `Next: ${def.levels[index + 1].name}`),
+    el('button', { className: canNext ? 'big alt' : 'big go', onclick: () => startLevel(id, index) }, 'Play again'),
+    el('button', { className: 'big alt', onclick: () => { location.hash = `#/g/${id}`; gamePage(id); } }, def.upgrades ? 'Upgrades and levels' : 'All levels'),
+    !canNext && hasNext && el('p', { className: 'note' }, 'Earn at least one star to unlock the next level.'));
+  document.body.append(layer);
+  if (bits) layer.append(bits);
+}
+
+// ---- Routing
+function route() {
+  const m = location.hash.match(/^#\/g\/([\w-]+)/);
+  m ? gamePage(m[1]) : home();
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+route();

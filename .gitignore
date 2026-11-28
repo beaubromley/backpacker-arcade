@@ -1,0 +1,4 @@
+node_modules/
+.vercel
+shots/
+.DS_Store
