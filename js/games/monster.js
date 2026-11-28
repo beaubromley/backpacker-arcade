@@ -3,7 +3,7 @@ import { shade, poly, gem, gradient, words } from '../lowpoly.js';
 import { makeCamera, project, Scene3D, box, wheel, wedge, xform } from '../mesh.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
 
-const TAU = Math.PI * 2, GRAV = 42, A = 170, B = 250, WALL = 6;
+const TAU = Math.PI * 2, GRAV = 34, A = 200, B = 300, WALL = 6;
 const norm = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 const CAR_COLORS = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f08a3c', '#e8e8ee'];
 const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea'];
@@ -11,14 +11,14 @@ const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea']
 export default {
   id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
   blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
-  how: 'Drag left and right to steer. In the air, drag to flip and roll. Tap HOP, hold BRAKE for drifts, hold NITRO to blast.',
-  keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up and down to flip, left and right to roll, X to spin.',
+  how: 'Drag left and right to steer. In the air, drag up to dive forward and down to tip back, left and right to roll. Tap HOP, hold BRAKE to drift, hold NITRO to blast.',
+  keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
   levels: [
-    { name: 'Warm-Up Lap', ramps: 3, groups: 3, hills: 2, mega: 0, seconds: 90, stars: [2000, 5000, 9000] },
-    { name: 'Car Crusher', ramps: 3, groups: 7, hills: 2, mega: 0, seconds: 90, stars: [2500, 5500, 9500] },
-    { name: 'Mega Ramp Show', ramps: 3, groups: 4, hills: 3, mega: 2, seconds: 90, stars: [2500, 5500, 9500] },
-    { name: 'Night Stadium', ramps: 4, groups: 6, hills: 3, mega: 1, night: true, seconds: 90, stars: [2500, 5500, 10000] },
-    { name: 'Grand Finale', ramps: 5, groups: 7, hills: 4, mega: 2, night: true, seconds: 100, stars: [2500, 6000, 11000] },
+    { name: 'Warm-Up Lap', ramps: 4, groups: 5, hills: 2, mega: 0, seconds: 90, stars: [4000, 9000, 15000] },
+    { name: 'Car Crusher', ramps: 4, groups: 9, hills: 2, mega: 0, seconds: 90, stars: [5000, 11000, 19000] },
+    { name: 'Mega Ramp Show', ramps: 4, groups: 6, hills: 3, mega: 2, seconds: 90, stars: [4000, 9000, 15000] },
+    { name: 'Night Stadium', ramps: 5, groups: 8, hills: 3, mega: 2, night: true, seconds: 90, stars: [4000, 9000, 15000] },
+    { name: 'Grand Finale', ramps: 6, groups: 10, hills: 4, mega: 3, night: true, seconds: 100, stars: [3500, 8000, 13000] },
   ],
   upgrades: [
     { id: 'engine', name: 'Engine', desc: 'More power and a higher top speed.', max: 5, cost: l => [30, 60, 100, 160, 240][l] },
@@ -28,12 +28,16 @@ export default {
   ],
   make(level, rand, up = {}) {
     const eng = up.engine ?? 0, tir = up.tires ?? 0, shk = up.shocks ?? 0, nit = up.nitro ?? 0;
-    const maxS = 64 * (1 + 0.07 * eng), accel = 52 * (1 + 0.1 * eng), grip = 6 * (1 + 0.1 * tir), tol = 0.75 + 0.1 * shk, tank = 100 + 20 * nit;
+    const maxS = 84 * (1 + 0.07 * eng), accel = 74 * (1 + 0.1 * eng), grip = 6 * (1 + 0.1 * tir), tol = 0.75 + 0.1 * shk, tank = 100 + 20 * nit;
     // ---- The arena: ramps, car piles and dirt hills, laid out from the seed.
     const ramps = [], cars = [], hills = [], taken = [[0, -B + 60, 50]];
     const free = (x, z, r) => taken.every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) > r + tr);
     const spot = r => { for (let i = 0; i < 60; i++) { const x = (rand() * 2 - 1) * (A - 40), z = (rand() * 2 - 1) * (B - 50); if (free(x, z, r)) { taken.push([x, z, r]); return [x, z]; } } return null; };
-    for (let i = 0; i < level.ramps + level.mega; i++) { const mega = i >= level.ramps, h = mega ? 20 + rand() * 6 : 8 + rand() * 6, p = spot(mega ? 70 : 46); if (p) ramps.push({ x: p[0], z: p[1], yaw: (rand() < 0.5 ? 0 : Math.PI) + (rand() - 0.5) * 0.5, w: mega ? 34 : 26, len: h * 3.4, h, mega }); }
+    for (let i = 0; i < level.ramps + level.mega; i++) {
+      const mega = i >= level.ramps, h = mega ? 30 + rand() * 10 : 13 + rand() * 8, len = h * 2.8, yaw = (rand() < 0.5 ? 0 : Math.PI) + (rand() - 0.5) * 0.5, p = spot(len / 2 + 24);
+      // The spot is the middle of the ramp, so its whole length stays clear of everything else.
+      if (p) ramps.push({ x: p[0] - Math.sin(yaw) * len / 2, z: p[1] - Math.cos(yaw) * len / 2, yaw, w: mega ? 38 : 28, len, h, mega });
+    }
     for (let i = 0; i < level.hills; i++) { const p = spot(30); if (p) hills.push({ x: p[0], z: p[1], r: 24 + rand() * 12, h: 4 + rand() * 3 }); }
     for (let i = 0; i < level.groups; i++) {
       const p = spot(36); if (!p) continue; const yaw = (rand() - 0.5) * 1.2 + (rand() < 0.5 ? 0 : Math.PI / 2), n = 3 + Math.floor(rand() * 4), pyramid = rand() < 0.35;
@@ -79,9 +83,10 @@ export default {
       inputs() {
         const k = this.keys, s = this.stick;
         let steer = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
-        let pitch = (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0) - (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0);
+        // Flight-stick style: up sends the nose down, down tips it back.
+        let pitch = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
         let brake = k.has('ArrowDown') || k.has('KeyS') || [...this.pad].some(p => p.startsWith('brake')), nitro = k.has('Space') || [...this.pad].some(p => p.startsWith('nitro'));
-        if (s) { steer += clamp((s.x - s.x0) / 45, -1, 1); pitch += clamp((s.y0 - s.y) / 45, -1, 1); }
+        if (s) { steer += clamp((s.x - s.x0) / 45, -1, 1); pitch += clamp((s.y - s.y0) / 45, -1, 1); }
         const o = { steer: clamp(steer, -1, 1), pitch: clamp(pitch, -1, 1), brake, nitro, spin: k.has('KeyX') ? 1 : 0, hop: this.hopWant };
         return this.ovr ? { ...o, ...this.ovr } : o;
       },
@@ -95,7 +100,7 @@ export default {
         if (boost) this.nitro = Math.max(0, this.nitro - 38 * dt); else this.nitro = Math.min(this.tank, this.nitro + (6 + 2 * nit) * dt);
         if (this.grounded) {
           const top = maxS * (boost ? 1.5 : 1), want = inp.brake ? (sp > 3 ? 0 : -16) : top;
-          const turn = (3.0 - Math.abs(sp) * 0.01) * (inp.brake && sp > 25 ? 1.35 : 1);
+          const turn = (4.0 - Math.abs(sp) * 0.012) * (inp.brake && sp > 25 ? 1.35 : 1);
           this.yaw += inp.steer * turn * clamp(Math.abs(sp) / 30, 0.45, 1) * (sp < 0 ? -1 : 1) * dt;
           // Speed along the new heading, plus whatever is still sliding sideways (grip bleeds it off).
           const nfx = Math.sin(this.yaw), nfz = Math.cos(this.yaw);
@@ -110,7 +115,7 @@ export default {
           if (inp.hop) { this.vy = 16; this.grounded = false; this.air = 0; this.accP = this.accR = this.accY = 0; this.sfx('boing'); }
         } else {
           // In the air: flips, rolls and spins. Let go and the truck slowly levels itself.
-          const rate = 5.6;
+          const rate = 6.2;
           if (inp.pitch) { this.pitch += inp.pitch * rate * dt; this.accP += inp.pitch * rate * dt; }
           if (inp.steer) { this.roll += inp.steer * rate * 0.9 * dt; this.accR += inp.steer * rate * 0.9 * dt; }
           if (inp.spin) { const d = (inp.steer || 1) * 4.2 * dt; this.yaw += d; this.accY += d; }
@@ -128,7 +133,7 @@ export default {
         if (this.grounded) {
           const dy = ghn - this.y, vyG = dy / dt;
           if (vyG < -55) { this.grounded = false; this.air = 0; this.accP = this.accR = this.accY = 0; this.vy = Math.max(0, this.vyLast ?? 0); }
-          else { this.y = ghn; this.vyLast = clamp(vyG, 0, 60); this.vy = 0; }
+          else { this.y = ghn; this.vyLast = clamp(vyG * 1.18, 0, 80); this.vy = 0; }
         }
         if (!this.grounded) {
           this.vy -= GRAV * dt; this.y += this.vy * dt;
@@ -168,7 +173,7 @@ export default {
         const slope = Math.atan2(terrain(this.x + Math.sin(this.yaw) * 6, this.z + Math.cos(this.yaw) * 6) - terrain(this.x - Math.sin(this.yaw) * 6, this.z - Math.cos(this.yaw) * 6), 12);
         const pe = Math.abs(norm(this.pitch - slope)), re = Math.abs(norm(this.roll)), flips = Math.abs(this.accP) > 4.9 ? Math.round(Math.abs(this.accP) / TAU) : 0, rolls = Math.abs(this.accR) > 4.9 ? Math.round(Math.abs(this.accR) / TAU) : 0, spins = Math.abs(this.accY) > 5.2 ? Math.round(Math.abs(this.accY) / TAU) : 0;
         const air = this.air; this.grounded = true; this.vyLast = 0;
-        const hard = this.vy < -26;
+        const hard = this.vy < -34;
         if (pe > tol + 0.25 || re > tol + 0.25) { this.wipeout(t); return; }
         this.pitch = norm(this.pitch); this.roll = norm(this.roll);
         const kinds = (flips ? 1 : 0) + (rolls ? 1 : 0) + (spins ? 1 : 0), pts = flips * 500 + rolls * 400 + spins * 300;
@@ -262,5 +267,5 @@ function scene(c, g, level) {
   pad(10, 100, 'BRAKE', [...g.pad].some(p => p.startsWith('brake'))); pad(130, 100, 'HOP', false); pad(250, 100, 'NITRO', [...g.pad].some(p => p.startsWith('nitro')));
   if (g.stick) { c.globalAlpha = 0.5; c.strokeStyle = '#fffaf0'; c.lineWidth = 3; c.beginPath(); c.arc(g.stick.x0, g.stick.y0, 30, 0, 7); c.stroke(); c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(clamp(g.stick.x, g.stick.x0 - 45, g.stick.x0 + 45), clamp(g.stick.y, g.stick.y0 - 45, g.stick.y0 + 45), 13, 0, 7); c.fill(); c.globalAlpha = 1; }
   else if (g.now < 8) words(c, 'Drag left and right to steer', 180, 440, 15, '#fffaf0', '#1d1b16');
-  if (!g.grounded && g.now > 1) words(c, 'Drag to flip and roll!', 180, 120, 17, 'rgba(255,250,240,.9)', '#1d1b16');
+  if (!g.grounded && g.now > 1) words(c, 'Up: dive forward. Down: tip back. Sideways: roll.', 180, 120, 15, 'rgba(255,250,240,.9)', '#1d1b16');
 }
