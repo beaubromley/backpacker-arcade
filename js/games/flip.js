@@ -22,11 +22,11 @@ export default {
   how: 'Left thumb: hold to bend your legs any time in the air, then let go in the green on the bar, just after you land, to jump higher. Right thumb: hold in the air to flip, let go to land.',
   keys: 'Hold space to bend your knees as you land, let go just after the bounce. Hold right arrow or X in the air to flip.',
   levels: [
-    { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.24, decay: 0.93, seconds: 60, stars: [800, 2000, 4000] },
-    { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.21, decay: 0.92, seconds: 70, stars: [1000, 2800, 5800] },
-    { name: 'Beach Party', set: 'beach', jumps: 12, vmax: 920, window: 0.18, decay: 0.91, seconds: 70, stars: [1300, 4000, 8400] },
-    { name: 'Circus Tent', set: 'tent', jumps: 14, vmax: 980, window: 0.15, decay: 0.9, seconds: 80, stars: [1700, 5000, 10000] },
-    { name: 'Olympic Arena', set: 'arena', jumps: 14, vmax: 1040, window: 0.13, decay: 0.89, seconds: 80, stars: [2100, 5000, 10000] },
+    { name: 'Backyard Bounce', set: 'yard', jumps: 10, vmax: 780, window: 0.24, decay: 0.93, stars: [800, 2000, 4000] },
+    { name: 'School Gym', set: 'gym', jumps: 12, vmax: 850, window: 0.21, decay: 0.92, stars: [1000, 2800, 5800] },
+    { name: 'Beach Party', set: 'beach', jumps: 12, vmax: 920, window: 0.18, decay: 0.91, stars: [1300, 4000, 8400] },
+    { name: 'Circus Tent', set: 'tent', jumps: 14, vmax: 980, window: 0.15, decay: 0.9, stars: [1700, 5000, 10000] },
+    { name: 'Olympic Arena', set: 'arena', jumps: 14, vmax: 1040, window: 0.13, decay: 0.89, stars: [2100, 5000, 10000] },
   ],
   make(level, rand) {
     return base({
