@@ -40,6 +40,14 @@ let bad = 0; const check = (ok, msg) => { console.log(ok ? 'ok  ' : 'FAIL', msg)
   check(g.mine === 2 && !g.twoPt, `a successful two point try is 2 (mine ${g.mine})`);
   const h = fresh(); h.phase = 'conv'; h.phaseAt = h.now; h.convert('two'); h.endPlay('Incomplete', 0, undefined); check(h.mine === 0 && h.after === 'defense', 'a failed two point try is zero');
 }
+// Spin and stiff arm each beat one defender per use.
+{
+  const mk = () => { const g = fresh(); g.phase = 'play'; g.phaseAt = g.now; g.handoff(); g.dirOvr = 0; g.runner.react = 0; g.runner.safe = 0; g.def = [{ k: 'rush', x: g.runner.x - 6, y: g.runner.y + 4, speed: 0, stun: 0 }, { k: 'rush', x: g.runner.x + 6, y: g.runner.y + 4, speed: 0, stun: 0 }]; return g; };
+  const a1 = mk(); a1.spin(); for (let k = 0; k < 0.5 / STEP; k++) { a1.now += STEP; a1.runner.react = 0; a1.runner.safe = 0; a1.update(STEP, a1.now); }
+  check(a1.juked === 1, `a spin beats only one defender (juked ${a1.juked})`);
+  const b1 = mk(); b1.stiffArm(); for (let k = 0; k < 0.35 / STEP; k++) { b1.now += STEP; b1.runner.react = 0; b1.runner.safe = 0; b1.update(STEP, b1.now); }
+  check(b1.shoved + b1.juked === 1, `a stiff arm beats only one defender (${b1.shoved + b1.juked})`);
+}
 // Defense: standing at the ball is an interception, being a little off is a knockdown, and they have their own score.
 const defend = (offset, mateOnBall = false, clear = false) => {
   const g = fresh(); g.od = { pos: 40, first: 50, down: 1, over: false }; g.startDefense();

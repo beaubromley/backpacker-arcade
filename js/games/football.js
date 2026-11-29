@@ -3,7 +3,7 @@
 import { shade, poly, gem, beam, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, dist, GOOD, BAD, GREAT } from '../kit.js';
 
-const JUMP_R = 24, JUMP_GAP = 8, YD = 9, GOAL = 900, END = 990, QB_X = 180, BALL_SPEED = 470, RUN = 108, FG_MAX = 40, CATCH_R = 24;
+const BACK = -78, JUMP_R = 24, JUMP_GAP = 8, YD = 9, GOAL = 900, END = 990, QB_X = 180, BALL_SPEED = 470, RUN = 108, FG_MAX = 40, CATCH_R = 24;
 // On-screen run controls: three action buttons on the right. Touch anywhere else for a control stick that steers.
 const BTN = { spin: [238, 474, 30], arm: [290, 410, 30], burst: [312, 474, 34], handoff: [58, 470, 34] };
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
@@ -49,7 +49,7 @@ export default {
         this.qb = { x: QB_X, y: los - 20 };
         const names = ['go', 'slant', 'out', 'post', 'curl', 'corner'], starts = [[48, 0], [312, 0], [232, 6]];
         const routeOf = (x, i) => { const dir = x < 180 ? 1 : -1, r = ROUTES[names[Math.floor(rand() * names.length)]]; return typeof r === 'function' ? r(dir) : r; };
-        this.rec = starts.map(([x, off], i) => { const rt = routeOf(x, i); return { id: i, x, y: los + off, vx: 0, vy: 0, wp: rt.map(([dx, dy]) => [clamp(x + dx, 28, W - 28), los + off + dy]), seg: 0, speed: 98 + i * 3, open: 0, delay: 0.25 + i * 0.05 }; });
+        this.rec = starts.map(([x, off], i) => { const rt = routeOf(x, i); return { id: i, x, y: los + off, vx: 0, vy: 0, wp: rt.map(([dx, dy]) => [clamp(x + dx, 28, W - 28), Math.min(END - 16, los + off + dy)]), seg: 0, speed: 98 + i * 3, open: 0, delay: 0.25 + i * 0.05 }; });
         // The defense lines up for a run (closer to the line) or for a pass (deeper); you see which from where they stand.
         const runD = rand() < 0.5; this.call = runD ? 'run' : 'pass'; this.rb = { x: 180, y: los - 38, run: 0 };
         // Three linemen block at the line: on a pass they hold off the rushers, on a run they open a hole.
@@ -128,7 +128,7 @@ export default {
       dirIn() { const k = this.keys; let d = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0); if (this.stick) { const sx = this.stick.x - this.stick.x0; d += Math.abs(sx) > 5 ? clamp(sx / 40, -1, 1) : 0; } return this.dirOvr ?? clamp(d, -1, 1); },
       slowIn() { const k = this.keys; let b = k.has('ArrowDown') || k.has('KeyS') ? 1 : 0; if (this.stick) b = Math.max(b, clamp((this.stick.y - this.stick.y0 - 10) / 40, 0, 1)); return b; },
       // Spin: for half a second a tackler who touches you just whiffs. Slows you a little and needs time to recover.
-      spin() { if (this.phase === 'run' && this.runner && this.now - this.spinAt > 2.0 && this.runner.spin <= 0) { this.spinAt = this.now; this.runner.spin = 0.5; this.sfx('whoosh'); } },
+      spin() { if (this.phase === 'run' && this.runner && this.now - this.spinAt > 2.0 && this.runner.spin <= 0) { this.spinAt = this.now; this.runner.spin = 0.5; this.runner.spinHit = false; this.sfx('whoosh'); } },
       // Stiff arm: a quick shove that knocks a tackler in front of you or beside you out of the play. It does nothing to one coming from behind.
       stiffArm() { if (this.phase === 'run' && this.runner && this.now - this.armAt > 1.2) { this.armAt = this.now; this.runner.arm = 0.35; this.runner.armHit = false; this.sfx('thud'); } },
       boost() { if (this.now - this.boostAt > 1.6) { this.boostAt = this.now; this.boostLeft = 0.4; this.sfx('whoosh'); } },
@@ -139,7 +139,7 @@ export default {
         for (let k = 0; k < 4; k++) { const [px, py] = this.rpos(r, t); tx = px; ty = py; t = Math.hypot(tx - B.x, ty - B.y) / BALL_SPEED; }
         // A throw into tight coverage is harder to place: it drifts off the receiver, which is how a jump ball can be lost.
         let m = 1e9; for (const d of this.def) m = Math.min(m, Math.hypot(d.x - tx, d.y - ty));
-        if (m < 36) { const ea = rand() * 6.283, ee = (36 - m) * 0.45; tx = clamp(tx + Math.cos(ea) * ee, 20, W - 20); ty += Math.sin(ea) * ee; }
+        if (m < 36) { const ea = rand() * 6.283, ee = (36 - m) * 0.45; tx = clamp(tx + Math.cos(ea) * ee, 20, W - 20); ty = Math.min(END - 8, ty + Math.sin(ea) * ee); }
         this.phase = 'air'; this.phaseAt = this.now; this.ball = { x0: B.x, y0: B.y, tx, ty, t0: this.now, t1: this.now + t, r };
         this.sfx('whoosh');
       },
@@ -235,7 +235,7 @@ export default {
         const dp = this.dp = { kind, L, pRun, t0: null, call: null, snapped: false, thrown: false, ball: null, result: null, endAt: 0, back, qb,
           carrier: kind === 'run' ? back : mk(180, L + 44), blockers: [150, 210].map(x => mk(x, L + 2)),
           recs: [mk(64, L + 4, { tx: 96 + rand() * 50 }), mk(296, L + 4, { tx: 214 + rand() * 50 })],
-          me: mk(180, L - 52, { you: true }), mates: [mk(100, L - 40), mk(260, L - 40), mk(180, L - 90), mk(150, L - 30)], lag: [rand() * 60, rand() * 60, rand() * 60, 0] };
+          me: mk(180, L - 52, { you: true }), mates: [mk(100, L - 40), mk(260, L - 40), mk(180, L - 90), mk(150, L - 30)], lag: [rand() * 20, rand() * 20, rand() * 20, 0] };
         dp.carrier.has = kind === 'run';
         this.phase = 'dcall'; this.phaseAt = this.now; this.stick = null; this.boostD = 0; this.diveD = 0; this.rec = []; this.def = []; this.runner = null; this.ball = null; this.rb = null;
       },
@@ -288,6 +288,7 @@ export default {
         mates.forEach((m, mi) => {
           let tx, ty, msp = 104;
           if (c.has) { const dc = Math.hypot(c.x - m.x, c.y - m.y), lead = dc < 28 ? 0 : Math.min(0.7, dc / 112 * 0.6); tx = c.x + (c.vx || 0) * lead; ty = c.y - 98 * lead; msp = 112; }
+          else if (dp.thrown && dp.ball && Math.hypot(dp.ball.tx - m.x, dp.ball.ty - m.y) < 36) { tx = dp.ball.tx; ty = dp.ball.ty; msp = 30; }
           else if (dp.kind === 'pass' && mi === 3) { tx = dp.thrown ? dp.ball.tx : qb.x; ty = dp.thrown ? dp.ball.ty : qb.y; msp = 92; }
           else if (dp.kind === 'pass') { const r = dp.recs[mi === 2 ? (dp.recs[0].y < dp.recs[1].y ? 0 : 1) : mi]; tx = r.x; ty = r.y - (mi === 2 ? 34 : 14) - dp.lag[mi]; msp = 100; }
           else { tx = qb.x; ty = qb.y; }
@@ -298,15 +299,15 @@ export default {
         if (dp.kind === 'pass' && !dp.thrown) {
           // The quarterback drops back, then throws to the most open receiver.
           qb.y = Math.min(L + 38, qb.y + 20 * dt);
-          for (const r of dp.recs) { r.y -= 82 * dt; r.x += clamp(r.tx - r.x, -1, 1) * 30 * dt; r.run += 5 * dt; }
+          for (const r of dp.recs) { r.y = Math.max(BACK, r.y - 82 * dt); r.x += clamp(r.tx - r.x, -1, 1) * 30 * dt; r.run += 5 * dt; }
           for (const d of defenders) if (!(d.blocked > t)) if (Math.hypot(d.x - qb.x, d.y - qb.y) < 16) { dp.result = { kind: 'sack', gain: -6 }; this.sacksMade++; this.sfx('thud'); this.fx.shake(t, 6); return this.endDef(t); }
           if (age > 2.0 || (age > 1.3 && defenders.some(d => Math.hypot(d.x - qb.x, d.y - qb.y) < 48))) {
             let best = null, bd = -1; for (const r of dp.recs) { const o = Math.min(...defenders.map(d => Math.hypot(d.x - r.x, d.y - r.y))); if (o > bd) { bd = o; best = r; } }
-            const tt = 0.7, ea = rand() * 6.283, ee = rand() * 14, tx = clamp(best.x + clamp(best.tx - best.x, -1, 1) * 30 * tt + Math.cos(ea) * ee, 20, W - 20), ty = best.y - 82 * tt + Math.sin(ea) * ee;
+            const tt = 0.7, ea = rand() * 6.283, ee = rand() * 14, tx = clamp(best.x + clamp(best.tx - best.x, -1, 1) * 30 * tt + Math.cos(ea) * ee, 20, W - 20), ty = Math.max(BACK + 8, best.y - 82 * tt + Math.sin(ea) * ee);
             dp.thrown = true; dp.target = best; dp.ball = { x0: qb.x, y0: qb.y, tx, ty, t0: t, t1: t + tt }; this.sfx('whoosh');
           }
         } else if (dp.kind === 'pass' && dp.thrown && !c.has) {
-          const b = dp.ball; for (const r of dp.recs) { r.y -= 82 * dt; if (r === dp.target) r.x += clamp(r.tx - r.x, -1, 1) * 30 * dt; r.run += 5 * dt; }
+          const b = dp.ball; for (const r of dp.recs) { r.y = Math.max(BACK, r.y - 82 * dt); if (r === dp.target) r.x += clamp(r.tx - r.x, -1, 1) * 30 * dt; r.run += 5 * dt; }
           if (t >= b.t1) {
             const nearest = (arr, x, y) => arr.reduce((m, d) => Math.min(m, Math.hypot(d.x - x, d.y - y)), 1e9), dm = Math.hypot(me.x - b.tx, me.y - b.ty), dmates = nearest(mates, b.tx, b.ty);
             // The ball comes down inside a circle. Stand in it and be the closest to the middle and you pick it off; in it but not closest, you knock it down.
@@ -456,13 +457,14 @@ export default {
           for (const d of this.def) {
             if (d.stun > 0 || rn.safe > 0) continue;
             if (Math.hypot(d.x - rn.x, d.y - rn.y) < (this.boostLeft > 0 ? 8 : 11)) {
-              if (spinning) { d.stun = 1.0; this.juked++; this.say('Juked!', GREAT); this.sfx('boing'); this.fx.burst(t, rn.x, this.sy(rn.y), ['#ffffff', '#7ae0a4'], { n: 8, speed: 120 }); continue; }
+              if (spinning && !rn.spinHit) { rn.spinHit = true; d.stun = 1.0; this.juked++; this.say('Juked!', GREAT); this.sfx('boing'); this.fx.burst(t, rn.x, this.sy(rn.y), ['#ffffff', '#7ae0a4'], { n: 8, speed: 120 }); continue; }
               touching = d; break;
             }
           }
           if (touching) {
             if (rn.grabAt == null) { rn.grabAt = t; this.sfx('thud'); this.fx.shake(t, 3); }
-            if (rn.spin > 0 || rn.arm > 0 || this.boostLeft > 0.1) { rn.grabAt = null; touching.stun = 0.9; this.juked++; this.say('Broke free!', GREAT); this.sfx('boing'); }
+            const canSpin = rn.spin > 0 && !rn.spinHit, canArm = rn.arm > 0 && !rn.armHit;
+            if (canSpin || canArm || this.boostLeft > 0.1) { if (canSpin) rn.spinHit = true; else if (canArm) rn.armHit = true; rn.grabAt = null; touching.stun = 0.9; this.juked++; this.say('Broke free!', GREAT); this.sfx('boing'); }
             else if (t - rn.grabAt > 0.9) { this.sfx('thud'); this.fx.shake(t, 4); this.tackles++; return this.endPlay('Tackled', BAD, rn.y); }
           } else if (rn.grabAt != null && !this.def.some(d => !(d.stun > 0) && Math.hypot(d.x - rn.x, d.y - rn.y) < 18)) rn.grabAt = null;
         }
