@@ -33,9 +33,9 @@ const inNail = (i, x, y) => inLocal(FING[i], ...toLocal(FING[i], x, y));
 const nearNail = (i, x, y, R) => { const f = FING[i], [lx, ly] = toLocal(f, x, y); return Math.abs(lx) < f.hw + R + 6 && Math.abs(ly) < f.hl + R + 6; };
 // The nail outline in local space. A rough tip has chips along the free edge.
 function nailLocal(f, rough) {
-  // Straight sides, a rounded free edge, a soft arc at the cuticle. A rough nail has a few clean chips in the free edge.
+  // Straight sides, a rounded free edge, a soft arc at the cuticle. A rough nail has a few jagged bits of extra nail sticking out of the free edge, which filing wears away.
   const pts = [], ctr = -f.hl + f.hw * 1.05, chips = { 3: 1, 5: 0.7, 8: 1.1, 10: 0.8, 12: 0.6 };
-  for (let k = 0; k <= 16; k++) { const th = Math.PI + k * Math.PI / 16, dent = (chips[k] ?? 0) * rough * f.hw * 0.42; pts.push([(f.hw - dent) * Math.cos(th), ctr + (f.hw * 1.05 - dent) * Math.sin(th)]); }
+  for (let k = 0; k <= 16; k++) { const th = Math.PI + k * Math.PI / 16, dent = (chips[k] ?? 0) * rough * f.hw * 0.42; pts.push([(f.hw + dent) * Math.cos(th), ctr + (f.hw * 1.05 + dent) * Math.sin(th)]); }
   const bc = f.hl - f.hw * 0.45; for (let k = 1; k <= 10; k++) { const th = k * Math.PI / 10; pts.push([f.hw * Math.cos(th), bc + f.hw * 0.45 * Math.sin(th)]); }
   return pts;
 }
@@ -86,25 +86,25 @@ export default {
       down(x, y) {
         if (y >= BAR_Y - 2) { if (x >= DONE.x) return this.end(true); return this.pick(tools[Math.floor((x - 4) / slot)]); }
         if (this.tool === 'polish' && y > BAR_Y - 44) { const k = Math.floor((x - 8) / 40); if (swatches[k]) { this.colorPick = swatches[k]; this.sfx('click'); } return; }
-        this.using = true; this.place(x, y); this.last = { ...this.pos }; this.stroke(this.pos.x, this.pos.y, 0, true);
+        this.using = true; this.dragged = false; this.place(x, y); this.last = { ...this.pos }; this.stroke(this.pos.x, this.pos.y, 0, true);
       },
       move(x, y) {
         if (!this.using) return this.place(x, y);
-        this.place(x, y); const a = this.last, b = this.pos, d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(d / 3));
+        this.place(x, y); const a = this.last, b = this.pos, d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(d / 3)); if (d > 1) this.dragged = true;
         for (let k = 1; k <= n; k++) this.stroke(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, d / n, false);
         this.last = { ...b };
       },
-      up() { this.using = false; },
+      up() { if (this.using && this.tool === 'polish' && !this.dragged) this.say2('Drag to brush the polish on'); this.using = false; },
       key(code, on) { if (!on) return; if (code === 'Enter') return this.end(true); const n = /^Digit(\d)$/.exec(code); if (n) this.pick(tools[n[1] - 1]); },
       stroke(px, py, moved, fresh) {
         const tool = this.tool, R = RADIUS[tool];
         if (tool === 'file') {
           for (let i = 0; i < FING.length; i++) { const f = FING[i], [lx, ly] = toLocal(f, px, py); if (rough[i] > 0 && Math.abs(lx) < f.hw + R && ly > -f.hl - R && ly < -f.hl + f.hw * 1.8) { rough[i] = Math.max(0, rough[i] - moved * 0.009); if (moved > 1.5 && this.now - this.snipAt > 0.09) { this.snipAt = this.now; this.sfx('brush'); } } }
         } else if (tool === 'polish') {
-          const col = this.colorPick; let painted = 0;
+          const col = this.colorPick, RB = fresh ? 0 : R; let painted = 0;
           for (let i = 0; i < FING.length; i++) {
             if (!nearNail(i, px, py, R)) continue;
-            for (const k of live[i]) { const [cx, cy] = cellPos(i, k); if (Math.hypot(cx - px, cy - py) < R) { if (cells[i][k] !== col) painted++; cells[i][k] = col; } }
+            for (const k of live[i]) { const [cx, cy] = cellPos(i, k); if (Math.hypot(cx - px, cy - py) < RB) { if (cells[i][k] !== col) painted++; cells[i][k] = col; } }
           }
           let onNail = false, near = false; for (let i = 0; i < FING.length; i++) { if (inNail(i, px, py)) onNail = true; if (nearNail(i, px, py, R)) near = true; }
           if (!onNail && near && this.now - this.smudgeAt > 0.35) { this.smudgeAt = this.now; this.smudgeN++; this.smudges.push({ x: px, y: py, col, r: 5 + rand() * 3 }); this.mood = 'ouch'; this.say('Smudge!', BAD); this.sfx('hit'); }
@@ -189,7 +189,8 @@ function scene(c, g, level) {
     c.save(); c.translate(f.cx, f.cy); c.rotate(f.a);
     c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
     c.fillStyle = '#fde6e0'; c.fill(); c.save(); c.clip();
-    for (const k of g.live[i]) { const col = g.cells[i][k]; if (!col) continue; const cx = k % GX, cy = Math.floor(k / GX); c.fillStyle = col; c.fillRect(-f.hw + cx * 2 * f.hw / GX - 0.6, -f.hl + cy * 2 * f.hl / GY - 0.6, 2 * f.hw / GX + 1.2, 2 * f.hl / GY + 1.2); }
+    { const bw = 2 * f.hw / GX, bh = 2 * f.hl / GY, rr = Math.max(bw, bh) * 0.8; let last = null;
+      for (const k of g.live[i]) { const col = g.cells[i][k]; if (!col) continue; const cx = k % GX, cy = Math.floor(k / GX); if (col !== last) { c.fillStyle = col; last = col; } c.beginPath(); c.arc(-f.hw + (cx + 0.5) * bw, -f.hl + (cy + 0.5) * bh, rr, 0, 7); c.fill(); } }
     c.globalAlpha = 0.16; poly(c, '#ffffff', [[-f.hw, -f.hl], [-f.hw * 0.25, -f.hl], [-f.hw * 0.7, f.hl], [-f.hw, f.hl]]); c.globalAlpha = 1;
     if (g.shine[i] > 0.02) { c.globalAlpha = Math.min(0.85, g.shine[i] * 0.8); poly(c, '#ffffff', [[-f.hw * 0.7, -f.hl * 0.8], [-f.hw * 0.3, -f.hl * 0.85], [-f.hw * 0.5, f.hl * 0.6], [-f.hw * 0.72, f.hl * 0.6]]); gem(c, '#ffffff', f.hw * 0.4, -f.hl * 0.3, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1; }
     c.restore();
