@@ -97,8 +97,11 @@ function playerNotes(level, song, rand) {
     }
   }
   out.sort((a, b) => a.t - b.t);
+  // Easy songs: one note at a time, at least `easy` beats apart so there is always time to recover. The band plays the rest for you.
+  const easyDrop = [];
+  if (level.easy) { const gap = level.easy * song.beat - 0.01, keepE = []; let last = -9; for (const nt of out) { if (nt.t - last >= gap) { keepE.push(nt); last = nt.t; } else easyDrop.push(nt); } out.length = 0; out.push(...keepE); }
   // We play with two thumbs, so never more than two notes at once. The extras are not thrown away: the band plays them for you.
-  const PRI = { crash: 0, kick: 1, snare: 2, bass: 3, vox: 4, guitar: 5, hat: 6 }, dropped = [], kept = [];
+  const PRI = { crash: 0, kick: 1, snare: 2, bass: 3, vox: 4, guitar: 5, hat: 6 }, dropped = [...easyDrop], kept = [];
   for (let i = 0; i < out.length;) {
     let j = i; while (j < out.length && out[j].t - out[i].t < 0.05) j++;
     const cluster = out.slice(i, j).sort((a, b) => (PRI[a.kind] ?? 9) - (PRI[b.kind] ?? 9));
@@ -121,6 +124,9 @@ export default {
   how: 'Tap lanes as the notes reach the glowing line, using two thumbs: never more than two notes at once. Notes joined by a white bar are a SLIDE: tap the first one, then slide your finger along the lanes with the notes (or just tap each one). In Voice Box, slide up and down to follow the pitch. Misses drain the CROWD bar and an empty bar fails the song. Overdrive fills as you hit notes, switches on by itself for double points, and protects you from failing.',
   keys: 'D F J K (and L for five lanes), or the arrow keys. In Voice Box use the up and down arrows.',
   levels: [
+    { name: 'First Beat', mode: 'drums', bpm: 76, bars: 12, density: 1, groove: 0, seed: 0, easy: 1, stars: [600, 1100, 1600] },
+    { name: 'Slow Bass', mode: 'bass', bpm: 80, bars: 12, density: 1, groove: 0, seed: 1, easy: 1, stars: [550, 1000, 1450] },
+    { name: 'Gentle Guitar', mode: 'guitar', bpm: 84, bars: 14, density: 1, groove: 0, prog: 1, seed: 2, easy: 1, stars: [550, 1000, 1400] },
     { name: 'Beat Check', mode: 'drums', bpm: 100, bars: 16, density: 0.8, groove: 0, seed: 0, stars: [2200, 3900, 5600] },
     { name: 'Low Voltage', mode: 'bass', bpm: 108, bars: 18, density: 0.85, groove: 1, seed: 1, runs: ['up', 'down', 'zig'], runStep: 0.5, runEvery: 3, stars: [1650, 2950, 4200] },
     { name: 'Six-String Circuit', mode: 'guitar', bpm: 116, bars: 20, density: 0.8, groove: 1, prog: 1, seed: 2, runs: ['up', 'down', 'zig', 'skip', 'double'], runStep: 0.25, runEvery: 2, stars: [3100, 5600, 8000] },
@@ -189,7 +195,7 @@ export default {
       heal(x) { this.health = Math.min(1, this.health + x); },
       hurt(x) {
         if (this.finished || this.odUntil > this.now) return;
-        this.health -= x;
+        this.health -= level.easy ? x * 0.5 : x;
         if (this.health > 0) return;
         if (this.od >= 0.5) { this.od -= 0.5; this.health = 0.4; this.savedAt = this.now; this.say('OVERDRIVE SAVED THE SONG!', GREAT); this.sfx('boing'); return; }
         this.health = 0; this.failed = true; this.say('SONG FAILED', BAD); this.sfx('crash'); this.end(false); this.outro = 1.2;

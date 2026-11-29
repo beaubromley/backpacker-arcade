@@ -106,6 +106,7 @@ canvas.board { display: block; width: 100%; aspect-ratio: var(--ar, 0.6923); bor
 /* Results */
 .result { position: fixed; inset: 0; z-index: 30; overflow-y: auto; background: var(--paper); display: flex; flex-direction: column; align-items: center; padding: calc(env(safe-area-inset-top) + 18px) 20px 28px; text-align: center; }
 .result > * { width: 100%; max-width: 440px; }
+.result > .confetti { width: auto; max-width: none; }
 .result h1 { font-size: 46px; border-bottom: 4px solid var(--ink); padding-bottom: 8px; }
 .result .lv { margin-top: 10px; font-weight: 700; }
 .result .rate { display: flex; justify-content: center; gap: 8px; margin: 18px 0 4px; }

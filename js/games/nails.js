@@ -11,7 +11,7 @@ const GEMS = ['#7fd0ff', '#ff9ac9', '#ffe06a'];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 // The hand: back of a hand, fingers up. Each finger is given by its tip point, its lean (degrees) and its width.
-const FING = [[40, 262, -9, 54], [113, 186, -2, 60], [184, 158, 2, 64], [254, 192, 8, 60], [314, 344, 8, 72, 0.52, 0.84, 0.15]].map(([tx, ty, a, w, hk = 0.6, hwk = 1, off = 0]) => {
+const FING = [[40, 262, -9, 54], [113, 186, -2, 60], [184, 158, 2, 64], [254, 192, 8, 60], [314, 344, 0, 72, 0.52, 0.84, 0]].map(([tx, ty, a, w, hk = 0.6, hwk = 1, off = 0]) => {
   const r = a * Math.PI / 180;
   return { tx, ty, a: r, ca: Math.cos(r), sa: Math.sin(r), w, hw: w * 0.37 * hwk, hl: w * hk, off: w * off, cx: 0, cy: 0 };
 });
@@ -42,11 +42,11 @@ export default {
   how: 'The camera zooms in on one nail at a time and each step is its own move. FILE: swipe across the rough tip. POLISH: tap the bottle named on the card, then drag down the nail in strokes. LAMP: hold the lamp and let go in the green. GEMS: drag a gem onto each glowing spot. SHINE: rub back and forth over the nail.',
   keys: 'Mouse or touch. Everything is dragging, holding or tapping on the screen.',
   levels: [
-    { name: 'First Manicure', who: 'Maya', skin: '#e8b58e', jobs: { shape: 1, color: '#e0508a' }, seconds: 100, stars: [400, 650, 830] },
-    { name: 'Shiny Coat', who: 'Zoe', skin: '#a8714a', jobs: { color: '#6d4fa3', shine: 1 }, seconds: 100, stars: [410, 660, 842] },
-    { name: 'Sparkle Time', who: 'Lily', skin: '#f0c9a5', jobs: { shape: 1, color: '#2fa3b5', gems: 1, shine: 1 }, seconds: 130, stars: [420, 670, 854] },
-    { name: 'Rainbow Fingers', who: 'Ava', skin: '#d99d73', jobs: { color: ['#e0508a', '#e8a02c', '#3fae5a', '#2fa3b5', '#6d4fa3'], shine: 1 }, seconds: 130, stars: [430, 680, 866] },
-    { name: 'Grand Gala', who: 'Priya', skin: '#8f5f44', jobs: { shape: 1, color: '#f4efe3', gems: 2, shine: 1 }, seconds: 150, stars: [440, 690, 878] },
+    { name: 'First Manicure', who: 'Maya', skin: '#e8b58e', jobs: { shape: 1, color: '#e0508a' }, par: 100, stars: [400, 650, 830] },
+    { name: 'Shiny Coat', who: 'Zoe', skin: '#a8714a', jobs: { color: '#6d4fa3', shine: 1 }, par: 100, stars: [410, 660, 842] },
+    { name: 'Sparkle Time', who: 'Lily', skin: '#f0c9a5', jobs: { shape: 1, color: '#2fa3b5', gems: 1, shine: 1 }, par: 130, stars: [420, 670, 854] },
+    { name: 'Rainbow Fingers', who: 'Ava', skin: '#d99d73', jobs: { color: ['#e0508a', '#e8a02c', '#3fae5a', '#2fa3b5', '#6d4fa3'], shine: 1 }, par: 130, stars: [430, 680, 866] },
+    { name: 'Grand Gala', who: 'Priya', skin: '#8f5f44', jobs: { shape: 1, color: '#f4efe3', gems: 2, shine: 1 }, par: 150, stars: [440, 690, 878] },
   ],
   make(level, rand) {
     const jobs = Object.keys(level.jobs), target = i => Array.isArray(level.jobs.color) ? level.jobs.color[i] : level.jobs.color;
@@ -80,7 +80,7 @@ export default {
       calc() { let s = 0; for (const j of scored) s += this.measure(j); return Math.max(0, Math.round(900 * s / scored.length - this.smudgeN * 30)); },
       hud() { return `Nail ${Math.min(FING.length, this.cur + 1)}/${FING.length}`; },
       lock() {
-        const left = Math.max(0, (level.seconds - this.now) / level.seconds), m = this.calc() / 900;
+        const left = Math.max(0, (level.par - this.now) / level.par), m = this.calc() / 900;
         this.final = true; this.using = false; this.heldGem = null; this.lamp.on = false; this.score = Math.round(this.calc() + 100 * left * clamp(m, 0, 1));
         this.say(m >= 0.85 ? 'Gorgeous!' : m >= 0.5 ? 'Nice nails!' : 'Hmm...', m >= 0.5 ? '#1f7a4a' : BAD); this.sfx(m >= 0.5 ? 'win' : 'buzz'); this.outro = 1.4;
         if (m >= 0.85) this.fx.burst(this.now, 180, 200, ['#ff9ac9', '#ffe06a', '#7fd0ff', '#ffffff'], { n: 26, speed: 220 });
@@ -260,7 +260,6 @@ function scene(c, g, level) {
   // Guides for the current step, drawn on the nail itself.
   if (!g.final && g.cur < FING.length) {
     const f = FING[g.cur], s = g.stepName();
-    if (s === 'color' && g.colorPick) { c.setLineDash([5, 5]); c.lineWidth = 1.5; c.strokeStyle = 'rgba(255,255,255,.85)'; for (const q of [-0.55, 0, 0.55]) { const a = toWorld(f, q * f.hw, -f.hl + 6), b = toWorld(f, q * f.hw, f.hl - 8); c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); } c.setLineDash([]); }
     if (s === 'gems') for (const sp of g.spots) { if (sp.done) continue; c.globalAlpha = 0.5 + 0.4 * Math.sin(t * 6); c.strokeStyle = '#ffe06a'; c.lineWidth = 2; c.setLineDash([3, 3]); c.beginPath(); c.arc(sp.x, sp.y, 7, 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
   }
   c.restore();
@@ -297,7 +296,7 @@ function scene(c, g, level) {
     if (s === 'shape' || s === 'color' || s === 'shine') {
       const { x, y } = g.pos, R = s === 'color' ? 9 : s === 'shape' ? 12 : 15;
       c.save(); c.translate(x, y); drawTool(c, TOOLOF[s], t, g.using, g.colorPick ?? '#e0508a'); c.restore();
-      c.lineWidth = 1.6; c.strokeStyle = g.using ? '#ffd45c' : 'rgba(255,255,255,.7)'; c.setLineDash([4, 4]); c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke(); c.setLineDash([]);
+      c.lineWidth = 1.6; c.strokeStyle = g.using ? '#ffd45c' : 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
     }
     if (g.heldGem) gem(c, g.heldGem.col, g.pos.x, g.pos.y, 11, 11, { sides: 6, depth: 0.4 });
     if (t - g.hintAt < 1.6) words(c, g.hint, 180, 150, 15, '#fffaf0', '#8a2f5a');

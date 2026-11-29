@@ -4,7 +4,7 @@
 import { shade, poly, gem, gradient, words } from '../lowpoly.js';
 import { W, H, base, clamp } from '../kit.js';
 
-const BELT_Y = 322, RAIL_Y = 196, WINDOW = 36, REACH = 18;
+const BELT_Y = 322, RAIL_Y = 196, WINDOW = 36, REACH = 24;
 const BATTER = { '#f1d9a0': 'Vanilla', '#7a4a30': 'Choco', '#f2a0b8': 'Berry', '#a9dcc0': 'Mint' };
 const FROST = { '#f7a8c4': 'Pink', '#fffaf0': 'Cream', '#7a4a30': 'Choco', '#8fd6b0': 'Mint', '#ffe27a': 'Lemon', '#b793e0': 'Grape' };
 const SPR = ['#e0508a', '#3fa9d8', '#ffd45c', '#58bf6e', '#ffffff'];
@@ -14,14 +14,14 @@ const KIND_NAME = { batter: 'BATTER', frost: 'FROST', sprinkles: 'SPRINKLES', to
 export default {
   id: 'cupcakes', title: 'Cupcake Cafe', tag: 'Skill', color: '#f7a8c4', deep: true, wide: true,
   blurb: 'Work the cupcake line. Liners ride the conveyor past the spouts: pour the batter, pipe the frosting, shake on sprinkles and drop the topper.',
-  how: 'Each cupcake shows its order above it. Hold the spout with the right flavor while the cupcake is under it, and let go when it is full. Tap the topper as the cupcake passes. Holding a spout with nothing under it makes a mess. Use two fingers: the belt does not wait.',
+  how: 'Each cupcake shows its order above it. Hold the batter or frosting spout with the right flavor while the cupcake is under it, and let go when it is full. Sprinkles and the topper are one tap each as the cupcake passes. The strip at the top shows the orders coming next. Holding or tapping with nothing under it makes a mess. Use two fingers: the belt does not wait.',
   keys: 'Mouse or touch. On a keyboard, hold keys 1 to 8 for the spouts from left to right.',
   levels: [
-    { name: 'Pink Swirls', who: 'Nora', cups: 6, speed: 34, gap: 3.6, opts: { frost: ['#f7a8c4', '#fffaf0'] }, stars: [400, 650, 830] },
-    { name: 'Sprinkle Party', who: 'Ellie', cups: 8, speed: 38, gap: 3.3, opts: { frost: ['#fffaf0', '#8fd6b0', '#ffe27a'], sprinkles: true }, stars: [410, 660, 842] },
-    { name: 'Fresh Batch', who: 'Ruby', cups: 8, speed: 42, gap: 3.0, opts: { batter: ['#7a4a30', '#f1d9a0'], frost: ['#fffaf0', '#f7a8c4', '#7a4a30'], topper: true }, stars: [420, 670, 854] },
-    { name: 'Birthday Box', who: 'Jade', cups: 10, speed: 46, gap: 2.8, opts: { batter: ['#f1d9a0', '#7a4a30', '#f2a0b8'], frost: ['#b793e0', '#fffaf0', '#ffe27a'], sprinkles: true }, stars: [430, 680, 866] },
-    { name: 'Grand Bakeoff', who: 'Sofia', cups: 12, speed: 50, gap: 2.6, opts: { batter: ['#7a4a30', '#a9dcc0', '#f1d9a0'], frost: ['#fffaf0', '#7a4a30', '#b793e0'], sprinkles: true, topper: true }, stars: [440, 690, 878] },
+    { name: 'Pink Swirls', who: 'Nora', cups: 6, speed: 34, gap: 3.6, opts: { frost: ['#f7a8c4', '#fffaf0'] }, stars: [320, 580, 820] },
+    { name: 'Sprinkle Party', who: 'Ellie', cups: 8, speed: 34, gap: 3.6, opts: { frost: ['#fffaf0', '#8fd6b0', '#ffe27a'], sprinkles: true }, stars: [320, 580, 820] },
+    { name: 'Fresh Batch', who: 'Ruby', cups: 8, speed: 34, gap: 3.6, opts: { batter: ['#7a4a30', '#f1d9a0'], frost: ['#fffaf0', '#f7a8c4', '#7a4a30'], topper: true }, stars: [320, 580, 820] },
+    { name: 'Birthday Box', who: 'Jade', cups: 10, speed: 34, gap: 3.6, opts: { batter: ['#f1d9a0', '#7a4a30', '#f2a0b8'], frost: ['#b793e0', '#fffaf0', '#ffe27a'], sprinkles: true }, stars: [320, 580, 820] },
+    { name: 'Grand Bakeoff', who: 'Sofia', cups: 12, speed: 34, gap: 3.6, opts: { batter: ['#7a4a30', '#a9dcc0', '#f1d9a0'], frost: ['#fffaf0', '#7a4a30', '#b793e0'], sprinkles: true, topper: true }, stars: [320, 580, 820] },
   ].map(l => ({ ...l, seconds: Math.ceil(l.cups * l.gap + 420 / l.speed + 8) })),
   make(level, rand) {
     const o = level.opts, spouts = [];
@@ -29,13 +29,13 @@ export default {
     if (o.sprinkles) spouts.push({ kind: 'sprinkles', col: '#e0508a', name: 'Sprinkles' });
     if (o.topper) spouts.push({ kind: 'topper', col: '#d32f4a', name: 'Cherry' });
     const S = spouts.length, span = (W - 44) / S; spouts.forEach((s, k) => { s.x = 22 + span * (k + 0.5); s.i = k; });
-    const speed = level.speed, rate = speed / (0.75 * WINDOW), pick = list => list[Math.floor(rand() * list.length)];
+    const speed = level.speed, rate = speed / (0.5 * WINDOW), pick = list => list[Math.floor(rand() * list.length)];
     const orders = Array.from({ length: level.cups }, (_, i) => ({ batter: o.batter ? pick(o.batter) : null, frost: pick(o.frost), sprinkles: !!o.sprinkles && rand() < 0.6, topper: !!o.topper && rand() < 0.6, liner: LINERS[i % LINERS.length] }));
     const scoreCup = cp => {
       const parts = []; const w = cp.want;
-      if (o.batter) parts.push(cp.batter === w.batter ? clamp(cp.fill, 0, 1) * (cp.fill > 1.08 ? 0.6 : 1) : 0.15 * clamp(cp.fill, 0, 1));
-      parts.push(cp.frost === w.frost ? clamp(cp.swirl, 0, 1) * (cp.swirl > 1.08 ? 0.6 : 1) : 0.15 * clamp(cp.swirl, 0, 1));
-      if (w.sprinkles) parts.push(clamp(cp.sprinkles, 0, 1));
+      if (o.batter) parts.push(cp.batter === w.batter ? clamp(cp.fill, 0, 1) * (cp.fill > 1.2 ? 0.85 : 1) : 0.15 * clamp(cp.fill, 0, 1));
+      parts.push(cp.frost === w.frost ? clamp(cp.swirl, 0, 1) * (cp.swirl > 1.2 ? 0.85 : 1) : 0.15 * clamp(cp.swirl, 0, 1));
+      if (w.sprinkles) parts.push(cp.sprinkles ? 1 : 0);
       if (w.topper) parts.push(cp.topper ? 1 : 0);
       return parts.reduce((a, b) => a + b, 0) / parts.length;
     };
@@ -54,10 +54,10 @@ export default {
       spoutAt(x, y) { if (y < RAIL_Y - 30) return null; let best = null, bd = span / 2 + 1; for (const s of spouts) { const d = Math.abs(s.x - x); if (d < bd) { bd = d; best = s; } } return best; },
       press(s, id) {
         if (this.final || this.finished) return;
-        if (s.kind === 'topper') {
-          const cp = this.cupUnder(s.x);
-          if (cp && cp.x > 0) { if (!cp.topper) { cp.topper = true; this.sfx('ding'); this.fx.burst(this.now, cp.x, BELT_Y - 70, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 }); } }
-          else { this.splatN++; this.splats.push({ x: s.x + (rand() - 0.5) * 8, y: BELT_Y + 6, col: '#d32f4a', r: 5 }); this.say2('Nothing under the topper'); this.sfx('hit'); }
+        if (s.kind === 'topper' || s.kind === 'sprinkles') {
+          const cp = this.cupUnder(s.x), top = s.kind === 'topper';
+          if (cp && cp.x > 0) { if (top ? !cp.topper : !cp.sprinkles) { if (top) cp.topper = true; else cp.sprinkles = 1; this.sfx('ding'); this.fx.burst(this.now, cp.x, BELT_Y - 70, top ? ['#ffffff', '#ffe06a'] : SPR, { n: 6, speed: 90 }); } }
+          else { this.splatN++; this.splats.push({ x: s.x + (rand() - 0.5) * 8, y: BELT_Y + 6, col: top ? '#d32f4a' : '#e0508a', r: 5 }); this.say2('Nothing under the ' + (top ? 'topper' : 'sprinkles')); this.sfx('hit'); }
           return;
         }
         this.held.set(id, s); this.sfx('click');
@@ -79,7 +79,7 @@ export default {
         const active = new Set();
         for (const s of this.held.values()) active.add(s);
         for (const s of spouts) {
-          if (s.kind === 'topper') continue;
+          if (s.kind === 'topper' || s.kind === 'sprinkles') continue;
           if (!active.has(s)) { this.spill.delete(s); continue; }
           const cp = this.cupUnder(s.x);
           if (!cp) {
@@ -90,13 +90,12 @@ export default {
           this.spill.set(s, 0);
           if (s.kind === 'batter') { if (cp.batter !== s.col) { cp.batter = s.col; cp.fill = Math.min(cp.fill, 0.2); } cp.fill = Math.min(1.25, cp.fill + dt * rate); }
           else if (s.kind === 'frost') { if (cp.frost !== s.col) { cp.frost = s.col; cp.swirl = Math.min(cp.swirl, 0.2); } cp.swirl = Math.min(1.25, cp.swirl + dt * rate); }
-          else if (s.kind === 'sprinkles') cp.sprinkles = Math.min(1.25, cp.sprinkles + dt * rate * 0.9);
           if (this.now - (this.pourAt ?? -9) > 0.14) { this.pourAt = this.now; this.sfx('dye'); }
         }
         // Cupcakes that reach the serving window are scored.
         for (const cp of this.cups) if (cp.x > W + 28 && !cp.done) {
           cp.done = true; const sc = scoreCup(cp); this.scores.push(sc); this.served++;
-          if (sc >= 0.92) { this.perfect++; this.say('Perfect!', '#1f5f9e'); this.sfx('ding'); } else if (sc >= 0.6) { this.say('Nice!'); this.sfx('coin'); } else { this.say('Oops', '#c43d2b'); this.sfx('buzz'); }
+          if (sc >= 0.88) { this.perfect++; this.say('Perfect!', '#1f5f9e'); this.sfx('ding'); } else if (sc >= 0.6) { this.say('Nice!'); this.sfx('coin'); } else { this.say('Oops', '#c43d2b'); this.sfx('buzz'); }
         }
         this.cups = this.cups.filter(cp => !cp.done);
         if (this.tick % 6 === 0) this.score = this.calc();
@@ -122,13 +121,13 @@ function drawCup(c, cp, x, top, t) {
   if (cp.topper) { const ty = top - 18 - Math.max(1, Math.ceil(clamp(cp.swirl, 0, 1.15) * 3)) * 8 - 2; gem(c, '#d32f4a', x, ty, 7, 7, { sides: 9, depth: 0.4 }); c.strokeStyle = '#3b6b3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, ty - 6); c.quadraticCurveTo(x + 4, ty - 14, x + 9, ty - 15); c.stroke(); }
 }
 
-function ticket(c, cp, x, level) {
-  const w = cp.want, y = 218 + 0, items = [];
+function ticket(c, cp, x, level, y0 = BELT_Y + 37) {
+  const w = cp.want, items = [];
   if (level.opts.batter) items.push(['batter', w.batter, cp.batter === w.batter && cp.fill >= 0.8]);
   items.push(['frost', w.frost, cp.frost === w.frost && cp.swirl >= 0.8]);
   if (w.sprinkles) items.push(['sprinkles', '#e0508a', cp.sprinkles >= 0.8]);
   if (w.topper) items.push(['topper', '#d32f4a', cp.topper]);
-  const wd = items.length * 16 + 6, x0 = x - wd / 2, y0 = BELT_Y + 37;
+  const wd = items.length * 16 + 6, x0 = x - wd / 2;
   poly(c, 'rgba(255,250,240,.92)', [[x0, y0], [x0 + wd, y0], [x0 + wd, y0 + 22], [x0, y0 + 22]]);
   c.strokeStyle = 'rgba(138,47,90,.6)'; c.lineWidth = 1.2; c.strokeRect(x0, y0, wd, 22);
   items.forEach(([kind, col, ok], k) => {
@@ -175,7 +174,11 @@ function scene(c, g, level) {
     const light = ['#fffaf0', '#ffe27a', '#f1d9a0', '#a9dcc0', '#8fd6b0', '#f7a8c4', '#f2a0b8'].includes(s.col) && s.kind !== 'topper';
     words(c, s.name.length > 6 && span < 46 ? s.name.slice(0, 5) : s.name, s.x, y1 - 14, span < 46 ? 8 : 10, light ? '#1d1b16' : '#ffffff');
   }
+  if (!g.final && g.spawned < level.cups) {
+    words(c, 'NEXT', 24, 82, 10, '#fffaf0', '#8a2f5a');
+    for (let k = 0, n = Math.min(Math.floor((W - 70) / 76), level.cups - g.spawned); k < n; k++) ticket(c, { want: g.orders[g.spawned + k], batter: null, fill: 0, frost: null, swirl: 0, sprinkles: 0, topper: false }, 76 + k * 76, level, 66);
+  }
   words(c, `${level.who}: ${level.name}`, W / 2, 24, 17, '#fffaf0', '#8a2f5a');
   words(c, `Served ${g.served} of ${level.cups}`, W / 2, 52, 13, '#fffaf0', '#8a2f5a');
-  if (!g.final) { if (t - g.hintAt < 1.8) words(c, g.hint, W / 2, 120, 14, '#fffaf0', '#8a2f5a'); else if (t < 7) { c.globalAlpha = clamp(7 - t, 0, 1); words(c, 'Hold the right spout while a cupcake is under it', W / 2, 120, 13, '#fffaf0', '#8a2f5a'); c.globalAlpha = 1; } }
+  if (!g.final) { if (t - g.hintAt < 1.8) words(c, g.hint, W / 2, 120, 14, '#fffaf0', '#8a2f5a'); else if (t < 7) { c.globalAlpha = clamp(7 - t, 0, 1); words(c, 'Hold batter and frosting, tap sprinkles and topper', W / 2, 120, 13, '#fffaf0', '#8a2f5a'); c.globalAlpha = 1; } }
 }
