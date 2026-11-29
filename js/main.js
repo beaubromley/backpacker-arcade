@@ -30,7 +30,31 @@ function header(subtitle) {
   const sound = el('button', { className: 'pill sound', onclick: () => { setSound(!soundOn()); sound.textContent = `Sound ${soundOn() ? 'on' : 'off'}`; play('click'); } }, `Sound ${soundOn() ? 'on' : 'off'}`);
   // The logo and the title are one link back to the main page.
   return el('header', { className: 'top' }, el('a', { className: 'brand', href: '#/', ariaLabel: `${NAME}: back to all games`, onclick: () => { if (!location.hash.startsWith('#/g/')) scrollTo(0, 0); } }, logo, el('div', {}, el('h1', {}, NAME), el('p', { className: 'sub' }, subtitle))),
-    el('div', { className: 'push' }, el('span', { className: 'pill', title: 'Gems buy upgrades' }, el('i', { className: 'gemicon' }), el('span', { id: 'gemcount' }, store.gems())), sound));
+    el('div', { className: 'push' }, el('button', { className: 'pill gems', title: 'Spend your gems', ariaLabel: 'Gems: open the upgrade shop', onclick: openShop }, el('i', { className: 'gemicon' }), el('span', { id: 'gemcount' }, store.gems())), sound));
+}
+// ---- The gem shop: every upgrade from every game in one list.
+function openShop() {
+  if (document.getElementById('shopmodal')) return;
+  const body = el('div', { className: 'shopbody' }), count = el('b', {}, '');
+  const close = () => { modal.remove(); removeEventListener('keydown', esc); if (location.hash.startsWith('#/g/')) route(); };
+  const esc = e => { if (e.key === 'Escape') close(); };
+  function fill() {
+    count.textContent = store.gems(); const gc = document.getElementById('gemcount'); if (gc) gc.textContent = store.gems();
+    body.replaceChildren(...defs.filter(d => d.upgrades).map(d => {
+      const have = store.upgrades(d.id);
+      return el('section', {}, el('h3', {}, d.title, el('a', { href: `#/g/${d.id}`, onclick: () => close() }, 'Play')),
+        el('div', { className: 'shop' }, ...d.upgrades.map(u => {
+          const lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl);
+          return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc), el('span', { className: 'pips' }, Array.from({ length: u.max }, (_, k) => el('i', { className: k < lvl ? 'on' : '' }))),
+            el('button', { disabled: maxed || store.gems() < cost, onclick: () => { if (store.buy(d.id, u.id, cost)) { play('coin'); fill(); } } }, maxed ? 'Maxed' : [el('i', { className: 'gemicon' }), String(cost)]));
+        })));
+    }));
+  }
+  const modal = el('div', { id: 'shopmodal', className: 'modal', onclick: e => { if (e.target === modal) close(); } },
+    el('div', { className: 'sheet', role: 'dialog', ariaLabel: 'Gem shop' },
+      el('div', { className: 'sheethead' }, el('h2', {}, 'Gem shop'), el('span', { className: 'pill' }, el('i', { className: 'gemicon' }), count), el('button', { className: 'mini', onclick: close }, 'Close')),
+      el('p', { className: 'note' }, 'Gems come from playing any game. Spend them on upgrades for the games below.'), body));
+  fill(); document.body.append(modal); addEventListener('keydown', esc);
 }
 function footer() {
   return el('footer', {}, el('span', {}, 'Scores, stars and upgrades are saved on this device only. Pack light, play hard.'),
