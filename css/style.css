@@ -208,3 +208,14 @@ canvas.board { border: 4px solid var(--bark); box-shadow: 0 0 0 2px #d9c79a, 0 8
 .shopbody section { margin-top: 12px; }
 .shopbody h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 6px; font: 800 20px var(--display); text-transform: uppercase; }
 .shopbody h3 a { font: 700 14px sans-serif; text-transform: none; }
+
+/* Landscape (iPads, phones on their side): the HUD moves into a rail beside the board so the board gets the full height. */
+@media (orientation: landscape) and (min-aspect-ratio: 6/5) {
+  .arcade { justify-content: center; }
+  .stage { flex-direction: row; justify-content: center; align-items: center; gap: clamp(14px, 3vw, 40px); height: 100%; }
+  .hud { flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; width: clamp(110px, 16vw, 190px); margin: 0; font-size: clamp(15px, 2.2vw, 22px); }
+  .hud > span { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+  .hud > span b { font-size: 1.9em; }
+  .hud button.mini { min-height: 44px; padding: 6px 18px; font-size: 1.05em; }
+  .boardwrap { flex: none; width: calc((100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 360 / 520); }
+}
