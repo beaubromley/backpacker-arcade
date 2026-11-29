@@ -1,4 +1,5 @@
 // A small low-poly drawing kit: flat facets lit from the upper left, soft gradients and simple effects.
+import { W } from './kit.js';
 const LIGHT = [-0.55, -0.83];
 const cache = new Map();
 
@@ -78,7 +79,7 @@ export function gradient(c, y1, y2, ...colors) {
   colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
   return g;
 }
-export function sky(c, top, bottom, height = 520) { c.fillStyle = gradient(c, 0, height, top, bottom); c.fillRect(0, 0, 360, height); }
+export function sky(c, top, bottom, height = 520) { c.fillStyle = gradient(c, 0, height, top, bottom); c.fillRect(0, 0, W, height); }
 // A soft contact shadow.
 export function shadow(c, x, y, rx, ry = rx * 0.25, strength = 0.2) {
   c.fillStyle = `rgba(20,24,40,${strength})`; c.beginPath(); c.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2); c.fill();
@@ -88,11 +89,11 @@ export function ridge(c, color, base, height, scroll, span = 130, bottom = base)
   const shift = ((scroll % (span * 4)) + span * 4) % (span * 4);
   for (let i = -1; i < 8; i++) {
     const x = i * span - shift, k = ((i % 4) + 4) % 4, h = height * [1, 0.62, 0.86, 0.5][k], peak = x + span * [0.5, 0.4, 0.62, 0.55][k];
-    if (x > 360 || x + span * 1.5 < 0) continue;
+    if (x > W || x + span * 1.5 < 0) continue;
     poly(c, shade(color, 0.1), [[x - span * 0.25, base], [peak, base - h], [peak + span * 0.08, base]]);
     poly(c, shade(color, -0.08), [[peak, base - h], [x + span * 1.25, base], [peak + span * 0.08, base]]);
   }
-  if (bottom > base) { c.fillStyle = shade(color, -0.01); c.fillRect(0, base - 0.5, 360, bottom - base + 0.5); }
+  if (bottom > base) { c.fillStyle = shade(color, -0.01); c.fillRect(0, base - 0.5, W, bottom - base + 0.5); }
 }
 export function cloud(c, x, y, s) {
   poly(c, '#ffffff', [[x - 34 * s, y + 8 * s], [x - 22 * s, y - 5 * s], [x - 6 * s, y - 3 * s], [x + 4 * s, y - 15 * s], [x + 20 * s, y - 4 * s], [x + 36 * s, y + 8 * s]]);

@@ -1,6 +1,6 @@
 // Runs one level of one game on a canvas: fixed time steps, touch/mouse/keyboard input, pause, and the end of the round.
 import { el } from './dom.js';
-import { W, H, random } from './kit.js';
+import { W, H, MIN_W, MAX_W, random, setWidth } from './kit.js';
 import { play, voice } from './sound.js';
 
 export const STEP = 1 / 120;
@@ -18,6 +18,7 @@ export const seconds = level => window.arcadeSeconds ?? level.seconds ?? 0;
 // A still picture of a game a moment after it starts, for the cards on the home page.
 export function preview(def, canvas, index = 0) {
   try {
+    setWidth(0);
     const g = prep(def.make(def.levels[index], random(def.previewSeed ?? 7), {}));
     const c = canvas.getContext('2d');
     c.scale(canvas.width / W, canvas.width / W);
@@ -26,11 +27,27 @@ export function preview(def, canvas, index = 0) {
   } catch (e) { console.error('preview', def.id, e); }
 }
 
+// The portrait board sits in the middle of a wide screen: stretch its outermost columns out to both edges and dim them a little.
+function fillSides(c, canvas, scale, off, bw) {
+  const px = Math.round(off * scale), w = canvas.width, h = canvas.height, inner = Math.round(bw * scale);
+  if (px < 1) return;
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(canvas, px, 0, 2, h, 0, 0, px, h);
+  c.drawImage(canvas, px + inner - 2, 0, 2, h, px + inner, 0, w - px - inner, h);
+  c.fillStyle = 'rgba(8,12,24,.28)'; c.fillRect(0, 0, px, h); c.fillRect(px + inner, 0, w - px - inner, h);
+  c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(px - 1, 0, 1, h); c.fillRect(px + inner, 0, 1, h);
+  c.restore();
+}
+
 export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
   const level = def.levels[index];
+  // The screen's shape: a landscape iPad is wide. Wide games stretch their board to it; every other game stays a portrait board
+  // drawn in the middle, with its edges stretched out to the sides so there are no blank bars.
+  const screenW = Math.min(MAX_W, Math.max(MIN_W, Math.round(H * (innerWidth - 20) / Math.max(200, innerHeight - 80))));
+  const bw = setWidth(def.wide ? screenW : 0), cw = def.wide ? bw : screenW, off = (cw - bw) / 2;
   // Draw at the real pixel size the board will be shown at (an iPad shows it much bigger than a phone), between 2x and 4x.
-  const shown = Math.min(innerWidth - 20, (innerHeight - 80) * W / H), scale = Math.min(4, Math.max(2, Math.round(shown * (window.devicePixelRatio || 1) / W)));
-  const canvas = el('canvas', { className: 'board', width: W * scale, height: H * scale, ariaLabel: def.title, tabIndex: 0 });
+  const shown = Math.min(innerWidth - 20, (innerHeight - 80) * cw / H), scale = Math.min(4, Math.max(2, Math.round(shown * (window.devicePixelRatio || 1) / cw)));
+  const canvas = el('canvas', { className: 'board', width: cw * scale, height: H * scale, ariaLabel: def.title, tabIndex: 0 });
   const c = canvas.getContext('2d');
   c.scale(scale, scale);
   const game = prep(def.make(level, random(seed), up));
@@ -39,13 +56,13 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
   const resume = el('button', { className: 'big', onclick: () => setPaused(false) }, 'Resume');
   const pauseBox = el('div', { className: 'pausebox', hidden: true }, el('h2', {}, 'Paused'), resume, el('button', { className: 'big alt', onclick: () => quit() }, 'Quit level'));
   const pause = el('button', { className: 'mini', onclick: () => setPaused(true) }, 'Pause');
-  const node = el('div', { className: 'stage' },
+  const node = el('div', { className: 'stage', style: `--ar: ${cw / H}` },
     el('p', { className: 'hud' }, el('span', {}, 'Score ', score), mid, clock, pause),
     el('div', { className: 'boardwrap' }, canvas, pauseBox));
 
   let running = false, paused = false, closed = false, t = 0, acc = 0, last = 0, raf = 0, endAt = -1;
   const limit = seconds(level);
-  const at = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+  const at = e => { const r = canvas.getBoundingClientRect(); return { x: Math.min(bw, Math.max(0, (e.clientX - r.left) / r.width * cw - off)), y: (e.clientY - r.top) / r.height * H }; };
   const live = () => running && !paused && endAt < 0;
   // Each finger is tracked on its own, so games can use two thumbs.
   const pointers = new Map();
@@ -64,12 +81,12 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
     if (e.repeat || !live()) return;
     game.keys.add(e.code);
     game.key?.(e.code, true);
-    if (def.tapKey && TAP_KEYS.has(e.code) && !tapping) { tapping = true; game.down?.(W / 2, H / 2); }
+    if (def.tapKey && TAP_KEYS.has(e.code) && !tapping) { tapping = true; game.down?.(bw / 2, H / 2); }
   };
   const keyup = e => {
     game.keys.delete(e.code);
     if (live()) game.key?.(e.code, false);
-    if (tapping && TAP_KEYS.has(e.code) && ![...game.keys].some(k => TAP_KEYS.has(k))) { tapping = false; if (live()) game.up?.(W / 2, H / 2, { x: W / 2, y: H / 2 }); }
+    if (tapping && TAP_KEYS.has(e.code) && ![...game.keys].some(k => TAP_KEYS.has(k))) { tapping = false; if (live()) game.up?.(bw / 2, H / 2, { x: bw / 2, y: H / 2 }); }
   };
   const hide = () => { if (document.hidden && running && endAt < 0) setPaused(true); };
   addEventListener('keydown', keydown); addEventListener('keyup', keyup);
@@ -98,8 +115,8 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
       acc += dt;
       while (acc >= STEP && !closed) { acc -= STEP; step(); if (endAt >= 0 && t >= endAt) return finish(); }
     }
-    c.fillStyle = '#1d2433'; c.fillRect(0, 0, W, H);
-    game.paint(c);
+    c.fillStyle = '#1d2433'; c.fillRect(0, 0, cw, H);
+    if (off) { c.save(); c.translate(off, 0); c.beginPath(); c.rect(0, 0, bw, H); c.clip(); game.paint(c); c.restore(); fillSides(c, canvas, scale, off, bw); } else game.paint(c);
     while (game.sounds.length) { const s = game.sounds.shift(); if (typeof s === 'string') play(s); else if (s.voice) voice(s.voice, s.freq, s.delay, s.len, s.vol); else play(s.name, s.delay); }
     readout();
   }

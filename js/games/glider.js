@@ -2,15 +2,15 @@
 // past the sights, grab coins and land the best score before time runs out.
 import { poly, words, gem } from '../lowpoly.js';
 import { W, H, base, clamp, random } from '../kit.js';
-import { cam, setCam, toView, fillView, project, solid, hex, mix, fogged, F, CX, CY, NEAR, LIGHT } from '../mini3d.js';
+import { cam, setCam, toView, fillView, project, solid, hex, mix, fogged, F, CY, NEAR, LIGHT } from '../mini3d.js';
 import { buildWorld, drawWorld, HALF } from '../world.js';
 import { PLACES } from '../places.js';
 
-const STICK = 46, BOOST = { x: 314, y: 468, r: 31 }, BRAKE = { x: 314, y: 384, r: 31 };
+const STICK = 46, BOOST = { get x() { return W - 46; }, y: 468, r: 31 }, BRAKE = { get x() { return W - 46; }, y: 384, r: 31 };
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export default {
-  id: 'glider', title: 'Sky Glider', tag: 'Action', color: '#1f5f9e', deep: true, tapKey: false, previewTime: 1.2,
+  id: 'glider', title: 'Sky Glider', tag: 'Action', color: '#1f5f9e', deep: true, wide: true, tapKey: false, previewTime: 1.2,
   blurb: 'Fly a plane over ten real cities in 3D. Loop through the rings past famous sights and grab coins.',
   how: 'Drag anywhere like a joystick: left and right to turn, up to dive, down to climb. Hold the BOOST button for speed, or the BRAKE button to slow down and turn much tighter. Fly through the gold ring and follow the arrow to the next one.',
   keys: 'Arrow keys or WASD to steer (up dives, down climbs), Space or X to boost, Shift or Z to brake.',
@@ -92,7 +92,7 @@ export default {
             const u = s0 / (s0 - sg), cx = px + (this.x - px) * u, cy = py + (this.y - py) * u, cz = pz + (this.z - pz) * u, d = Math.hypot(cx - r.x, cy - r.y, cz - r.z);
             if (d < r.r * 1.2) {
               r.done = true; this.got++; this.next++; this.sfx('win'); const bull = d < 26; if (bull) { this.bull++; this.say('Bullseye! +150', '#1f5f9e'); } else this.say('Ring! +100', '#1f7a4a');
-              this.fx.burst(t, 180, 200, ['#ffd45c', '#ffffff', '#7ae0a4'], { n: 18, speed: 200 });
+              this.fx.burst(t, W / 2, 200, ['#ffd45c', '#ffffff', '#7ae0a4'], { n: 18, speed: 200 });
               if (this.next >= rings.length) { this.win = true; const bonus = Math.round(Math.max(0, level.seconds - t) * 5); this.say(`Course clear! +${bonus} time bonus`, '#1f5f9e'); this.score = this.calc() + bonus; this.end(true); this.outro = 2; }
             }
           }
@@ -164,17 +164,17 @@ function drawDyn(g) {
 
 function scene(c, g, place, sky0, sky1) {
   const hy = CY + F * Math.tan(cam.pitch);
-  c.save(); c.translate(180, 260); c.rotate(-g.roll * 0.3); c.translate(-180, -260);
+  c.save(); c.translate(W / 2, 260); c.rotate(-g.roll * 0.3); c.translate(-W / 2, -260);
   const top = -260, gr = c.createLinearGradient(0, top, 0, Math.max(top + 10, hy)); gr.addColorStop(0, `rgb(${sky0.map(Math.round)})`); gr.addColorStop(1, `rgb(${sky1.map(Math.round)})`);
-  c.fillStyle = gr; c.fillRect(-300, top, 960, Math.max(0, hy - top) + 2);
-  c.fillStyle = `rgb(${hex(place.fog).join(',')})`; c.fillRect(-300, hy, 960, 800);
+  c.fillStyle = gr; c.fillRect(-300, top, W + 600, Math.max(0, hy - top) + 2);
+  c.fillStyle = `rgb(${hex(place.fog).join(',')})`; c.fillRect(-300, hy, W + 600, 800);
   const sun = project(cam.x + 3000, cam.y + 1800, cam.z + 3200); if (sun && sun[2] > 0) { c.fillStyle = 'rgba(255,244,190,.9)'; c.beginPath(); c.arc(sun[0], sun[1], 26, 0, 7); c.fill(); }
   const pl = g.w.cellOf(g.x, g.z), gy = g.w.groundAt(g.x, g.z) + 0.6;
   drawWorld(c, g.w, drawDyn(g), (i, j) => {
     if (pl >= 0 && j * 56 + i === pl) { const s = clampShadow(g.y - gy), pts = Array.from({ length: 8 }, (_, k) => { const t = k * Math.PI / 4; return toView(g.x + Math.cos(t) * 16 * s + 2, gy, g.z + Math.sin(t) * 16 * s + 2, [0, 0, 0]).slice(); }); fillView(c, pts, 'rgba(10,20,30,.32)'); }
   });
   drawPlane(c, g);
-  if (g.boosting) { c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1.5; for (let k = 0; k < 14; k++) { const a = k * 0.45 + g.now * 3, r0 = 110 + (k * 37 % 60), r1 = r0 + 60; c.beginPath(); c.moveTo(180 + Math.cos(a) * r0, 232 + Math.sin(a) * r0 * 1.3); c.lineTo(180 + Math.cos(a) * r1, 232 + Math.sin(a) * r1 * 1.3); c.stroke(); } }
+  if (g.boosting) { c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1.5; for (let k = 0; k < 14; k++) { const a = k * 0.45 + g.now * 3, r0 = 110 + (k * 37 % 60), r1 = r0 + 60; c.beginPath(); c.moveTo(W / 2 + Math.cos(a) * r0, 232 + Math.sin(a) * r0 * 1.3); c.lineTo(W / 2 + Math.cos(a) * r1, 232 + Math.sin(a) * r1 * 1.3); c.stroke(); } }
   c.restore();
   hud(c, g, place);
 }
@@ -185,15 +185,15 @@ function hud(c, g, place) {
   const r = g.rings[g.next];
   if (r) {
     const dx = r.x - g.x, dz = r.z - g.z, dy = r.y - g.y, rel = wrapA(Math.atan2(dx, dz) - g.yaw), dist = Math.hypot(dx, dz);
-    c.save(); c.translate(180, 62); c.rotate(rel); c.globalAlpha = 0.95; poly(c, '#ffd23c', [[0, -22], [15, 12], [0, 5], [-15, 12]]); poly(c, '#c9971c', [[0, -22], [15, 12], [0, 5]]); c.restore();
-    words(c, `${Math.round(dist / 10)}m`, 180, 94, 13, '#fffaf0', '#1d1b16');
-    if (Math.abs(dy) > 50) words(c, dy > 0 ? 'UP' : 'DOWN', 232, 66, 12, '#ffd23c', '#1d1b16');
-    const p = project(r.x, r.y, r.z); if (p && p[0] > 8 && p[0] < 352 && p[1] > 70 && p[1] < 430) { c.strokeStyle = '#ffd23c'; c.lineWidth = 2; c.beginPath(); c.moveTo(p[0] - 9, p[1] - 21); c.lineTo(p[0], p[1] - 12); c.lineTo(p[0] + 9, p[1] - 21); c.stroke(); }
+    c.save(); c.translate(W / 2, 62); c.rotate(rel); c.globalAlpha = 0.95; poly(c, '#ffd23c', [[0, -22], [15, 12], [0, 5], [-15, 12]]); poly(c, '#c9971c', [[0, -22], [15, 12], [0, 5]]); c.restore();
+    words(c, `${Math.round(dist / 10)}m`, W / 2, 94, 13, '#fffaf0', '#1d1b16');
+    if (Math.abs(dy) > 50) words(c, dy > 0 ? 'UP' : 'DOWN', W / 2 + 52, 66, 12, '#ffd23c', '#1d1b16');
+    const p = project(r.x, r.y, r.z); if (p && p[0] > 8 && p[0] < W - 8 && p[1] > 70 && p[1] < 430) { c.strokeStyle = '#ffd23c'; c.lineWidth = 2; c.beginPath(); c.moveTo(p[0] - 9, p[1] - 21); c.lineTo(p[0], p[1] - 12); c.lineTo(p[0] + 9, p[1] - 21); c.stroke(); }
   }
   // The sight you are near.
   let best = null, bd = 1300; for (const l of g.w.labels) { const d = Math.hypot(l.x - g.x, l.z - g.z); if (d < bd) { bd = d; best = l; } }
-  if (best) { c.globalAlpha = clamp((1300 - bd) / 400, 0, 1); words(c, best.name, 180, 122, 17, '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
-  if (g.now < 4) { c.globalAlpha = clamp(4 - g.now, 0, 1); words(c, place.name, 180, 150, 26, '#fffaf0', '#1f3f6e'); words(c, 'Fly through the gold ring', 180, 176, 14, '#fffaf0', '#1f3f6e'); c.globalAlpha = 1; }
+  if (best) { c.globalAlpha = clamp((1300 - bd) / 400, 0, 1); words(c, best.name, W / 2, 122, 17, '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
+  if (g.now < 4) { c.globalAlpha = clamp(4 - g.now, 0, 1); words(c, place.name, W / 2, 150, 26, '#fffaf0', '#1f3f6e'); words(c, 'Fly through the gold ring', W / 2, 176, 14, '#fffaf0', '#1f3f6e'); c.globalAlpha = 1; }
   // Stick and boost.
   if (g.stick) { const s = g.stick, k = Math.hypot(s.x - s.x0, s.y - s.y0), m = k > STICK ? STICK / k : 1; c.globalAlpha = 0.4; gem(c, '#ffffff', s.x0, s.y0, STICK, STICK, { sides: 18, depth: 0 }); c.globalAlpha = 0.9; gem(c, '#1f5f9e', s.x0 + (s.x - s.x0) * m, s.y0 + (s.y - s.y0) * m, 18, 18, { sides: 12, depth: 0.3 }); c.globalAlpha = 1; }
   else if (g.now < 9) { c.globalAlpha = 0.7; words(c, 'Drag to steer', 100, 470, 15, '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
@@ -203,5 +203,5 @@ function hud(c, g, place) {
   c.fillStyle = on ? '#ff8a1f' : '#d93a22'; c.strokeStyle = '#7a1f12'; c.lineWidth = 3; c.beginPath(); c.arc(BOOST.x, BOOST.y, BOOST.r, 0, 7); c.fill(); c.stroke();
   c.strokeStyle = '#ffd45c'; c.lineWidth = 5; c.beginPath(); c.arc(BOOST.x, BOOST.y, BOOST.r + 5, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); c.stroke();
   words(c, 'BOOST', BOOST.x, BOOST.y + 1, 13, '#fffaf0', '#7a1f12');
-  words(c, `Coins ${g.coinN}`, 300, 40, 12, '#ffe27a', '#1d1b16');
+  words(c, `Coins ${g.coinN}`, W - 60, 40, 12, '#ffe27a', '#1d1b16');
 }

@@ -1,6 +1,7 @@
 // A tiny low-poly 3D renderer for the 2D canvas: a camera, convex solids with flat shading, a height-field terrain,
 // distance fog and near-plane clipping. No libraries. y is up, z is forward at yaw 0, x is right.
-export const F = 330, CX = 180, CY = 232, NEAR = 6;
+import { W } from './kit.js';
+export const F = 330, CY = 232, NEAR = 6;
 export const LIGHT = (() => { const l = [0.45, 0.8, 0.35], n = Math.hypot(...l); return l.map(v => v / n); })();
 export const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, fx: 0, fy: 0, fz: 1, fog: [200, 220, 240], near: 700, far: 3000 };
 
@@ -34,14 +35,14 @@ export function fillView(c, vs, style, seam = false) {
   let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
   c.beginPath();
   for (let i = 0; i < pts.length; i++) {
-    const p = pts[i], x = CX + F * p[0] / p[2], y = CY - F * p[1] / p[2];
+    const p = pts[i], x = W / 2 + F * p[0] / p[2], y = CY - F * p[1] / p[2];
     if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
     i ? c.lineTo(x, y) : c.moveTo(x, y);
   }
-  if (maxx < -90 || minx > 450 || maxy < -90 || miny > 620) return;
+  if (maxx < -90 || minx > W + 90 || maxy < -90 || miny > 620) return;
   c.fillStyle = style; c.fill(); if (seam) { c.strokeStyle = style; c.lineWidth = 1; c.stroke(); }
 }
-export const project = (x, y, z) => { toView(x, y, z); return tmp[2] < NEAR ? null : [CX + F * tmp[0] / tmp[2], CY - F * tmp[1] / tmp[2], tmp[2]]; };
+export const project = (x, y, z) => { toView(x, y, z); return tmp[2] < NEAR ? null : [W / 2 + F * tmp[0] / tmp[2], CY - F * tmp[1] / tmp[2], tmp[2]]; };
 
 // ---- Solids: each is a convex set of faces, lit once when built.
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

@@ -84,11 +84,11 @@ footer button { min-height: 36px; padding: 4px 12px; font-size: 13px; background
 /* Playing */
 .arcade { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; background: var(--paper); padding: calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 10px); overscroll-behavior: contain; touch-action: none; }
 .stage { display: flex; flex-direction: column; align-items: center; width: 100%; }
-.hud { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: min(100%, calc((100dvh - 80px) * 360 / 520)); margin: 2px 0 6px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.hud { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: min(100%, calc((100dvh - 80px) * var(--ar, 0.6923))); margin: 2px 0 6px; font-size: 18px; font-variant-numeric: tabular-nums; }
 .hud b { font-weight: 800; }
 .hud button.mini { min-height: 34px; padding: 4px 12px; font-size: 15px; background: transparent; }
-.boardwrap { position: relative; width: min(100%, calc((100dvh - 80px) * 360 / 520)); }
-canvas.board { display: block; width: 100%; aspect-ratio: 360 / 520; border: 3px solid var(--ink); border-radius: 8px; background: var(--paper); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.boardwrap { position: relative; width: min(100%, calc((100dvh - 80px) * var(--ar, 0.6923))); }
+canvas.board { display: block; width: 100%; aspect-ratio: var(--ar, 0.6923); border: 3px solid var(--ink); border-radius: 8px; background: var(--paper); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
 .pausebox { position: absolute; inset: 3px; border-radius: 5px; background: rgba(244,239,227,.94); display: flex; flex-direction: column; justify-content: center; padding: 24px; }
 .pausebox h2 { font-size: 44px; text-align: center; }
 
@@ -208,14 +208,3 @@ canvas.board { border: 4px solid var(--bark); box-shadow: 0 0 0 2px #d9c79a, 0 8
 .shopbody section { margin-top: 12px; }
 .shopbody h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 6px; font: 800 20px var(--display); text-transform: uppercase; }
 .shopbody h3 a { font: 700 14px sans-serif; text-transform: none; }
-
-/* Landscape (iPads, phones on their side): the HUD moves into a rail beside the board so the board gets the full height. */
-@media (orientation: landscape) and (min-aspect-ratio: 6/5) {
-  .arcade { justify-content: center; }
-  .stage { flex-direction: row; justify-content: center; align-items: center; gap: clamp(14px, 3vw, 40px); height: 100%; }
-  .hud { flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; width: clamp(110px, 16vw, 190px); margin: 0; font-size: clamp(15px, 2.2vw, 22px); }
-  .hud > span { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
-  .hud > span b { font-size: 1.9em; }
-  .hud button.mini { min-height: 44px; padding: 6px 18px; font-size: 1.05em; }
-  .boardwrap { flex: none; width: calc((100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 360 / 520); }
-}

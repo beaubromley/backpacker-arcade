@@ -6,7 +6,7 @@ import { simulate } from './headless.mjs';
 const moves = process.argv.includes('--moves');
 for (let i = 0; i < def.levels.length; i++) {
   const lv = def.levels[i];
-  const r = simulate(def, i, { seconds: lv.seconds, seed: 5, bot(g, t) {
+  const r = simulate(def, i, { seconds: lv.seconds, seed: 5, width: Number(process.env.WIDTH) || 0, bot(g, t) {
     if (g.phase === 'huddle') g.snap();
     if (g.phase === 'choice') g.choose(g.choiceOpts().includes('fg') ? 'fg' : 'punt');
     if (g.phase === 'conv') g.convert('kick');

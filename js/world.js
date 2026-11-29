@@ -1,5 +1,5 @@
 // The flying world: a big height-field (56 x 56 cells of 150 units), landmarks as solids, and the painter's-order draw.
-import { cam, toView, fillView, fogged, hex, mix, drawSolid, project, F, CX, CY } from './mini3d.js';
+import { cam, toView, fillView, fogged, hex, mix, drawSolid, project, F, CY } from './mini3d.js';
 import { box, cyl } from './mini3d.js';
 
 export const N = 56, S = 150, HALF = N * S / 2, V = N + 1;
@@ -113,4 +113,4 @@ export function drawWorld(c, w, drawDyn, atCell) {
   }
   void tv;
 }
-export { project, F, CX, CY };
+export { project, F, CY };

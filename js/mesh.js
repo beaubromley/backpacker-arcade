@@ -1,11 +1,12 @@
 // A tiny software 3D renderer for the 2D canvas: flat-shaded polygons, a chase camera, near-plane clipping and
 // painter's-algorithm depth sorting. World axes: x right, y up, z forward. Yaw turns toward +x.
 import { poly, shade } from './lowpoly.js';
+import { W } from './kit.js';
 
 const NEAR = 3;
 const LIGHT = (() => { const v = [-0.4, 0.85, -0.35], m = Math.hypot(...v); return v.map(a => a / m); })();
 
-export const makeCamera = () => ({ x: 0, y: 20, z: -50, yaw: 0, pitch: 0.3, f: 300, cx: 180, cy: 215 });
+export const makeCamera = () => ({ x: 0, y: 20, z: -50, yaw: 0, pitch: 0.3, f: 300, cx: W / 2, cy: 215 });
 export function toCam(cam, x, y, z) {
   const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z, sy = Math.sin(cam.yaw), cyw = Math.cos(cam.yaw);
   const xc = dx * cyw - dz * sy, z0 = dx * sy + dz * cyw, cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);

@@ -1,14 +1,15 @@
 // Plays every level of every game with scripted and random input on a fake canvas, and checks nothing throws or goes NaN.
 import './stub.mjs';
 import { GAMES, ORDER } from '../js/games/index.js';
-import { random, W, H } from '../js/kit.js';
+import { random, W, H, setWidth } from '../js/kit.js';
 import { STEP, prep } from '../js/engine.js';
 
 // The engine imports sound.js, which touches a few browser globals. Stub them.
 const mock = () => new Proxy(function () {}, { get: (_, k) => k === 'addColorStop' ? () => {} : k === 'measureText' ? () => ({ width: 10 }) : mock(), apply: () => mock(), set: () => true });
 export const fakeCanvas = mock();
 
-export function simulate(def, index, { seconds = 30, seed = 1, bot, up = {} } = {}) {
+export function simulate(def, index, { seconds = 30, seed = 1, bot, up = {}, width = 0 } = {}) {
+  setWidth(width);
   const level = def.levels[index], rand = random(seed), g = prep(def.make(level, random(seed), up));
   const limit = level.seconds ? Math.min(level.seconds, seconds) : seconds;
   let t = 0, held = false, frames = 0, tapped = def.tapKey;
@@ -39,9 +40,10 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     def.levels.forEach((lv, i) => {
       try {
         if (!lv.name || lv.stars?.length !== 3 || !(lv.stars[0] < lv.stars[1] && lv.stars[1] < lv.stars[2])) throw new Error('bad level data');
-        const { g } = simulate(def, i, { seconds: 25 });
-        const ok = Number.isFinite(g.score) && g.score >= 0;
-        if (!ok) throw new Error(`bad score ${g.score}`);
+        for (const width of def.wide ? [0, 520, 760] : [0]) {
+          const { g } = simulate(def, i, { seconds: 25, width });
+          if (!(Number.isFinite(g.score) && g.score >= 0)) throw new Error(`bad score ${g.score} at width ${width}`);
+        }
       } catch (e) { console.log(`FAIL ${id} level ${i + 1}: ${e.message}`); fails++; }
     });
     console.log(`ok   ${id} (${def.levels.length} levels)`);
