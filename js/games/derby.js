@@ -13,7 +13,7 @@ const KINDS = {
 };
 
 export default {
-  id: 'derby', title: 'Home Run Derby', tag: 'Sports', color: '#e8a02c', tapKey: true,
+  id: 'derby', title: 'Home Run Derby', tag: 'Sports', color: '#e8a02c', wide: true, tapKey: true,
   blurb: 'Step up to the plate. Read the pitch, swing as it arrives and send it over the fence.',
   how: 'Tap (or press Space) as the ball reaches the plate. Fastballs are quick, curves bend, changeups float. A perfect swing is a home run; home runs in a row pay extra.',
   keys: 'Space or Enter to swing, or click.',
@@ -34,7 +34,7 @@ export default {
       at += flight + 0.55 - 0.28 * p;
     }
     // Where the ball is, s being the share of the flight gone by.
-    const spot = (q, s) => { const k = KINDS[q.kind], u = k.u(s); return { x: 180 + k.x(s, q.side), y: lerp(FROM, PLATE, u) - (s < 1 ? k.y(s) : 0), u }; };
+    const spot = (q, s) => { const k = KINDS[q.kind], u = k.u(s); return { x: W / 2 + k.x(s, q.side), y: lerp(FROM, PLATE, u) - (s < 1 ? k.y(s) : 0), u }; };
     return base({
       level, pitches, spot, swung: -1, hit: null, homers: 0, streak: 0, best: 0, doubles: 0, singles: 0, whiffs: 0,
       hud() { return `Home runs ${this.homers}`; },
@@ -53,45 +53,45 @@ export default {
         if (off < level.perfect) {
           this.homers++; this.streak++; this.best = Math.max(this.best, this.streak);
           const pts = 15 + Math.min(20, (this.streak - 1) * 5), dist = Math.round(380 + (1 - off / level.perfect) * 100 + this.streak * 4);
-          this.fx.shake(t, 7); this.fx.burst(t, 180, PLATE, ['#ffffff', '#ffd45c', '#ff8a3c'], { n: 24, speed: 260 });
+          this.fx.shake(t, 7); this.fx.burst(t, W / 2, PLATE, ['#ffffff', '#ffd45c', '#ff8a3c'], { n: 24, speed: 260 });
           this.gain(pts, this.streak > 1 ? `HOME RUN x${this.streak}! +${pts}` : `HOME RUN! +${pts}`, GREAT); this.sfx('win');
           this.hit = { at: t, kind: 'hr', side, dist, dur: 1.5 }; q.gone = true;
         } else if (off < level.good) {
-          this.streak = 0; this.doubles++; this.fx.burst(t, 180, PLATE, ['#ffffff', '#ffd45c'], { n: 12 }); this.gain(8, 'Double! +8'); this.sfx('coin');
+          this.streak = 0; this.doubles++; this.fx.burst(t, W / 2, PLATE, ['#ffffff', '#ffd45c'], { n: 12 }); this.gain(8, 'Double! +8'); this.sfx('coin');
           this.hit = { at: t, kind: 'double', side, dur: 1.0 }; q.gone = true;
         } else if (off < level.ok) {
-          this.streak = 0; this.singles++; this.fx.burst(t, 180, PLATE, ['#ffffff'], { n: 7 }); this.gain(3, 'Single +3'); this.sfx('thud');
+          this.streak = 0; this.singles++; this.fx.burst(t, W / 2, PLATE, ['#ffffff'], { n: 7 }); this.gain(3, 'Single +3'); this.sfx('thud');
           this.hit = { at: t, kind: 'single', side, dur: 0.9 }; q.gone = true;
         } else { this.streak = 0; this.whiffs++; this.gain(-3, `${KINDS[q.kind].name}: ${early > 0 ? 'too early' : 'too late'}`, BAD); this.sfx('buzz'); }
       },
     draw(c) {
       sky(c, '#7ab8e6', '#d9eef8', 130);
-      cloud(c, wrap(this.now * 6 + 40, 460) - 50, 40, 0.7); cloud(c, wrap(this.now * 4 + 270, 460) - 50, 62, 0.5);
+      cloud(c, wrap(this.now * 6 + 40, W + 100) - 50, 40, 0.7); cloud(c, wrap(this.now * 4 + 270, W + 100) - 50, 62, 0.5);
       // Stands with a crowd that jumps for a home run.
       const cheer = this.hit?.up > 500 && this.now - this.hit.at < 1.2;
-      poly(c, '#46587c', [[0, 78], [180, 60], [360, 78], [360, 138], [0, 138]]);
-      for (let row = 0; row < 3; row++) for (let i = 0; i < 30; i++) {
-        const x = i * 12.5 + (row % 2) * 6, y = 84 + row * 14 - Math.sin(x / 360 * Math.PI) * 14 - (cheer ? Math.abs(Math.sin(this.now * 14 + i + row)) * 5 : 0);
+      poly(c, '#46587c', [[0, 78], [W / 2, 60], [W, 78], [W, 138], [0, 138]]);
+      for (let row = 0; row < 3; row++) for (let i = 0, nc = Math.ceil(W / 12.5) + 1; i < nc; i++) {
+        const x = i * 12.5 + (row % 2) * 6, y = 84 + row * 14 - Math.sin(x / W * Math.PI) * 14 - (cheer ? Math.abs(Math.sin(this.now * 14 + i + row)) * 5 : 0);
         gem(c, ['#e4572e', '#f2c14e', '#ffffff', '#6fb7e0', '#c4609a'][(i * 7 + row * 3) % 5], x, y, 4, 4.5, { sides: 6 });
       }
-      block(c, '#2f6a52', -8, 126, 372, 20, 7);
+      block(c, '#2f6a52', -8, 126, W + 12, 20, 7);
       c.fillStyle = gradient(c, 144, H, '#6fae55', '#4f9040'); c.fillRect(0, 144, W, H - 144);
-      for (let i = -4; i < 5; i += 2) poly(c, 'rgba(255,255,255,.07)', [[180 + i * 22, 144], [180 + (i + 1) * 22, 144], [180 + (i + 1) * 100, H], [180 + i * 100, H]]);
-      poly(c, '#dba96e', [[180, 146], [306, 258], [180, 400], [54, 258]]); poly(c, '#74b35a', [[180, 180], [264, 256], [180, 350], [96, 256]]);
-      gem(c, '#d29a5f', 180, FROM + 38, 30, 10, { sides: 10 }); gem(c, '#dba96e', 180, 452, 118, 56, { sides: 14, depth: 0.12 });
-      for (const k of [-1, 1]) { c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 2.5; c.strokeRect(180 + k * 54 - 20, PLATE - 8, 40, 58); }
-      poly(c, '#ffffff', [[160, PLATE + 10], [200, PLATE + 10], [200, PLATE + 20], [180, PLATE + 32], [160, PLATE + 20]]);
-      c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 2; c.setLineDash([5, 6]); c.beginPath(); c.ellipse(180, PLATE, 22, 13, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+      for (let i = -4 - 2 * Math.ceil(W / 360); i < 5 + 2 * Math.ceil(W / 360); i += 2) poly(c, 'rgba(255,255,255,.07)', [[W / 2 + i * 22, 144], [W / 2 + (i + 1) * 22, 144], [W / 2 + (i + 1) * 100, H], [W / 2 + i * 100, H]]);
+      poly(c, '#dba96e', [[W / 2, 146], [306, 258], [W / 2, 400], [54, 258]]); poly(c, '#74b35a', [[W / 2, W / 2], [264, 256], [W / 2, 350], [96, 256]]);
+      gem(c, '#d29a5f', W / 2, FROM + 38, 30, 10, { sides: 10 }); gem(c, '#dba96e', W / 2, 452, 118, 56, { sides: 14, depth: 0.12 });
+      for (const k of [-1, 1]) { c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 2.5; c.strokeRect(W / 2 + k * 54 - 20, PLATE - 8, 40, 58); }
+      poly(c, '#ffffff', [[W / 2 - 20, PLATE + 10], [W / 2 + 20, PLATE + 10], [W / 2 + 20, PLATE + 20], [W / 2, PLATE + 32], [W / 2 - 20, PLATE + 20]]);
+      c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 2; c.setLineDash([5, 6]); c.beginPath(); c.ellipse(W / 2, PLATE, 22, 13, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
       // Pitcher winds up before each throw.
       const next = pitches.find(q => q.at > this.now), wind = next && next.at - this.now < 0.4 ? 1 - (next.at - this.now) / 0.4 : 0;
       const q = this.current(this.now), thrown = q ? clamp((this.now - q.at) / 0.18, 0, 1) : 1;
-      c.save(); c.translate(180, FROM + 38); c.scale(1.35, 1.35); c.translate(-180, -FROM - 38);
-      shadow(c, 180, FROM + 38, 16, 5);
-      beam(c, '#e9edf3', 175, FROM + 36, 177, FROM + 18, 6); beam(c, '#e9edf3', 186, FROM + 36 - wind * 12, 183, FROM + 18, 6);
-      gem(c, '#c43d4b', 180, FROM + 9, 10, 13, { sides: 8 });
+      c.save(); c.translate(W / 2, FROM + 38); c.scale(1.35, 1.35); c.translate(-W / 2, -FROM - 38);
+      shadow(c, W / 2, FROM + 38, 16, 5);
+      beam(c, '#e9edf3', W / 2 - 5, FROM + 36, W / 2 - 3, FROM + 18, 6); beam(c, '#e9edf3', W / 2 + 6, FROM + 36 - wind * 12, W / 2 + 3, FROM + 18, 6);
+      gem(c, '#c43d4b', W / 2, FROM + 9, 10, 13, { sides: 8 });
       const arm = wind ? lerp(0.6, -2.4, ease(wind)) : lerp(-2.4, 0.9, ease(thrown));
-      beam(c, '#c43d4b', 187, FROM + 3, 187 + Math.cos(arm) * 15, FROM + 3 + Math.sin(arm) * 15, 5, 4);
-      gem(c, '#e8b58e', 180, FROM - 8, 7, 7.5); gem(c, '#2b3550', 180, FROM - 13, 7.5, 4.5, { sides: 8 });
+      beam(c, '#c43d4b', W / 2 + 7, FROM + 3, W / 2 + 7 + Math.cos(arm) * 15, FROM + 3 + Math.sin(arm) * 15, 5, 4);
+      gem(c, '#e8b58e', W / 2, FROM - 8, 7, 7.5); gem(c, '#2b3550', W / 2, FROM - 13, 7.5, 4.5, { sides: 8 });
       c.restore();
       if (q && !q.gone) {
         const s = (this.now - q.at) / q.flight, at = spot(q, s), r = 4 + 9 * clamp(at.u, 0, 1.15);
@@ -110,7 +110,7 @@ export default {
       const angle = since < 0.07 ? lerp(REST, CONTACT, since / 0.07) : since < 0.17 ? lerp(CONTACT, END, ease((since - 0.07) / 0.1))
         : since < 0.34 ? END : since < 0.5 ? lerp(END, REST + Math.PI * 2, ease((since - 0.34) / 0.16)) : REST;
       const turn = since < 0.12 ? ease(since / 0.12) : since < 0.34 ? 1 : since < 0.5 ? 1 - ease((since - 0.34) / 0.16) : 0;
-      const bx = 268, hand = [lerp(bx + 2, bx - 28, turn), lerp(PLATE - 26, PLATE - 6, Math.min(1, since < 0.34 ? since / 0.07 : turn))];
+      const bx = W / 2 + 88, hand = [lerp(bx + 2, bx - 28, turn), lerp(PLATE - 26, PLATE - 6, Math.min(1, since < 0.34 ? since / 0.07 : turn))];
       const tipAt = a => [hand[0] + Math.cos(a) * 82, hand[1] + Math.sin(a) * (Math.sin(a) < 0 ? 72 : 42)];
       const bat = () => {
         const tip = tipAt(angle);
@@ -138,14 +138,14 @@ export default {
       if (hit && this.now - hit.at < hit.dur) {
         const k = (this.now - hit.at) / hit.dur, ty = hit.kind === 'hr' ? 70 : hit.kind === 'double' ? 150 : 330, arc = hit.kind === 'hr' ? 170 : hit.kind === 'double' ? 100 : 26;
         for (let i = 3; i >= 0; i--) {
-          const s = clamp(k - i * 0.03, 0, 1), x = 180 + hit.side * s * (hit.kind === 'single' ? 0.6 : 1), y = lerp(PLATE - 24, ty, ease(s)) - arc * Math.sin(Math.PI * s) * (hit.kind === 'single' ? 0.4 : 0.75), r = Math.max(2.5, lerp(13, 4, s));
+          const s = clamp(k - i * 0.03, 0, 1), x = W / 2 + hit.side * s * (hit.kind === 'single' ? 0.6 : 1), y = lerp(PLATE - 24, ty, ease(s)) - arc * Math.sin(Math.PI * s) * (hit.kind === 'single' ? 0.4 : 0.75), r = Math.max(2.5, lerp(13, 4, s));
           const a = i ? 0.28 - i * 0.06 : (hit.kind === 'hr' && s >= 1 ? 0 : 1); c.globalAlpha = a; if (a > 0) gem(c, '#ffffff', x, y + (hit.kind === 'single' ? Math.abs(Math.sin(s * 14)) * -6 : 0), r, r, { sides: 10, depth: 0.2 });
         }
         c.globalAlpha = 1;
-        if (hit.kind === 'hr' && k > 0.25) { c.globalAlpha = clamp((hit.dur - (this.now - hit.at)) / 0.6, 0, 1); words(c, `${hit.dist} ft`, 180 + hit.side * 0.7, 108 - k * 14, 20, '#ffd45c', '#5a3d22'); c.globalAlpha = 1; }
+        if (hit.kind === 'hr' && k > 0.25) { c.globalAlpha = clamp((hit.dur - (this.now - hit.at)) / 0.6, 0, 1); words(c, `${hit.dist} ft`, W / 2 + hit.side * 0.7, 108 - k * 14, 20, '#ffd45c', '#5a3d22'); c.globalAlpha = 1; }
       }
-      if (this.now < 6) words(c, 'Tap as the ball reaches the plate', 180, 508, 14, '#ffffff', '#5a3d22');
-      words(c, `HR ${this.homers}   Streak ${this.streak}`, 180, 26, 16, '#ffffff', '#5a3d22');
+      if (this.now < 6) words(c, 'Tap as the ball reaches the plate', W / 2, 508, 14, '#ffffff', '#5a3d22');
+      words(c, `HR ${this.homers}   Streak ${this.streak}`, W / 2, 26, 16, '#ffffff', '#5a3d22');
     },
     });
   },

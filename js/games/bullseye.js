@@ -2,11 +2,12 @@
 import { shade, poly, gem, beam, gradient, sky, ridge, cloud, pine, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
 
-const TX = 180, TY = 200;
+let TX = 180;
+const TY = 200;
 const RINGS = [['#f5d442', 10], ['#e8412b', 9], ['#e8412b', 8], ['#4aa0dc', 7], ['#4aa0dc', 6], ['#2a2f3d', 5], ['#2a2f3d', 4], ['#f4f2ea', 3], ['#f4f2ea', 2], ['#f4f2ea', 1]];
 
 export default {
-  id: 'bullseye', title: 'Bullseye', tag: 'Skill', color: '#e0a526', tapKey: false,
+  id: 'bullseye', title: 'Bullseye', tag: 'Skill', color: '#e0a526', wide: true, tapKey: false,
   blurb: 'Six arrows, one target. Steer the crosshair with the stick, hold to steady your aim, check the wind, then release.',
   how: 'Touch anywhere and drag to use the control stick: it moves the crosshair, which stays where you left it. Keep holding to steady your aim, then let go to shoot.',
   keys: 'Arrow keys or WASD move the crosshair. Hold Space to steady and release to shoot. With a mouse, click and drag the stick.',
@@ -18,6 +19,7 @@ export default {
     { name: 'Moving Target', size: 48, wind: 2.5, sway: 28, move: 70, arrows: 6, seconds: 90, stars: [22, 34, 44] },
   ],
   make(level, rand) {
+    TX = W / 2;
     return base({
       level, aim: { x: TX, y: TY }, held: 0, holding: false, shots: [], inFlight: null, fired: 0, windNow: 0, windDir: rand() < 0.5 ? -1 : 1, tgt: 0, ptr: { x: TX, y: TY }, stick: null, banner: '', bannerAt: -9, x10: 0,
       hud() { return `Arrow ${Math.min(level.arrows, this.fired + 1)}/${level.arrows}`; },
@@ -34,7 +36,7 @@ export default {
       },
       shoot() {
         const ch = this.crosshair(this.now), wind = this.windNow * 9;
-        this.inFlight = { sx: 180, sy: 470, tx: ch.x + wind, ty: ch.y + 6, t0: this.now, dur: 0.5 }; this.fired++; this.sfx('whoosh');
+        this.inFlight = { sx: W / 2, sy: 470, tx: ch.x + wind, ty: ch.y + 6, t0: this.now, dur: 0.5 }; this.fired++; this.sfx('whoosh');
       },
       update(dt, t) {
         this.windNow = level.wind * this.windDir * (0.7 + 0.3 * Math.sin(t * 0.7));
@@ -66,11 +68,11 @@ export default {
 
 function scene(c, g, level) {
   const t = g.now;
-  sky(c, '#7fc4ee', '#eef8ff', 330); gem(c, '#fff3b0', 310, 96, 24, 24, { sides: 12, depth: 0.1 });
-  for (let i = 0; i < 3; i++) cloud(c, ((i * 170 + t * 8) % 520) - 80, 60 + i * 40, 1 - i * 0.2);
+  sky(c, '#7fc4ee', '#eef8ff', 330); gem(c, '#fff3b0', W - 50, 96, 24, 24, { sides: 12, depth: 0.1 });
+  for (let i = 0, n = Math.ceil(W / 170) + 2; i < n; i++) cloud(c, ((i * 170 + t * 8) % (n * 170)) - 80, 60 + (i % 3) * 40, 1 - (i % 3) * 0.2);
   ridge(c, '#9fc9a8', 330, 80, 20, 150, 340); ridge(c, '#6fa97e', 346, 56, 90, 110, 360);
-  for (let i = 0; i < 5; i++) pine(c, 30 + i * 80, 340, 0.8 + (i % 2) * 0.2, i % 2 ? '#3d8a55' : '#4a9a5c');
-  poly(c, '#5ea04f', [[0, 330], [W, 330], [W, H], [0, H]]); for (let i = 0; i < 8; i++) poly(c, i % 2 ? '#58994a' : '#64a855', [[i * 48 - 10, 330], [i * 48 + 30, 330], [i * 48 + 60, H], [i * 48 - 20, H]]);
+  for (let i = 0, n = Math.ceil(W / 80); i < n; i++) pine(c, 30 + i * 80, 340, 0.8 + (i % 2) * 0.2, i % 2 ? '#3d8a55' : '#4a9a5c');
+  poly(c, '#5ea04f', [[0, 330], [W, 330], [W, H], [0, H]]); for (let i = 0, n = Math.ceil(W / 48) + 2; i < n; i++) poly(c, i % 2 ? '#58994a' : '#64a855', [[i * 48 - 10, 330], [i * 48 + 30, 330], [i * 48 + 60, H], [i * 48 - 20, H]]);
   // The target on a stand.
   const cx = TX + g.tgt, R = level.size;
   beam(c, '#6a4a2a', cx - R * 0.5, 340, cx - 6, TY + 20, 8, 6); beam(c, '#6a4a2a', cx + R * 0.5, 340, cx + 6, TY + 20, 8, 6);
@@ -94,18 +96,18 @@ function scene(c, g, level) {
   if (f) { const u = clamp((t - f.t0) / f.dur, 0, 1), x = lerp(f.sx, f.tx, u), y = lerp(f.sy, f.ty, u) - Math.sin(u * Math.PI) * 28, s = lerp(1.3, 0.5, u); beam(c, '#8a5f3c', x, y, x - (f.tx - f.sx) * 0.04 * s, y + 28 * s, 3, 3); poly(c, '#e8412b', [[x - 3, y + 24 * s], [x + 3, y + 24 * s], [x, y + 32 * s]]); }
   // The bow and the crosshair.
   const draw = g.holding ? Math.min(1, g.held / 0.6) : 0;
-  c.lineWidth = 6; c.strokeStyle = '#8a5f3c'; c.beginPath(); c.arc(180, 500, 52, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
-  c.lineWidth = 1.8; c.strokeStyle = '#f4f2ea'; c.beginPath(); c.moveTo(180 - 52 * Math.cos(0.15 * Math.PI) * -1 * 0 - 50, 484); c.lineTo(180, 484 + draw * 26); c.lineTo(180 + 50, 484); c.stroke();
-  if (!g.inFlight && g.fired < level.arrows) { beam(c, '#8a5f3c', 180, 484 + draw * 26, 180, 440 + draw * 26, 3, 3); poly(c, '#4a4f5c', [[177, 440 + draw * 26], [183, 440 + draw * 26], [180, 430 + draw * 26]]); }
+  c.lineWidth = 6; c.strokeStyle = '#8a5f3c'; c.beginPath(); c.arc(W / 2, 500, 52, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+  c.lineWidth = 1.8; c.strokeStyle = '#f4f2ea'; c.beginPath(); c.moveTo(W / 2 - 52 * Math.cos(0.15 * Math.PI) * -1 * 0 - 50, 484); c.lineTo(W / 2, 484 + draw * 26); c.lineTo(W / 2 + 50, 484); c.stroke();
+  if (!g.inFlight && g.fired < level.arrows) { beam(c, '#8a5f3c', W / 2, 484 + draw * 26, W / 2, 440 + draw * 26, 3, 3); poly(c, '#4a4f5c', [[177, 440 + draw * 26], [183, 440 + draw * 26], [W / 2, 430 + draw * 26]]); }
   const ch = g.crosshair(t);
   c.lineWidth = 2; c.strokeStyle = g.holding ? '#ffffff' : 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(ch.x, ch.y, 14, 0, 7); c.moveTo(ch.x - 22, ch.y); c.lineTo(ch.x - 6, ch.y); c.moveTo(ch.x + 6, ch.y); c.lineTo(ch.x + 22, ch.y); c.moveTo(ch.x, ch.y - 22); c.lineTo(ch.x, ch.y - 6); c.moveTo(ch.x, ch.y + 6); c.lineTo(ch.x, ch.y + 22); c.stroke();
   if (g.holding) { c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 52, 90, 8); c.fillStyle = g.held > 2.5 ? '#e8412b' : '#7ae0a4'; c.fillRect(20, 52, 90 * clamp(1 - g.held / 3.2, 0, 1), 8); words(c, 'BREATH', 66, 48, 11, '#fffaf0', '#1d1b16'); }
-  if (g.now - g.bannerAt < 1.2) { c.globalAlpha = clamp(1.2 - (g.now - g.bannerAt), 0, 1); words(c, g.banner, 180, 110, 32, '#ffd45c', '#1d1b16'); c.globalAlpha = 1; }
+  if (g.now - g.bannerAt < 1.2) { c.globalAlpha = clamp(1.2 - (g.now - g.bannerAt), 0, 1); words(c, g.banner, W / 2, 110, 32, '#ffd45c', '#1d1b16'); c.globalAlpha = 1; }
   if (g.stick) {
     const st = g.stick, dx = st.x - st.x0, dy = st.y - st.y0, d = Math.hypot(dx, dy) || 1, m = Math.min(d, 46), kx = st.x0 + dx / d * m, ky = st.y0 + dy / d * m;
     c.globalAlpha = 0.4; c.fillStyle = '#1d1b16'; c.beginPath(); c.arc(st.x0, st.y0, 46, 0, 7); c.fill();
     c.globalAlpha = 0.8; c.lineWidth = 4; c.strokeStyle = '#fffaf0'; c.beginPath(); c.arc(st.x0, st.y0, 46, 0, 7); c.stroke();
     c.globalAlpha = 0.95; gem(c, '#fffaf0', kx, ky, 17, 17, { sides: 12, depth: 0.2 }); c.globalAlpha = 1;
   }
-  if (t < 8 && !g.fired) { words(c, 'Drag to move the crosshair', 180, 366, 14, '#fffaf0', '#1d1b16'); words(c, 'Hold to steady, release to shoot', 180, 386, 14, '#fffaf0', '#1d1b16'); }
+  if (t < 8 && !g.fired) { words(c, 'Drag to move the crosshair', W / 2, 366, 14, '#fffaf0', '#1d1b16'); words(c, 'Hold to steady, release to shoot', W / 2, 386, 14, '#fffaf0', '#1d1b16'); }
 }

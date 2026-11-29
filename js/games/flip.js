@@ -3,7 +3,8 @@ import { shade, poly, gem, beam, limb, gradient, sky, cloud, shadow, words, pine
 import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
 import { halves } from '../halves.js';
 
-const MAT_Y = 410, GRAV = 1500, CX = 180;
+const MAT_Y = 410, GRAV = 1500;
+let CX = 180; // the trampoline sits in the middle of the board
 // The mat holds you for MAT seconds. Bend your legs as you land and let go just past the bottom (SWEET) to be thrown higher.
 const MAT = 0.28, SWEET = 0.56;
 const TAU = Math.PI * 2;
@@ -17,7 +18,7 @@ const SETS = {
 };
 
 export default {
-  id: 'flip', title: 'Flip Zone', tag: 'Sports', color: '#e0508a', deep: true, tapKey: false,
+  id: 'flip', title: 'Flip Zone', tag: 'Sports', color: '#e0508a', deep: true, wide: true, tapKey: false,
   blurb: 'Pump the trampoline for height, tuck into backflips, and stick every landing for the judges.',
   how: 'Left thumb: hold to bend your legs any time in the air, then let go in the green on the bar, just after you land, to jump higher. Right thumb: hold in the air to flip, let go to land.',
   keys: 'Hold space to bend your knees as you land, let go just after the bounce. Hold right arrow or X in the air to flip.',
@@ -152,22 +153,22 @@ function kid(c, g, x, y) {
 function scene(c, g, level) {
   const set = SETS[level.set], t = g.now;
   sky(c, set.top, set.bottom, MAT_Y + 40);
-  if (level.set === 'yard' || level.set === 'beach') { gem(c, '#fff2b0', 290, 80, 28, 28, { sides: 12, depth: 0.1 }); for (let i = 0; i < 3; i++) cloud(c, wrap(i * 190 + t * 6, 520) - 80, 70 + i * 40, 1 - i * 0.2); }
+  if (level.set === 'yard' || level.set === 'beach') { gem(c, '#fff2b0', W - 70, 80, 28, 28, { sides: 12, depth: 0.1 }); for (let i = 0, n = Math.ceil(W / 190) + 2; i < n; i++) cloud(c, wrap(i * 190 + t * 6, n * 190) - 80, 70 + (i % 3) * 40, 1 - (i % 3) * 0.2); }
   if (level.set === 'yard') for (let i = 0; i < 5; i++) pine(c, 30 + i * 80 + (i % 2) * 14, MAT_Y + 26, 1.2 - (i % 3) * 0.15, i % 2 ? '#3d8a55' : '#4a9a5c');
-  if (level.set === 'beach') { poly(c, '#4fa8d0', [[0, 280], [W, 280], [W, 340], [0, 340]]); poly(c, '#7fd0e8', [[0, 280], [W, 280], [W, 296], [0, 296]]); for (let i = 0; i < 6; i++) poly(c, '#ffffff', [[wrap(i * 70 + t * 12, 400) - 20, 330], [wrap(i * 70 + t * 12, 400), 324], [wrap(i * 70 + t * 12, 400) + 20, 330]]); }
+  if (level.set === 'beach') { poly(c, '#4fa8d0', [[0, 280], [W, 280], [W, 340], [0, 340]]); poly(c, '#7fd0e8', [[0, 280], [W, 280], [W, 296], [0, 296]]); for (let i = 0, n = Math.ceil(W / 70) + 2; i < n; i++) poly(c, '#ffffff', [[wrap(i * 70 + t * 12, n * 70) - 20, 330], [wrap(i * 70 + t * 12, n * 70), 324], [wrap(i * 70 + t * 12, n * 70) + 20, 330]]); }
   if (set.crowd) {
-    for (let row = 0; row < 3; row++) for (let i = 0; i < 14; i++) {
+    for (let row = 0; row < 3; row++) for (let i = 0, nc = Math.ceil(W / 28) + 1; i < nc; i++) {
       const bounce = g.crowd > 0 ? Math.abs(Math.sin(t * 12 + i + row)) * 10 : Math.sin(t * 2 + i * 2 + row) * 1.2, x = i * 28 + (row % 2) * 14 - 6, y = 250 + row * 34 - bounce;
       gem(c, ['#c25a48', '#d6a944', '#5a97bd', '#8a73b0', '#6fae6a'][(i * 3 + row) % 5], x, y + 12, 9, 11, { sides: 6, depth: 0.2 }); gem(c, ['#e8b58e', '#c98d66', '#8f5f44'][(i + row) % 3], x, y - 2, 6, 6.5, { sides: 7, depth: 0.2 });
     }
     poly(c, 'rgba(29,27,22,.25)', [[0, 240], [W, 240], [W, MAT_Y + 40], [0, MAT_Y + 40]]);
   }
-  if (level.set === 'arena') for (const x of [50, 180, 310]) { c.globalAlpha = 0.14; poly(c, '#fff6cf', [[x - 6, 0], [x + 6, 0], [x + 60, 360], [x - 60, 360]]); c.globalAlpha = 1; }
-  if (level.set === 'tent') for (let i = 0; i < 8; i++) poly(c, i % 2 ? '#c8412b' : '#f5e9c8', [[i * 48 - 30, 0], [i * 48 + 18, 0], [180, -40 + 0]]);
+  if (level.set === 'arena') for (const x of [CX - 260, CX - 130, CX, CX + 130, CX + 260]) { c.globalAlpha = 0.14; poly(c, '#fff6cf', [[x - 6, 0], [x + 6, 0], [x + 60, 360], [x - 60, 360]]); c.globalAlpha = 1; }
+  if (level.set === 'tent') for (let i = 0, n = Math.ceil(W / 48) + 2; i < n; i++) poly(c, i % 2 ? '#c8412b' : '#f5e9c8', [[i * 48 - 30, 0], [i * 48 + 18, 0], [CX, -40 + 0]]);
   poly(c, set.ground, [[0, MAT_Y + 40], [W, MAT_Y + 40], [W, H], [0, H]]);
-  for (let i = 0; i < 9; i++) poly(c, shade(set.ground, i % 2 ? 0.06 : -0.06), [[i * 44 - 10, MAT_Y + 40], [i * 44 + 34, MAT_Y + 40], [i * 44 + 90, H], [i * 44 + 30, H]]);
+  for (let i = 0, n = Math.ceil(W / 44) + 2; i < n; i++) poly(c, shade(set.ground, i % 2 ? 0.06 : -0.06), [[i * 44 - 10, MAT_Y + 40], [i * 44 + 34, MAT_Y + 40], [i * 44 + 90, H], [i * 44 + 30, H]]);
   // The trampoline: legs, frame, springs and a sagging mat.
-  const dip = g.dip, left = 90, right = 270, mat = MAT_Y;
+  const dip = g.dip, left = CX - 90, right = CX + 90, mat = MAT_Y;
   for (const lx of [left + 6, right - 6]) beam(c, '#3a4256', lx, mat + 14, lx - (lx < CX ? 10 : -10), mat + 52, 8, 7);
   beam(c, '#3a4256', left, mat + 8, right, mat + 8, 6, 6);
   for (let i = 0; i <= 14; i++) { const x = left + i * (right - left) / 14, sag = Math.sin(i / 14 * Math.PI) * dip; beam(c, '#cfd5df', x, mat + 8, x, mat + 8 + sag * 0.0 - 1, 2, 2); }
@@ -187,12 +188,12 @@ function scene(c, g, level) {
   else kid(c, g, kx, feet);
   if (g.onMat && Math.abs(g.landX) > 6 && t - g.landAt < 0.4) words(c, g.landX < 0 ? '< off centre' : 'off centre >', kx, mat - 74, 12, '#fffaf0', '#1d1b16');
   // Height meter, judges' card and pump timing hint.
-  poly(c, 'rgba(29,27,22,.5)', [[330, 60], [342, 60], [342, 400], [330, 400]]); const hm = clamp((g.h + (g.onMat ? 0 : 0)) / 340, 0, 1); poly(c, '#f5c542', [[331, 400 - 340 * hm], [341, 400 - 340 * hm], [341, 400], [331, 400]]);
-  if (g.card && t - g.cardAt < 1.5) { c.globalAlpha = clamp(1.5 - (t - g.cardAt), 0, 1); words(c, g.card.text, 180, 110, 22, g.card.q === 3 ? '#ffd45c' : '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
+  poly(c, 'rgba(29,27,22,.5)', [[W - 30, 60], [W - 18, 60], [W - 18, 400], [W - 30, 400]]); const hm = clamp((g.h + (g.onMat ? 0 : 0)) / 340, 0, 1); poly(c, '#f5c542', [[W - 29, 400 - 340 * hm], [W - 19, 400 - 340 * hm], [W - 19, 400], [W - 29, 400]]);
+  if (g.card && t - g.cardAt < 1.5) { c.globalAlpha = clamp(1.5 - (t - g.cardAt), 0, 1); words(c, g.card.text, W / 2, 110, 22, g.card.q === 3 ? '#ffd45c' : '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
   halves(c, t, 'BEND, LET GO', 'HOLD: FLIP', g.bend, g.holding, 'Hold to bend any time in the air. Let go in the green.');
   if (g.bend && !g.fall) {
     // The release bar: it appears the moment you bend. The marker counts down to touchdown, then rides the mat. Let go in the green.
-    const lead = 0.8, total = lead + MAT, x0 = 50, w = 260, y = 118, zc = (lead + MAT * SWEET) / total, zw = Math.max(0.04, level.window * 0.5 / total);
+    const lead = 0.8, total = lead + MAT, x0 = W / 2 - 130, w = 260, y = 118, zc = (lead + MAT * SWEET) / total, zw = Math.max(0.04, level.window * 0.5 / total);
     const tl = g.onMat ? -g.matT : (g.vy + Math.sqrt(g.vy * g.vy + 2 * GRAV * Math.max(0, g.h))) / GRAV, pos = clamp((lead - tl) / total, 0, 1), inZone = Math.abs(pos - zc) < zw;
     poly(c, 'rgba(29,27,22,.78)', [[x0 - 5, y - 15], [x0 + w + 5, y - 15], [x0 + w + 5, y + 15], [x0 - 5, y + 15]]);
     poly(c, inZone ? '#b9ffd4' : '#7ae0a4', [[x0 + w * (zc - zw), y - 11], [x0 + w * (zc + zw), y - 11], [x0 + w * (zc + zw), y + 11], [x0 + w * (zc - zw), y + 11]]);
@@ -202,5 +203,5 @@ function scene(c, g, level) {
     // And a cue you cannot miss on the trampoline itself: it glows and says so when the moment comes.
     if (inZone) { c.globalAlpha = 0.5 + 0.4 * Math.sin(t * 30); c.lineWidth = 6; c.strokeStyle = '#7ae0a4'; c.beginPath(); c.ellipse(CX, mat + 4, 96, 16, 0, 0, 7); c.stroke(); c.globalAlpha = 1; words(c, 'LET GO!', kx, mat - 96, 30, '#7ae0a4', '#1d1b16'); }
   }
-  words(c, `Flips ${g.flips}  Combo x${g.combo + 1}`, 180, 34, 15, '#fffaf0', '#1d1b16');
+  words(c, `Flips ${g.flips}  Combo x${g.combo + 1}`, W / 2, 34, 15, '#fffaf0', '#1d1b16');
 }

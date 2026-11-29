@@ -39,6 +39,30 @@ function fillSides(c, canvas, scale, off, bw) {
   c.restore();
 }
 
+// Side cards for a centered game on a wide screen: who and where on the left, the score and how to play on the right.
+const FONT = '"Avenir Next", Avenir, "Helvetica Neue", system-ui, sans-serif';
+function wrapText(c, text, width) {
+  const lines = []; let line = '';
+  for (const word of text.split(' ')) { const next = line ? line + ' ' + word : word; if (line && c.measureText(next).width > width) { lines.push(line); line = word; } else line = next; }
+  if (line) lines.push(line); return lines;
+}
+function sideCards(c, def, level, game, t, limit, off, bw, cw) {
+  if (off < 90) return;
+  const w = off - 28, card = (x, y, h) => { c.fillStyle = 'rgba(12,16,28,.55)'; c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(x, y, w, h, 12); c.fill(); c.stroke(); };
+  const text = (s, x, y, size, color = '#fffaf0', weight = 800) => { c.font = weight + ' ' + size + 'px ' + FONT; c.fillStyle = color; c.fillText(s, x, y); };
+  c.save(); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  const lx = 14, rx = off + bw + 14, mid = x => x + w / 2;
+  card(lx, 70, 190); card(rx, 70, 190);
+  text(def.title.toUpperCase(), mid(lx), 100, 13, '#ffd45c'); c.font = '800 20px ' + FONT;
+  let y = 128; for (const line of wrapText(c, level.name ?? '', w - 20).slice(0, 3)) { text(line, mid(lx), y, 20); y += 24; }
+  text('SCORE', mid(lx), 214, 12, '#bcd0e8'); text(String(Math.round(game.score)), mid(lx), 246, 38);
+  const mid2 = game.hud?.() ?? ''; c.font = '800 20px ' + FONT; y = 108; for (const line of wrapText(c, mid2, w - 20).slice(0, 3)) { text(line, mid(rx), y, 20); y += 24; }
+  if (limit) { text('TIME', mid(rx), 214, 12, '#bcd0e8'); text(String(Math.max(0, Math.ceil(limit - t))), mid(rx), 246, 38); }
+  const tip = (def.how ?? '').split('. ').slice(0, 2).join('. '); c.font = '600 13px ' + FONT;
+  const lines = wrapText(c, tip, w - 8).slice(0, 9); card(rx, 280, 40 + lines.length * 17); text('HOW TO PLAY', mid(rx), 302, 11, '#ffd45c'); y = 322; for (const line of lines) { text(line, mid(rx), y, 13, '#fffaf0', 600); y += 17; }
+  c.restore();
+}
+
 export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
   const level = def.levels[index];
   // The screen's shape: a landscape iPad is wide. Wide games stretch their board to it; every other game stays a portrait board
@@ -116,7 +140,7 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
       while (acc >= STEP && !closed) { acc -= STEP; step(); if (endAt >= 0 && t >= endAt) return finish(); }
     }
     c.fillStyle = '#1d2433'; c.fillRect(0, 0, cw, H);
-    if (off) { c.save(); c.translate(off, 0); c.beginPath(); c.rect(0, 0, bw, H); c.clip(); game.paint(c); c.restore(); fillSides(c, canvas, scale, off, bw); } else game.paint(c);
+    if (off) { c.save(); c.translate(off, 0); c.beginPath(); c.rect(0, 0, bw, H); c.clip(); game.paint(c); c.restore(); fillSides(c, canvas, scale, off, bw); sideCards(c, def, level, game, t, limit, off, bw, cw); } else game.paint(c);
     while (game.sounds.length) { const s = game.sounds.shift(); if (typeof s === 'string') play(s); else if (s.voice) voice(s.voice, s.freq, s.delay, s.len, s.vol); else play(s.name, s.delay); }
     readout();
   }

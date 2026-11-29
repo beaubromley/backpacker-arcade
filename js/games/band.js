@@ -116,7 +116,7 @@ function playerNotes(level, song, rand) {
 }
 
 export default {
-  id: 'band', title: 'Circuit Jam', tag: 'Rhythm', color: '#e0508a', deep: true, tapKey: false, sync: true,
+  id: 'band', title: 'Circuit Jam', tag: 'Rhythm', color: '#e0508a', deep: true, wide: true, tapKey: false, sync: true,
   blurb: 'Join a robot band. Play drums, bass, guitar or vocals, shred a guitar solo, then take on the whole band. Miss notes and the crowd turns on you.',
   how: 'Tap lanes as the notes reach the glowing line, using two thumbs: never more than two notes at once. Notes joined by a white bar are a SLIDE: tap the first one, then slide your finger along the lanes with the notes (or just tap each one). In Voice Box, slide up and down to follow the pitch. Misses drain the CROWD bar and an empty bar fails the song. Overdrive fills as you hit notes, switches on by itself for double points, and protects you from failing.',
   keys: 'D F J K (and L for five lanes), or the arrow keys. In Voice Box use the up and down arrows.',
@@ -160,7 +160,7 @@ export default {
       delayFor(at, tt) { const ac = clock(); return Math.max(0, this.t0 !== null && ac > 0 ? this.t0 + at - ac : at - tt); },
       hud() { return `x${this.mult * (this.odUntil > this.now ? 2 : 1)}  ${this.combo}`; },
       laneW() { return n === 5 ? 66 : 80; },
-      laneAt(x) { const w = this.laneW(), l = Math.floor((x - (180 - n * w / 2)) / w); return clamp(l, 0, n - 1); },
+      laneAt(x) { const w = this.laneW(), l = Math.floor((x - (W / 2 - n * w / 2)) / w); return clamp(l, 0, n - 1); },
       down(x, y, id) {
         if (vocals) { this.setPitch(y); return; }
         const lane = this.laneAt(x); this.holds.set(id, { lane }); this.press(lane);
@@ -302,18 +302,19 @@ function robot(c, g, role, x, y, s, tt) {
 }
 
 function scene(c, g, level) {
-  const t = g.now, tt = g.tt(), n = g.n, hot = g.odUntil > t, laneW = g.laneW(), beat = g.song.beat;
+  const t = g.now, tt = g.tt(), n = g.n, hot = g.odUntil > t, laneW = g.laneW(), beat = g.song.beat, ox = (W - 360) / 2; // the band and the highway stay in the middle of a wide board
   // ---- Stage.
   c.fillStyle = gradient(c, 0, HORIZON, '#0f0c24', '#2b1f4f'); c.fillRect(0, 0, W, HORIZON);
   const pulse = ((tt / beat) % 1 + 1) % 1, glowCols = ['#e0508a', '#4aa0dc', '#f5c542', '#5cbf6a'];
-  for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { const v = Math.sin(t * 1.8 + i * 0.7 + j * 1.3) * 0.5 + 0.5, col = glowCols[(i + j + Math.floor(t * (hot ? 3 : 1))) % 4]; c.globalAlpha = 0.18 + 0.4 * v * (1 - pulse * 0.5); poly(c, col, [[i * 22.5 + 2, 20 + j * 14], [i * 22.5 + 20, 20 + j * 14], [i * 22.5 + 20, 31 + j * 14], [i * 22.5 + 2, 31 + j * 14]]); } c.globalAlpha = 1;
-  beam(c, '#6a7080', 0, 12, W, 12, 6, 6); for (let k = 0; k < 4; k++) gem(c, '#cfd5df', 45 + k * 90, 16, 7, 5, { sides: 6, depth: 0.2 });
-  for (let k = 0; k < 4; k++) { const sw = Math.sin(t * 0.9 + k * 1.7) * 0.5, x0 = 45 + k * 90; c.globalAlpha = hot ? 0.2 : 0.11; poly(c, glowCols[k], [[x0 - 4, 18], [x0 + 4, 18], [x0 + 70 * sw + 40, 168], [x0 + 70 * sw - 40, 168]]); c.globalAlpha = 1; }
+  for (let i = 0, ni = Math.ceil(W / 22.5); i < ni; i++) for (let j = 0; j < 4; j++) { const v = Math.sin(t * 1.8 + i * 0.7 + j * 1.3) * 0.5 + 0.5, col = glowCols[(i + j + Math.floor(t * (hot ? 3 : 1))) % 4]; c.globalAlpha = 0.18 + 0.4 * v * (1 - pulse * 0.5); poly(c, col, [[i * 22.5 + 2, 20 + j * 14], [i * 22.5 + 20, 20 + j * 14], [i * 22.5 + 20, 31 + j * 14], [i * 22.5 + 2, 31 + j * 14]]); } c.globalAlpha = 1;
+  beam(c, '#6a7080', 0, 12, W, 12, 6, 6); c.save(); c.translate(ox, 0); for (let k = 0; k < 4; k++) gem(c, '#cfd5df', 45 + k * 90, 16, 7, 5, { sides: 6, depth: 0.2 });
+  for (let k = 0; k < 4; k++) { const sw = Math.sin(t * 0.9 + k * 1.7) * 0.5, x0 = 45 + k * 90; c.globalAlpha = hot ? 0.2 : 0.11; poly(c, glowCols[k], [[x0 - 4, 18], [x0 + 4, 18], [x0 + 70 * sw + 40, 168], [x0 + 70 * sw - 40, 168]]); c.globalAlpha = 1; } c.restore();
   poly(c, '#1a1530', [[0, 152], [W, 152], [W, HORIZON], [0, HORIZON]]); poly(c, shade('#2b1f4f', 0.1), [[0, 152], [W, 152], [W, 156], [0, 156]]);
-  robot(c, g, 'drums', 222, 164, 1.0, tt); robot(c, g, 'bass', 46, 178, 1.12, tt); robot(c, g, 'vox', 124, 188, 1.18, tt); robot(c, g, 'guitar', 318, 178, 1.12, tt);
+  c.save(); c.translate(ox, 0); robot(c, g, 'drums', 222, 164, 1.0, tt); robot(c, g, 'bass', 46, 178, 1.12, tt); robot(c, g, 'vox', 124, 188, 1.18, tt); robot(c, g, 'guitar', 318, 178, 1.12, tt); c.restore();
   // ---- Highway or pitch lane.
   c.fillStyle = '#0c0a1c'; c.fillRect(0, HORIZON, W, H - HORIZON);
-  if (g.vocals) vocalView(c, g, level, tt); else highway(c, g, tt, laneW, n);
+  if (g.vocals) vocalView(c, g, level, tt); else { c.save(); c.translate(ox, 0); highway(c, g, tt, laneW, n); c.restore(); }
+  c.save(); c.translate(ox, 0);
   // ---- Overlays.
   c.fillStyle = 'rgba(29,27,22,.6)'; c.fillRect(8, 214, 12, 200); c.fillStyle = hot ? '#ffd45c' : g.od >= 1 ? '#7ae0a4' : '#e0508a'; const h = 200 * clamp(g.od, 0, 1); c.fillRect(8, 414 - h, 12, h);
   // The crowd meter across the top: red when the song is about to fail, gold and protected while overdrive is on.
@@ -326,6 +327,7 @@ function scene(c, g, level) {
   if (t - g.judgeAt < 0.45) { c.globalAlpha = clamp(1 - (t - g.judgeAt) / 0.45, 0, 1); words(c, g.judge, 180, 330, 24, /PERFECT|AD-LIB/.test(g.judge) ? '#ffd45c' : g.judge === 'GOOD' ? '#7ae0a4' : '#ff7a6a', '#0c0a1c'); c.globalAlpha = 1; }
   words(c, level.name, 100, 40, 14, '#fffaf0', '#0c0a1c'); words(c, ROLES[level.mode], 300, 40, 14, '#ffd45c', '#0c0a1c');
   if (tt < -0.3) words(c, 'Get ready...', 180, 300, 26, '#fffaf0', '#0c0a1c');
+  c.restore();
 }
 
 function highway(c, g, tt, laneW, n) {

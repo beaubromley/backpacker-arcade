@@ -2,10 +2,12 @@
 import { shade, poly, gem, beam, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, GOOD, BAD, GREAT } from '../kit.js';
 
-const L = 16, R = W - 16, T = 16, B = H - 16, GOAL_L = 124, GOAL_R = 236, RP = 12, RM = 24, MAXV = 900;
+const T = 16, B = H - 16, RP = 12, RM = 24, MAXV = 900;
+// The rink is as wide as the board; the goals stay the same size, in the middle.
+let L = 16, R = W - 16, GOAL_L = 124, GOAL_R = 236;
 
 export default {
-  id: 'puck', title: 'Puck Duel', tag: 'Sports', color: '#1f5f9e', tapKey: false,
+  id: 'puck', title: 'Puck Duel', tag: 'Sports', color: '#1f5f9e', wide: true, tapKey: false,
   blurb: 'Air hockey against the computer. First to seven goals, or the best score when time runs out.',
   how: 'Drag to move your mallet in your half. Hit the puck hard and aim for the gap.',
   keys: 'Move the mouse or drag with your finger.',
@@ -17,9 +19,10 @@ export default {
     { name: 'Puck Master', speed: 560, react: 0.05, aim: 10, to: 7, seconds: 75, stars: [100, 350, 650] },
   ],
   make(level, rand) {
-    const serve = dir => ({ x: 180, y: H / 2 + dir * 40, vx: 0, vy: 0 });
+    L = 16; R = W - 16; GOAL_L = W / 2 - 56; GOAL_R = W / 2 + 56;
+    const serve = dir => ({ x: W / 2, y: H / 2 + dir * 40, vx: 0, vy: 0 });
     return base({
-      level, me: { x: 180, y: 430, vx: 0, vy: 0 }, ai: { x: 180, y: 90, vx: 0, vy: 0, tx: 180, ty: 90, at: 0 }, puck: serve(1), mine: 0, theirs: 0, serveAt: 0.5, hold: true, ptr: null, banner: '', bannerAt: -9, last: 0,
+      level, me: { x: W / 2, y: 430, vx: 0, vy: 0 }, ai: { x: W / 2, y: 90, vx: 0, vy: 0, tx: W / 2, ty: 90, at: 0 }, puck: serve(1), mine: 0, theirs: 0, serveAt: 0.5, hold: true, ptr: null, banner: '', bannerAt: -9, last: 0,
       hud() { return `${this.mine} to ${this.theirs}`; },
       hover(x, y) { this.target = { x, y }; },
       down(x, y) { this.target = { x, y }; }, move(x, y) { this.target = { x, y }; },
@@ -72,12 +75,12 @@ function scene(c, g) {
   poly(c, '#5b86b8', [[L - 8, T - 8], [R + 8, T - 8], [R + 8, B + 8], [L - 8, B + 8]]);
   poly(c, '#d5ecf8', [[L, T], [R, T], [R, B], [L, B]]);
   for (let i = 0; i < 8; i++) poly(c, i % 2 ? '#cfe7f5' : '#dcf0fa', [[L, T + i * 61], [R, T + i * 61], [R, T + (i + 1) * 61], [L, T + (i + 1) * 61]]);
-  c.strokeStyle = 'rgba(200,60,60,.5)'; c.lineWidth = 3; c.beginPath(); c.moveTo(L, H / 2); c.lineTo(R, H / 2); c.stroke(); c.strokeStyle = 'rgba(31,78,121,.4)'; c.beginPath(); c.arc(180, H / 2, 46, 0, 7); c.stroke();
+  c.strokeStyle = 'rgba(200,60,60,.5)'; c.lineWidth = 3; c.beginPath(); c.moveTo(L, H / 2); c.lineTo(R, H / 2); c.stroke(); c.strokeStyle = 'rgba(31,78,121,.4)'; c.beginPath(); c.arc(W / 2, H / 2, 46, 0, 7); c.stroke();
   poly(c, '#c8412b', [[GOAL_L, T - 8], [GOAL_R, T - 8], [GOAL_R, T + 4], [GOAL_L, T + 4]]); poly(c, '#1f4e79', [[GOAL_L, B - 4], [GOAL_R, B - 4], [GOAL_R, B + 8], [GOAL_L, B + 8]]);
   poly(c, '#12182a', [[GOAL_L + 4, 0], [GOAL_R - 4, 0], [GOAL_R - 4, T], [GOAL_L + 4, T]]); poly(c, '#12182a', [[GOAL_L + 4, B], [GOAL_R - 4, B], [GOAL_R - 4, H], [GOAL_L + 4, H]]);
   words(c, String(g.theirs), 40, 270, 38, 'rgba(200,65,43,.55)'); words(c, String(g.mine), 40, 316, 38, 'rgba(31,78,121,.65)');
   mallet(c, g.ai.x, g.ai.y, '#c8412b'); mallet(c, g.me.x, g.me.y, '#1f5f9e');
   const p = g.puck; shadow(c, p.x + 2, p.y + 4, 12, 4.5, 0.28); gem(c, '#23272f', p.x, p.y, 12, 12, { sides: 10, depth: 0.35 }); gem(c, '#f5c542', p.x, p.y, 5, 5, { sides: 8, depth: 0.1 });
-  if (g.serveAt > g.now) words(c, 'Get ready', 180, 250, 22, '#1d2740', '#ffffff');
-  if (g.now < 4) words(c, 'Drag to move your mallet', 180, 500, 15, '#1d2740');
+  if (g.serveAt > g.now) words(c, 'Get ready', W / 2, 250, 22, '#1d2740', '#ffffff');
+  if (g.now < 4) words(c, 'Drag to move your mallet', W / 2, 500, 15, '#1d2740');
 }

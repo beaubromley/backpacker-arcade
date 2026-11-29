@@ -66,7 +66,7 @@ index.html            page shell
 css/style.css         the printed-card look: cream paper, ink outlines, bold condensed headings
 js/main.js            home page, game pages, level select, upgrade shops, 3-2-1, results, routing (#/g/<id>)
 js/engine.js          runs one level: fixed 120 Hz steps, touch/mouse/keyboard (multi-touch), pause, end of round
-js/kit.js             board size (360 x 520), seeded random, small math, the common game base
+js/kit.js             board size (520 tall, 360-760 wide), seeded random, small math, the common game base
 js/lowpoly.js         the drawing kit: facet-lit gems, blocks, round-capped beams and limbs, skies, ridges, effects
 js/mesh.js            a tiny software 3D renderer (used by Monster Smash): chase camera, clipping, depth sorting
 js/count.js           the full-screen 3, 2, 1, GO
@@ -93,6 +93,10 @@ export default {
 
 A game is plain logic plus a `draw(c)` on a 360 x 520 board. Set `this.finished` (via `this.end(win)`) to end early, ask for sounds with `this.sfx('name')`,
 show messages with `this.say('text')` or `this.gain(points, 'text')`, and set `this.gems` in `lock()` to pay out gems. The headless test will pick the new game up automatically.
+
+### Board width
+
+The board is always 520 tall. Its width is 360 on a phone held upright and up to 760 on a landscape iPad (`W` in `js/kit.js` is a live binding the engine sets before each game). A game with `wide: true` lays itself out for whatever `W` is (centre things on `W / 2`, anchor controls to `W - n`, scale crowd counts by `W / 360`). A game without it stays 360 wide in the middle of the screen: the engine stretches its edges out to the sides and draws score and how-to-play cards there (`sideCards` in `js/engine.js`). Tests run every wide game at widths 360, 520 and 760.
 
 ## Deploying
 

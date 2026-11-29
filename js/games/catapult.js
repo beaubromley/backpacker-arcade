@@ -2,7 +2,9 @@
 import { shade, poly, gem, beam, block, gradient, sky, ridge, cloud, pine, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, GOOD, BAD, GREAT } from '../kit.js';
 
-const GROUND = 450, CELL = 24, SX = 62, SY = 372, GRAV = 880, ORIGIN_X = 176;
+const GROUND = 450, CELL = 24, SY = 372, GRAV = 880;
+// The slingshot and the towers sit together in the middle of the board, so a wide board just shows more countryside.
+let SX = 62, ORIGIN_X = 176;
 const TYPES = { W: { c: '#c98d56', need: 150, pts: 10, hp: 1 }, S: { c: '#8f939b', need: 330, pts: 25, hp: 2 }, G: { c: '#9fd6f0', need: 60, pts: 5, hp: 1 }, T: { c: '#6fc46a', need: 40, pts: 200, hp: 1, target: true } };
 const LAYOUTS = [
   ['..T..', '.WWW.', '.WTW.', '.WWW.'],
@@ -15,12 +17,13 @@ const SHOTS = [5, 5, 5, 6, 6];
 const parse = rows => { const cells = []; rows.forEach((row, ri) => [...row].forEach((ch, ci) => { if (TYPES[ch]) cells.push({ ch, col: ci, row: rows.length - 1 - ri, y: 0, vy: 0, hp: TYPES[ch].hp }); })); return cells; };
 
 export default {
-  id: 'catapult', title: 'Catapult Crush', tag: 'Skill', color: '#c8412b', tapKey: false,
+  id: 'catapult', title: 'Catapult Crush', tag: 'Skill', color: '#c8412b', wide: true, tapKey: false,
   blurb: 'Fling boulders at wobbly towers. Pop every green grumble and save your shots for the bonus.',
   how: 'Touch anywhere and drag back like a joystick: the boulder flies the opposite way, along the dotted path. Let go to fire. Unused shots earn a bonus. Stone is tough; wood and glass break easily.',
   keys: 'Click anywhere and drag back, then release.',
   levels: LAYOUTS.map((rows, i) => ({ name: ['Wooden Hut', 'Twin Towers', 'The Pyramid', 'Stone Keep', 'Grumble Castle'][i], rows, shots: SHOTS[i], seconds: 100, stars: [[500, 800, 1100], [650, 1000, 1400], [700, 1100, 1500], [800, 1300, 1800], [900, 1400, 1900]][i] })),
   make(level, rand) {
+    SX = 62 + Math.round((W - 360) / 2); ORIGIN_X = 176 + Math.round((W - 360) / 2);
     const cells = parse(level.rows);
     const rowsN = level.rows.length;
     return base({
@@ -86,10 +89,10 @@ export default {
 
 function scene(c, g, level) {
   const t = g.now;
-  sky(c, '#8fcbe8', '#fde7c4', GROUND); gem(c, '#ffd77a', 300, 70, 26, 26, { sides: 12, depth: 0.1 });
-  for (let i = 0; i < 3; i++) cloud(c, ((i * 190 + t * 5) % 520) - 80, 60 + i * 38, 1 - i * 0.2);
-  ridge(c, '#b9a58f', GROUND - 40, 110, 40, 150, GROUND); ridge(c, '#9c7e62', GROUND - 10, 70, 100, 110, GROUND); for (let i = 0; i < 3; i++) pine(c, 150 + i * 70, GROUND - 4, 0.9, '#4a9a5c');
-  poly(c, '#6aa14f', [[0, GROUND], [W, GROUND], [W, H], [0, H]]); for (let i = 0; i < 9; i++) poly(c, i % 2 ? '#64a249' : '#70ab55', [[i * 44, GROUND], [i * 44 + 44, GROUND], [i * 44 + 66, H], [i * 44 + 22, H]]);
+  sky(c, '#8fcbe8', '#fde7c4', GROUND); gem(c, '#ffd77a', W - 60, 70, 26, 26, { sides: 12, depth: 0.1 });
+  for (let i = 0, n = Math.ceil(W / 190) + 2; i < n; i++) cloud(c, ((i * 190 + t * 5) % (n * 190)) - 80, 60 + (i % 3) * 38, 1 - (i % 3) * 0.2);
+  ridge(c, '#b9a58f', GROUND - 40, 110, 40, 150, GROUND); ridge(c, '#9c7e62', GROUND - 10, 70, 100, 110, GROUND); for (let i = 0; i < 3; i++) pine(c, ORIGIN_X - 26 + i * 70, GROUND - 4, 0.9, '#4a9a5c');
+  poly(c, '#6aa14f', [[0, GROUND], [W, GROUND], [W, H], [0, H]]); for (let i = 0, ng = Math.ceil(W / 44) + 2; i < ng; i++) poly(c, i % 2 ? '#64a249' : '#70ab55', [[i * 44, GROUND], [i * 44 + 44, GROUND], [i * 44 + 66, H], [i * 44 + 22, H]]);
   // The slingshot, with its band.
   beam(c, '#6a4a2a', SX - 8, GROUND, SX - 8, SY + 6, 10, 8); beam(c, '#6a4a2a', SX + 8, GROUND, SX + 8, SY - 4, 10, 8); beam(c, '#6a4a2a', SX - 8, SY + 6, SX - 16, SY - 12, 8, 6); beam(c, '#6a4a2a', SX + 8, SY - 4, SX + 16, SY - 22, 8, 6);
   const drag = g.drag && !g.ball ? g.pullVec(g.drag) : null, bx = drag ? SX + drag.px : SX, by = drag ? SY + drag.py : SY;
@@ -107,7 +110,7 @@ function scene(c, g, level) {
   if (g.ball) { const b = g.ball; shadow(c, b.x, GROUND + 3, b.r, 3, 0.2); gem(c, '#8f939b', b.x, b.y, b.r, b.r, { sides: 9, depth: 0.35, turn: t * 8 }); }
   // Shots left as little boulders.
   for (let i = 0; i < g.shots; i++) gem(c, '#8f939b', 20 + i * 22, 492, 8, 8, { sides: 8, depth: 0.3 });
-  words(c, `Spare shot bonus +${g.shots * 150}`, 250, 492, 12, '#fffaf0', '#1d1b16');
-  const left = g.cells.filter(c => !c.dead && TYPES[c.ch].target).length; words(c, `Grumbles ${left}`, 300, 34, 14, '#fffaf0', '#1d1b16');
-  if (t < 6 && g.shots === level.shots) words(c, 'Drag anywhere to aim, let go to fire', 180, 120, 18, '#1d2433', '#ffffff');
+  words(c, `Spare shot bonus +${g.shots * 150}`, W - 110, 492, 12, '#fffaf0', '#1d1b16');
+  const left = g.cells.filter(c => !c.dead && TYPES[c.ch].target).length; words(c, `Grumbles ${left}`, W - 60, 34, 14, '#fffaf0', '#1d1b16');
+  if (t < 6 && g.shots === level.shots) words(c, 'Drag anywhere to aim, let go to fire', W / 2, 120, 18, '#1d2433', '#ffffff');
 }

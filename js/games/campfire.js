@@ -5,11 +5,13 @@ import { shade, poly, gem, beam, gradient, pine, ridge, shadow, words } from '..
 import { W, H, base, clamp, lerp, GOOD, BAD, GREAT } from '../kit.js';
 import { clock } from '../sound.js';
 
-const FIRE = [180, 300], DRUMS = { 1: [[180, 408]], 2: [[104, 408], [256, 408]], 3: [[62, 412], [180, 404], [298, 412]] }, SIDE_COL = ['#e8924a', '#3fb5b0', '#c05ad8'], SIDE_FREQ = [92, 150, 236];
+let FIRE = [W / 2, 300], DRUMS = {}; // set for the board's width when a round starts: the fire and drums stay in the middle, spread out a little more on a wide board
+const layout = () => { const m = W / 2, k = 1 + (W / 360 - 1) * 0.8; FIRE = [m, 300]; DRUMS = { 1: [[m, 408]], 2: [[m - 76 * k, 408], [m + 76 * k, 408]], 3: [[m - 118 * k, 412], [m, 404], [m + 118 * k, 412]] }; };
+const SIDE_COL = ['#e8924a', '#3fb5b0', '#c05ad8'], SIDE_FREQ = [92, 150, 236];
 const COUNT = 4, GRACE = 0.2;
 
 export default {
-  id: 'campfire', title: 'Campfire Beats', tag: 'Rhythm', color: '#e8604c', tapKey: true,
+  id: 'campfire', title: 'Campfire Beats', tag: 'Rhythm', color: '#e8604c', wide: true, tapKey: true,
   blurb: 'The trail guide drums a pattern around the fire. Listen, count in, and drum it back in time.',
   how: 'Watch and listen while the guide plays, then tap the drums on the same beats after the count of four. With two or three drums, tap the left, middle or right of the screen. When a round says BACKWARDS, play the pattern in reverse.',
   keys: 'Space or click for the log drum. F and J (or the left and right arrows) for two drums. For three: F, G and J (or the left, down and right arrows).',
@@ -21,6 +23,7 @@ export default {
     { name: 'Wildfire Jam', drums: 3, bpm: 140, len: 8, grid: 0.25, notes: [9, 15], rounds: 9, hint: false, twist: true, stars: [1535, 2855, 3860] },
   ].map(l => ({ ...l, seconds: Math.ceil(2 + l.rounds * (l.len * 2 + 2 * COUNT + 3) * 60 / l.bpm + l.rounds * 2.2 + 6) })),
   make(level, rand) {
+    layout();
     const beat = 60 / level.bpm, drums = DRUMS[level.drums];
     // A round's pattern: n hits on a grid of beats, on the downbeat most of the time, each one on a drum.
     const pattern = round => {
@@ -36,7 +39,7 @@ export default {
       lock() { this.gems = 0; },
       // Seconds from now until `at`, measured on the audio clock so the tempo is steady.
       delayFor(at) { const ac = clock(); return Math.max(0, this.t0 !== null && ac > 0 ? this.t0 + at - ac : at - this.now); },
-      sideAt(x) { return level.drums === 3 ? (x < 120 ? 0 : x < 240 ? 1 : 2) : level.drums === 2 ? (x < 180 ? 0 : 1) : 0; },
+      sideAt(x) { const m = W / 2, h = 60 * (1 + (W / 360 - 1) * 0.8); return level.drums === 3 ? (x < m - h ? 0 : x < m + h ? 1 : 2) : level.drums === 2 ? (x < m ? 0 : 1) : 0; },
       down(x) { this.tap(this.sideAt(x)); },
       key(code, on) {
         if (!on) return;
@@ -120,10 +123,10 @@ function scene(c, g, level) {
   }
   for (let i = 0; i < 6; i++) { const u = (t * 0.7 + i * 0.37) % 1; c.globalAlpha = 1 - u; gem(c, '#ffd45c', FIRE[0] + Math.sin(i * 2 + t * 2) * 28, FIRE[1] - 30 - u * 120, 2.4, 2.4, { sides: 5, depth: 0 }); } c.globalAlpha = 1;
   // The trail guide behind the fire, drumming along when it is the guide's turn.
-  const listening = g.phase === 'listen', hitNow = Math.max(...g.flash), swing = clamp(1 - (t - hitNow) / 0.14, 0, 1) * (listening ? 1 : 0);
+  const listening = g.phase === 'listen', hitNow = Math.max(...g.flash), swing = clamp(1 - (t - hitNow) / 0.14, 0, 1) * (listening ? 1 : 0); c.save(); c.translate(W / 2 - 180, 0);
   shadow(c, 180, 168, 26, 6, 0.3); gem(c, '#4f7a4a', 180, 140, 22, 26, { sides: 9, depth: 0.25 }); gem(c, '#e8b58e', 180, 108, 14, 15, { sides: 9 }); poly(c, '#7a4b2a', [[165, 104], [195, 104], [190, 92], [170, 92]]); poly(c, '#7a4b2a', [[158, 106], [202, 106], [196, 101], [164, 101]]);
   beam(c, '#e8b58e', 164, 130, 150, 150 - swing * 8, 6, 5); beam(c, '#e8b58e', 196, 130, 210, 150 - swing * 8, 6, 5);
-  gem(c, '#8a5a3a', 180, 160, 26, 10, { sides: 10, depth: 0.2 });
+  gem(c, '#8a5a3a', 180, 160, 26, 10, { sides: 10, depth: 0.2 }); c.restore();
   // The drums in front, flashing when hit.
   const ds = g.drums.length === 3 ? 0.72 : 1;
   g.drums.forEach(([x, y], side) => {
@@ -151,14 +154,14 @@ function scene(c, g, level) {
     if (g.phase === 'listen' || g.phase === 'echo') { const px = lerp(bx0, bx1, clamp((t - start) / span, 0, 1)); c.fillStyle = '#ffffff'; c.fillRect(px - 1.5, by - 18, 3, 36); }
   }
   // What is happening: LISTEN or YOUR TURN, with the four count-in dots.
-  if (g.flip && (g.phase === 'listen' || g.phase === 'echo')) words(c, g.phase === 'listen' ? 'then play it BACKWARDS' : 'BACKWARDS!', 180, 276, 15, '#ff9ad0', '#0d1230');
+  if (g.flip && (g.phase === 'listen' || g.phase === 'echo')) words(c, g.phase === 'listen' ? 'then play it BACKWARDS' : 'BACKWARDS!', W / 2, 276, 15, '#ff9ad0', '#0d1230');
   const label = g.phase === 'listen' ? 'LISTEN' : g.phase === 'echo' ? 'YOUR TURN' : g.phase === 'intro' ? 'GET READY' : '';
-  if (label) words(c, label, 180, 230, g.phase === 'echo' ? 26 : 22, g.phase === 'echo' ? '#ffd45c' : '#fffaf0', '#0d1230');
-  if (g.phase === 'listen' || g.phase === 'echo') for (let i = 0; i < COUNT; i++) { const on = t >= g.phaseAt + i * beat; c.fillStyle = on ? (i === 0 ? '#ffd45c' : '#fffaf0') : 'rgba(255,255,255,.25)'; c.beginPath(); c.arc(180 + (i - 1.5) * 22, 248, on ? 6.5 : 5, 0, 7); c.fill(); }
+  if (label) words(c, label, W / 2, 230, g.phase === 'echo' ? 26 : 22, g.phase === 'echo' ? '#ffd45c' : '#fffaf0', '#0d1230');
+  if (g.phase === 'listen' || g.phase === 'echo') for (let i = 0; i < COUNT; i++) { const on = t >= g.phaseAt + i * beat; c.fillStyle = on ? (i === 0 ? '#ffd45c' : '#fffaf0') : 'rgba(255,255,255,.25)'; c.beginPath(); c.arc(W / 2 + (i - 1.5) * 22, 248, on ? 6.5 : 5, 0, 7); c.fill(); }
   // Hearts, and the last grade.
   for (let i = 0; i < 3; i++) gem(c, i < g.hearts ? '#e8412b' : '#443a3a', 28 + i * 20, 24, 8, 7.5, { sides: 6, depth: 0.3 });
-  words(c, `Round ${Math.min(level.rounds, g.round + 1)} of ${level.rounds}`, 180, 28, 14, '#fffaf0', '#0d1230'); if (g.combo >= 3) words(c, `x${g.combo}`, 330, 28, 16, '#ffd45c', '#0d1230');
-  if (t - g.gradeAt < 0.5 && g.grade) { c.globalAlpha = clamp(1 - (t - g.gradeAt) / 0.5, 0, 1); words(c, g.grade, 180, 330, 26, g.grade === 'PERFECT' ? '#ffd45c' : g.grade === 'OOPS' ? '#ff7a6a' : '#7ae0a4', '#0d1230'); c.globalAlpha = 1; }
-  if (g.phase === 'result' && g.result) words(c, g.result.hit === g.result.n ? 'Clean!' : `${g.result.hit} of ${g.result.n}`, 180, 300, 22, '#fffaf0', '#0d1230');
-  if (g.round === 0 && t < 9 && (g.phase === 'listen' || g.phase === 'echo')) words(c, g.phase === 'listen' ? 'Watch and listen' : level.drums === 3 ? 'Tap the left, middle or right' : level.drums === 2 ? 'Tap the left or right side' : 'Tap anywhere on the beat', 180, 502, 14, '#fffaf0', '#0d1230');
+  words(c, `Round ${Math.min(level.rounds, g.round + 1)} of ${level.rounds}`, W / 2, 28, 14, '#fffaf0', '#0d1230'); if (g.combo >= 3) words(c, `x${g.combo}`, W - 30, 28, 16, '#ffd45c', '#0d1230');
+  if (t - g.gradeAt < 0.5 && g.grade) { c.globalAlpha = clamp(1 - (t - g.gradeAt) / 0.5, 0, 1); words(c, g.grade, W / 2, 330, 26, g.grade === 'PERFECT' ? '#ffd45c' : g.grade === 'OOPS' ? '#ff7a6a' : '#7ae0a4', '#0d1230'); c.globalAlpha = 1; }
+  if (g.phase === 'result' && g.result) words(c, g.result.hit === g.result.n ? 'Clean!' : `${g.result.hit} of ${g.result.n}`, W / 2, 300, 22, '#fffaf0', '#0d1230');
+  if (g.round === 0 && t < 9 && (g.phase === 'listen' || g.phase === 'echo')) words(c, g.phase === 'listen' ? 'Watch and listen' : level.drums === 3 ? 'Tap the left, middle or right' : level.drums === 2 ? 'Tap the left or right side' : 'Tap anywhere on the beat', W / 2, 502, 14, '#fffaf0', '#0d1230');
 }
