@@ -23,7 +23,7 @@ function nailBot(g, lv) {
       if (s === 'shape') { const top = cells.reduce((a, b) => (b[1] < a[1] ? b : a)), [x, y] = g.toS(top[0], top[1] + 2); drag(g, [[x - 30, y], [x + 30, y], [x - 30, y], [x + 30, y]]); }
       else if (s === 'color') { if (!g.colorPick) { const k = g.opts[n].indexOf(g.target(n)); g.down(6 + k * 87 + 40, 480); g.up(); } else drag(g, scr(rows(g, n)), 0.004); }
       else if (s === 'dry') { g.down(180, 486); tick(g, 0.64 * g.LAMP_T); g.up(); }
-      else if (s === 'gems') { for (const sp of g.spots) if (!sp.done) { const [x, y] = g.toS(sp.x, sp.y); g.down(90, 486); g.pos.x = x; g.pos.y = y; g.move(x, y); g.pos.x = x; g.pos.y = y; g.up(); } }
+      else if (s === 'gems') { for (let q = 0; q < g.need; q++) { const x = 180, y = 215 + q * 70; g.down(90, 486); g.pos.x = x; g.pos.y = y; g.move(x, y); g.pos.x = x; g.pos.y = y; g.up(); } }
       else if (s === 'shine') { const cx = cells.reduce((a, p) => a + p[0], 0) / cells.length, cy = cells.reduce((a, p) => a + p[1], 0) / cells.length, [x, y] = g.toS(cx, cy); drag(g, [[x - 30, y], [x + 30, y], [x - 30, y], [x + 30, y], [x - 30, y]]); }
       tick(g, 0.05);
     }
