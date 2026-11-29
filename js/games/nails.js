@@ -142,8 +142,17 @@ export default {
         }
         if (this.lamp.on) return this.releaseLamp();
         if (this.using && steps[this.stepI] === 'color' && !this.dragged) this.say2('Drag to brush the polish on');
-        // Lift your finger once the nail is nearly covered and the last few bare dots fill in by themselves.
-        if (this.using && steps[this.stepI] === 'color' && this.colorPick && cover(this.cur) >= 0.85) for (const k of live[this.cur]) if (!cells[this.cur][k]) cells[this.cur][k] = this.colorPick;
+        // Lift your finger once most of the nail is covered and a single bare dot with polish all around it fills in. Bare dots
+        // that sit together (or away from the polish) are real gaps and still have to be brushed.
+        if (this.using && steps[this.stepI] === 'color' && this.colorPick && cover(this.cur) >= 0.6) {
+          const cs = cells[this.cur], liveSet = new Set(live[this.cur]), fill = [];
+          for (const k of live[this.cur]) if (!cs[k]) {
+            const x = k % GX, y = Math.floor(k / GX); let bare = 0, paint = 0;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy, q = ny * GX + nx; if ((dx || dy) && nx >= 0 && nx < GX && ny >= 0 && ny < GY && liveSet.has(q)) { if (cs[q]) paint++; else bare++; } }
+            if (!bare && paint) fill.push(k);
+          }
+          for (const k of fill) cs[k] = this.colorPick;
+        }
         this.using = false;
       },
       // Let go of the lamp: the green zone is a perfect dry, early leaves it wet, late overheats it.
