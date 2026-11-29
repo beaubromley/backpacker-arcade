@@ -19,7 +19,7 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Putt Party | Sports | Nine mini golf holes with sand, water, bumpers and windmills |
 | Monster Smash | Action, upgrades | A 3D stadium monster truck driven from behind: crush cars, hit ramps, land flips, rolls and spins |
 | Rex Run | Action, upgrades | A dinosaur outruns a wall of doom: jump, duck, dodge meteors, grab eggs |
-| Sky Glider | Action, upgrades | A propeller plane that trades speed for height: rings, coins, birds, storms, mountains |
+| Sky Glider | Action, upgrades | A 3D propeller plane over ten big city maps (Rio, Paris, New York, Cairo, London, Tokyo, Sydney, Rome, Agra, San Francisco): steer with a stick, fly the rings past the landmarks, grab coins |
 | Dino Dinner | Action | Top-down eat-or-be-eaten: gobble smaller dinos to grow, run from bigger ones |
 | Sky Hopper | Action | Bounce up a mountain of ledges, springs and cranky bats |
 | Lily Leap | Action | A frog crosses traffic and a river to fill the lily pads |

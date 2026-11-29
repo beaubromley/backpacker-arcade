@@ -1,19 +1,18 @@
-// An autopilot for Sky Glider: hold altitude near a target by pulsing the nose, boost when slow and fuelled.
+// An autopilot for Sky Glider: steer at the next ring, climb or dive to its height, boost when lined up.
 import './stub.mjs';
 import def from '../js/games/glider.js';
 import { simulate } from './headless.mjs';
-const arg = process.argv[2] ?? 'plain';
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const only = process.argv[2] ? Number(process.argv[2]) : -1;
 for (let i = 0; i < def.levels.length; i++) {
+  if (only >= 0 && i !== only) continue;
   const lv = def.levels[i];
-  const up = arg === 'maxed' ? { engine: 5, wings: 5, tank: 5, launch: 5 } : {};
-  const r = simulate(def, i, { seconds: 200, up, bot(g) {
-    // aim for 90 above the highest ground ahead
-    let ahead = 0; for (let d = 0; d < 500; d += 50) ahead = Math.max(ahead, g.groundAt(g.x + d));
-    const target = ahead + 110 + (g.s > 300 ? 40 : 0);
-    g.ptr = g.alt < target - 10 ? 1 : g.alt > target + 25 ? 0 : (g.s > 230 ? 1 : 0);
-    if (g.s < 180 && g.fuel > 10) g.ptr = g.alt < target ? -1 : g.ptr; // boost when slow (left side)
-    if (g.s < 130) g.ptr = 0;
+  const r = simulate(def, i, { seconds: 200, bot(g) {
+    const ring = g.rings[g.next]; if (!ring) { g.ai = { ax: 0, ay: 0, boost: false }; return; }
+    const dx = ring.x - g.x, dz = ring.z - g.z, dy = ring.y - g.y, h = Math.hypot(dx, dz), err = wrap(Math.atan2(dx, dz) - g.yaw);
+    const ground = g.w.groundAt(g.x + Math.sin(g.yaw) * 250, g.z + Math.cos(g.yaw) * 250) + 40, wantY = Math.max(ring.y, ground);
+    g.ai = { ax: Math.max(-1, Math.min(1, err * 2.5)), ay: Math.max(-1, Math.min(1, Math.atan2(wantY - g.y, Math.max(h, 80)) / 0.62 * 1.4)), boost: Math.abs(err) < 0.2 && g.fuel > 40 };
   } });
   const g = r.g;
-  console.log(`${lv.name.padEnd(14)} ${g.win ? 'MADE IT' : g.crashed ? 'crash  ' : 'landed '} at ${r.t.toFixed(1)}s  x ${Math.round(g.x)}/${lv.goal}  score ${g.score}  coins ${g.collected}  rings ${g.ringsHit}  stars ${lv.stars}`);
+  console.log(`${lv.name.padEnd(16)} ${g.win ? 'CLEAR ' : 'time  '} ${r.t.toFixed(0).padStart(3)}s/${lv.seconds} rings ${g.got}/${g.rings.length} bullseyes ${g.bull} coins ${g.coinN}/${g.coins.length} bumps ${g.bumps} score ${Math.round(g.score)} stars ${lv.stars}`);
 }

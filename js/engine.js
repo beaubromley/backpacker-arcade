@@ -34,6 +34,7 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
   const c = canvas.getContext('2d');
   c.scale(scale, scale);
   const game = prep(def.make(level, random(seed), up));
+  window.arcadeDebug?.(game);
   const score = el('b', {}, '0'), mid = el('b', {}, ''), clock = el('b', {}, '');
   const resume = el('button', { className: 'big', onclick: () => setPaused(false) }, 'Resume');
   const pauseBox = el('div', { className: 'pausebox', hidden: true }, el('h2', {}, 'Paused'), resume, el('button', { className: 'big alt', onclick: () => quit() }, 'Quit level'));

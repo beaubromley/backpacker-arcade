@@ -1,163 +1,203 @@
-// Sky Glider: fly a little propeller plane as far as you can. Climbing trades speed for height, diving trades it back.
-import { shade, poly, gem, beam, gradient, sky, cloud, ridge, shadow, words } from '../lowpoly.js';
-import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
-import { halves } from '../halves.js';
+// Sky Glider: a little propeller plane in a big 3D world. Pick a city, steer with a stick, fly through the rings
+// past the sights, grab coins and land the best score before time runs out.
+import { poly, words, gem } from '../lowpoly.js';
+import { W, H, base, clamp, random } from '../kit.js';
+import { cam, setCam, toView, fillView, project, solid, hex, mix, fogged, F, CX, CY, NEAR, LIGHT } from '../mini3d.js';
+import { buildWorld, drawWorld, HALF } from '../world.js';
+import { PLACES } from '../places.js';
 
-const SX = 110, GROUND_Y = 440, DRAG = 0.00085, GRAV_PITCH = 520, STALL = 95;
-const THEMES = {
-  meadow: { top: '#6fc4ee', bottom: '#eaf7ff', far: '#9fc9a8', near: '#6fa97e', dirt: '#6aa14f', side: '#8a6a4a' },
-  desert: { top: '#f3b27a', bottom: '#fde9c0', far: '#e7b08a', near: '#d19a68', dirt: '#e0bd7a', side: '#c49a5c' },
-  alps: { top: '#7fb4e6', bottom: '#eef6ff', far: '#aab9d0', near: '#8296b4', dirt: '#e8eef6', side: '#7a8ca6' },
-  dusk: { top: '#4a3f7a', bottom: '#f4a578', far: '#6a5a8f', near: '#4e4672', dirt: '#4f7a5a', side: '#3a3550' },
-  storm: { top: '#56606f', bottom: '#aab4c0', far: '#6b7686', near: '#556070', dirt: '#5a7a58', side: '#454c5a' },
-};
+const STICK = 46, BOOST = { x: 312, y: 468, r: 34 };
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export default {
-  id: 'glider', title: 'Sky Glider', tag: 'Action', color: '#1f5f9e', deep: true, tapKey: false,
-  blurb: 'Launch, climb, dive and boost your way across the map. Collect coins and buy a better plane.',
-  how: 'Hold the right half to pitch up, let go to dive. Hold the left half to boost (you can hold both). Watch your speed.',
-  keys: 'Space or up arrow: nose up. Right arrow or X: boost. Land gently to finish.',
-  levels: [
-    { name: 'Sunny Valley', theme: 'meadow', goal: 12000, seconds: 70, hills: 40, peaks: 0, birds: 0, storms: 0, stars: [1200, 2200, 3000] },
-    { name: 'Desert Dunes', theme: 'desert', goal: 18000, seconds: 90, hills: 60, peaks: 0.3, birds: 0.3, storms: 0, stars: [1800, 3000, 4100] },
-    { name: 'Snowy Alps', theme: 'alps', goal: 24000, seconds: 110, hills: 70, peaks: 0.6, birds: 0.4, storms: 0, stars: [2200, 3800, 5200] },
-    { name: 'Sunset Ridge', theme: 'dusk', goal: 30000, seconds: 130, hills: 80, peaks: 0.8, birds: 0.6, storms: 0.3, stars: [2600, 4500, 6200] },
-    { name: 'Thunder Run', theme: 'storm', goal: 36000, seconds: 150, hills: 90, peaks: 0.9, birds: 0.7, storms: 0.7, stars: [3000, 5200, 7200] },
-  ],
+  id: 'glider', title: 'Sky Glider', tag: 'Action', color: '#1f5f9e', deep: true, tapKey: false, previewTime: 1.2,
+  blurb: 'Fly a plane over ten real cities in 3D. Loop through the rings past famous sights and grab coins.',
+  how: 'Drag anywhere like a joystick: left and right to turn, up to climb, down to dive. Hold the BOOST button for speed. Fly through the gold ring and follow the arrow to the next one.',
+  keys: 'Arrow keys or WASD to steer (up climbs), Space or X to boost.',
+  levels: PLACES.map((p, i) => ({ name: p.name, place: p.id, blurb: p.blurb, seconds: p.seconds, stars: p.stars ?? [1000, 1700, 2300] })),
   upgrades: [
-    { id: 'engine', name: 'Engine', desc: 'More thrust for a higher cruising speed.', max: 5, cost: l => [25, 55, 95, 150, 230][l] },
-    { id: 'wings', name: 'Wings', desc: 'Glide farther before you start to sink.', max: 5, cost: l => [25, 55, 95, 150, 230][l] },
+    { id: 'engine', name: 'Engine', desc: 'A faster cruising speed.', max: 5, cost: l => [25, 55, 95, 150, 230][l] },
+    { id: 'wings', name: 'Wings', desc: 'Tighter, quicker turns.', max: 5, cost: l => [25, 55, 95, 150, 230][l] },
     { id: 'tank', name: 'Fuel tank', desc: 'A bigger tank for longer boosts.', max: 5, cost: l => [25, 55, 95, 150, 230][l] },
-    { id: 'launch', name: 'Launcher', desc: 'Start with more speed.', max: 5, cost: l => [20, 45, 80, 130, 200][l] },
+    { id: 'launch', name: 'Coin magnet', desc: 'Grab coins from farther away.', max: 5, cost: l => [20, 45, 80, 130, 200][l] },
   ],
   make(level, rand, up = {}) {
-    const eng = up.engine ?? 0, wing = up.wings ?? 0, tank = up.tank ?? 0, lau = up.launch ?? 0;
-    const thrust = 80 + 10 * eng, cruise = 210 - 12 * wing, maxFuel = 100 + 25 * tank;
-    // ---- The map: rolling hills with peaks, and things to collect or avoid along the way.
-    const peaks = [], coins = [], rings = [], cans = [], birds = [], storms = [];
-    for (let x = 1400; x < level.goal + 800; x += 700 + rand() * 600) if (rand() < level.peaks) { const h = 90 + rand() * (90 + level.peaks * 120); peaks.push({ x, w: 120 + h * 2, h }); }
-    const groundAt = x => Math.max(0, level.hills * (0.5 + 0.5 * Math.sin(x / 420 + 1) * Math.cos(x / 180)) * Math.min(1, Math.max(0, x - 200) / 600)
-      + peaks.reduce((h, p) => { const d = Math.abs(x - p.x); return d < p.w ? Math.max(h, p.h * (1 - d / p.w)) : h; }, 0));
-    for (let x = 500; x < level.goal + 400; x += 380 + rand() * 260) { const n = 5 + Math.floor(rand() * 4), alt = 70 + rand() * 230; for (let k = 0; k < n; k++) coins.push({ x: x + k * 30, alt: alt + Math.sin(k / (n - 1) * Math.PI) * 50, got: false }); }
-    for (let x = 1100; x < level.goal; x += 900 + rand() * 500) rings.push({ x, alt: 90 + rand() * 230, got: false });
-    for (let x = 1500; x < level.goal; x += 1100 + rand() * 500) cans.push({ x, alt: 100 + rand() * 200, got: false });
-    for (let x = 1800; x < level.goal; x += 1000 + rand() * 600) if (rand() < level.birds) birds.push({ x, alt: 120 + rand() * 220, n: 3 + Math.floor(rand() * 3), hit: false });
-    for (let x = 2400; x < level.goal; x += 1600 + rand() * 800) if (rand() < level.storms) storms.push({ x, alt: 160 + rand() * 180, r: 80 + rand() * 40 });
+    const place = PLACES.find(p => p.id === level.place) ?? PLACES[0], w = buildWorld(place, random(11 + PLACES.indexOf(place)));
+    const eng = up.engine ?? 0, wing = up.wings ?? 0, tank = up.tank ?? 0, mag = up.launch ?? 0;
+    const cruise = 250 * (1 + 0.05 * eng), turnRate = 1.05 + 0.1 * wing, maxFuel = 100 + 25 * tank, reach = 30 + 5 * mag;
+    const st = place.start, y0 = w.groundAt(st.x, st.z) + st.agl;
+    // The rings, each facing along the route.
+    const pts = [[st.x, y0, st.z], ...place.rings.map(([x, z, agl]) => [x, Math.max(w.groundAt(x, z) + 60, w.groundAt(x, z) + agl), z])];
+    const rings = place.rings.map((_, i) => {
+      const p = pts[i + 1], a = pts[i], b = pts[i + 2] ?? [p[0] + (p[0] - a[0]), p[1], p[2] + (p[2] - a[2])];
+      let n = [b[0] - a[0], 0, b[2] - a[2]]; const l = Math.hypot(...n) || 1; n = n.map(v => v / l);
+      return w.addDyn({ kind: 'ring', x: p[0], y: p[1], z: p[2], n, r: 90, done: false, idx: i });
+    });
+    const coins = [];
+    for (let i = 0; i < rings.length; i++) {
+      const a = i ? rings[i - 1] : { x: st.x, y: y0, z: st.z }, b = rings[i], n = 7;
+      for (let k = 1; k <= n; k++) { const t = k / (n + 1), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = Math.max(w.groundAt(x, z) + 30, a.y + (b.y - a.y) * t + Math.sin(t * Math.PI) * 24); coins.push(w.addDyn({ kind: 'coin', x, y, z, got: false, ph: k })); }
+      if (i % 3 === 1) for (let k = 0; k < 8; k++) { const t = k * Math.PI / 4, ux = b.n[2], uz = -b.n[0]; coins.push(w.addDyn({ kind: 'coin', x: b.x + Math.cos(t) * 46 * ux, y: b.y + Math.sin(t) * 46, z: b.z + Math.cos(t) * 46 * uz, got: false, ph: k })); }
+    }
+    for (let k = 0; k < 64; k++) { const x = (rand() - 0.5) * HALF * 1.9, z = (rand() - 0.5) * HALF * 1.9; w.addDyn({ kind: 'cloud', x, y: (place.cloud ?? 480) + rand() * 480, z, s: 60 + rand() * 90 }); }
+    const sky0 = hex(place.sky[0]), sky1 = hex(place.sky[1]);
     return base({
-      level, peaks, coins, rings, cans, birds, storms, groundAt,
-      x: 0, alt: groundAt(0) + 120, s: 330 + 40 * lau, th: 0.32, fuel: maxFuel, maxFuel, hold: false, boost: false, sides: new Map(), camAlt: 0, collected: 0, ringsHit: 0, landed: false, crashed: false, jolt: 0, trail: [], sinkV: 0,
-      meters() { return Math.round(this.x / 10); },
-      hud() { return `${this.meters()}m  Fuel ${Math.round(100 * this.fuel / this.maxFuel)}%`; },
-      down(px, y, id) { this.sides.set(id, px < W / 2 ? -1 : 1); },
-      move(px, y, id) { if (this.sides.has(id)) this.sides.set(id, px < W / 2 ? -1 : 1); },
-      up(x, y, from, id) { this.sides.delete(id); },
-      lock() { this.gems = this.collected + Math.floor(this.score / 100) + (this.win ? 10 : 0); },
-      update(dt, t) {
-        const k = this.keys;
-        const held = [...this.sides.values()];
-        this.hold = held.includes(1) || k.has('Space') || k.has('ArrowUp') || k.has('KeyW');
-        this.boost = (held.includes(-1) || k.has('ArrowRight') || k.has('KeyX') || k.has('KeyD')) && this.fuel > 0 && !this.landed;
-        const ground = groundAt(this.x);
-        if (this.landed) {
-          this.s = Math.max(0, this.s - 230 * dt); this.x += this.s * dt; this.alt = groundAt(this.x) + 6; this.th = 0;
-          if (this.s < 15 && !this.finished) { this.end(this.win); this.outro = 1.0; }
-          this.score = this.tally(); return;
-        }
-        // Pitch: hold to raise the nose, let go to drop it a little.
-        // The first moment is an auto-launch, so nobody crashes before their finger is down.
-        const hold = t < 1.3 ? this.th < 0.22 : this.hold;
-        this.th += ((hold ? 1.7 : -0.8) * dt);
-        this.th = clamp(this.th, hold || this.th > -0.55 ? -0.55 : -0.55, 0.95);
-        if (this.s < STALL) this.th -= 2.2 * dt; // too slow: the nose drops
-        // Speed: thrust and boost against drag, and gravity along the climb or dive.
-        const fire = this.boost ? 300 : 0;
-        if (this.boost) { this.fuel = Math.max(0, this.fuel - 24 * dt); if (Math.floor(t * 20) !== Math.floor((t - dt) * 20)) this.fx.burst(t, SX - 30, sy(this, this.alt) + 4, ['#ffd45c', '#ff8a3c', '#ffffff'], { n: 1, speed: 60, gravity: 0, size: 5, life: 0.35, up: 0 }); }
-        this.s += (thrust + fire - DRAG * this.s * this.s - GRAV_PITCH * Math.sin(this.th)) * dt;
-        this.s = clamp(this.s, 0, 700);
-        // Below cruise speed the wings stop holding you up.
-        this.sinkV = Math.max(0, cruise - this.s) * 0.85;
-        const turbulence = this.inStorm() ? Math.sin(t * 21) * 70 + 40 : 0;
-        this.x += this.s * Math.cos(this.th) * dt;
-        this.alt += (this.s * Math.sin(this.th) - this.sinkV - turbulence * 0.6) * dt;
-        if (this.inStorm()) this.s = Math.max(0, this.s - 90 * dt);
-        this.jolt = Math.max(0, this.jolt - dt);
-        // Collectibles and hazards.
-        for (const c of coins) if (!c.got && Math.abs(c.x - this.x) < 22 && Math.abs(c.alt - this.alt) < 24) { c.got = true; this.collected++; this.gain(10); this.sfx('coin'); }
-        for (const r of rings) if (!r.got && Math.abs(r.x - this.x) < 14 && Math.abs(r.alt - this.alt) < 44) { r.got = true; this.ringsHit++; this.s = Math.min(700, this.s + 90); this.gain(50, 'Ring! +50', GREAT); this.sfx('ding'); this.fx.burst(t, SX, sy(this, this.alt), ['#7ae0a4', '#ffffff'], { n: 10 }); }
-        for (const c of cans) if (!c.got && Math.abs(c.x - this.x) < 26 && Math.abs(c.alt - this.alt) < 28) { c.got = true; this.fuel = Math.min(this.maxFuel, this.fuel + 45); this.say('Fuel!', GREAT); this.sfx('boing'); }
-        for (const b of birds) { if (b.hit || Math.abs(b.x - this.x) > 60) continue; for (let i = 0; i < b.n; i++) { const bx = b.x + i * 24 - this.x * 0 - t * 20, by = b.alt + (i % 2 ? 14 : -10); if (Math.abs(bx - this.x) < 18 && Math.abs(by - this.alt) < 16) { b.hit = true; this.s *= 0.7; this.jolt = 0.4; this.say('Bird!', BAD); this.sfx('hit'); this.fx.shake(t, 5); this.fx.burst(t, SX, sy(this, this.alt), ['#ffffff', '#8a93a3'], { n: 8 }); break; } } }
-        // Touching the ground: a gentle skid is a landing, a steep one is a crash.
-        if (this.alt <= ground + 4 && !this.finished) {
-          if (this.th > -0.4 && this.s < 400 && this.peakAt(this.x) < 20) { this.landed = true; this.alt = ground + 6; this.say('Landed!', GOOD); this.sfx('thud'); }
-          else this.crash();
-        }
-        if (this.x >= level.goal && !this.win) { this.win = true; this.winAt = t; this.say('Made it!', GREAT); this.sfx('win'); this.gain(500 + Math.round(Math.max(0, level.seconds - t) * 6), '', GREAT); }
-        if (this.win && t - this.winAt > 1.6 && !this.finished) { this.end(true); this.outro = 0.8; }
-        this.camAlt += (Math.max(0, this.alt - 170) - this.camAlt) * Math.min(1, dt * 3);
-        this.score = this.tally();
-        if (this.win && this.alt <= ground + 4) this.landed = true;
+      level, w, place, rings, coins, next: 0, got: 0, bull: 0, bumps: 0, bumpAt: -9, ding: -9, tNext: 0,
+      x: st.x, y: y0, z: st.z, yaw: st.yaw, pitch: 0, roll: 0, speed: cruise, fuel: maxFuel, maxFuel, boosting: false, camYaw: st.yaw, stick: null, boostId: null, ai: null, final: false, prevS: null, msgAt: -9,
+      hud() { return `Ring ${Math.min(this.next + 1, rings.length)}/${rings.length}`; },
+      axes() {
+        if (this.ai) return this.ai;
+        const k = this.keys; let ax = 0, ay = 0;
+        if (this.stick) { ax = clamp((this.stick.x - this.stick.x0) / STICK, -1, 1); ay = clamp(-(this.stick.y - this.stick.y0) / STICK, -1, 1); }
+        if (k.has('ArrowLeft') || k.has('KeyA')) ax -= 1; if (k.has('ArrowRight') || k.has('KeyD')) ax += 1; if (k.has('ArrowUp') || k.has('KeyW')) ay += 1; if (k.has('ArrowDown') || k.has('KeyS')) ay -= 1;
+        return { ax: clamp(ax, -1, 1), ay: clamp(ay, -1, 1), boost: this.boostId !== null || k.has('Space') || k.has('KeyX') };
       },
-      tally() { return Math.round(this.meters() * 1.6 + this.collected * 10 + this.ringsHit * 50 + (this.win ? 500 : 0)); },
-      peakAt(x) { return this.peaks.some(p => Math.abs(x - p.x) < p.w * 0.9) ? 99 : 0; },
-      inStorm() { return storms.some(s => Math.hypot(s.x - this.x, (s.alt - this.alt) * 1.0) < s.r); },
-      crash() { this.crashed = true; this.say('Crash!', BAD); this.sfx('crash'); this.fx.shake(this.now, 9); this.fx.burst(this.now, SX, sy(this, this.alt), ['#f5c542', '#e8604c', '#4a4a52', '#ffffff'], { n: 24, speed: 220 }); this.end(false); this.outro = 1.2; },
-      draw(c) { scene(c, this, level); },
+      down(x, y, id) {
+        if (Math.hypot(x - BOOST.x, y - BOOST.y) < BOOST.r + 12) { this.boostId = id; return; }
+        if (!this.stick) this.stick = { id, x0: x, y0: y, x, y };
+      },
+      move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
+      up(x, y, from, id) { if (this.boostId === id) this.boostId = null; if (this.stick && this.stick.id === id) this.stick = null; },
+      calc() { return Math.max(0, this.got * 100 + this.bull * 50 + this.coinN * 10 - this.bumps * 15); },
+      coinN: 0,
+      lock() { this.gems = this.coinN + this.got * 2; if (!this.final) { this.final = true; } this.score = this.calc() + (this.win ? Math.round(Math.max(0, level.seconds - this.now) * 5) : 0); },
+      bump(why) { if (this.now - this.bumpAt < 1) return; this.bumpAt = this.now; this.bumps++; this.speed *= 0.65; this.pitch = Math.max(this.pitch, 0.4); this.say(why, '#c43d2b'); this.sfx('thud'); this.fx.shake(this.now, 5); },
+      update(dt, t) {
+        if (this.final) return;
+        const { ax, ay, boost } = this.axes();
+        this.boosting = boost && this.fuel > 0;
+        this.fuel = clamp(this.fuel + (this.boosting ? -28 : 7) * dt, 0, maxFuel);
+        this.yaw += ax * turnRate * dt;
+        this.roll += (ax * 0.8 - this.roll) * Math.min(1, 5 * dt);
+        this.pitch += (ay * 0.62 - this.pitch) * Math.min(1, 3 * dt);
+        const target = cruise + (this.boosting ? 170 : 0) - this.pitch * 110;
+        this.speed += (target - this.speed) * Math.min(1, 1.3 * dt); this.speed = clamp(this.speed, 140, 560);
+        const cp = Math.cos(this.pitch), px = this.x, py = this.y, pz = this.z;
+        this.x += Math.sin(this.yaw) * cp * this.speed * dt; this.z += Math.cos(this.yaw) * cp * this.speed * dt; this.y += Math.sin(this.pitch) * this.speed * dt;
+        if (this.y > 2000) { this.y = 2000; this.pitch = Math.min(this.pitch, 0); }
+        const lim = HALF - 80; if (Math.abs(this.x) > lim || Math.abs(this.z) > lim) { this.x = clamp(this.x, -lim, lim); this.z = clamp(this.z, -lim, lim); if (t - this.msgAt > 3) { this.msgAt = t; this.say('Edge of the map: turn back', '#c43d2b'); } }
+        for (const c of w.colliders) {
+          const dx = this.x - c.x, dz = this.z - c.z, d = Math.hypot(dx, dz) || 0.01, top = c.cone ? c.h * Math.max(0, 1 - d / c.r) : c.h;
+          if (d < c.r + 10 && this.y < top + 12) { const k = (c.r + 10 - d) / d; this.x += dx * k; this.z += dz * k; this.bump('Bump!'); }
+        }
+        const g = w.groundAt(this.x, this.z);
+        if (this.y < g + 11) { this.y = g + 12; if (this.pitch < 0.2) this.bump('Too low!'); }
+        // Rings, in order.
+        const r = rings[this.next];
+        if (r) {
+          const sg = (this.x - r.x) * r.n[0] + (this.z - r.z) * r.n[2], s0 = (px - r.x) * r.n[0] + (pz - r.z) * r.n[2];
+          if (s0 * sg <= 0 && s0 !== sg) {
+            const u = s0 / (s0 - sg), cx = px + (this.x - px) * u, cy = py + (this.y - py) * u, cz = pz + (this.z - pz) * u, d = Math.hypot(cx - r.x, cy - r.y, cz - r.z);
+            if (d < r.r * 1.2) {
+              r.done = true; this.got++; this.next++; this.sfx('win'); const bull = d < 26; if (bull) { this.bull++; this.say('Bullseye! +150', '#1f5f9e'); } else this.say('Ring! +100', '#1f7a4a');
+              this.fx.burst(t, 180, 200, ['#ffd45c', '#ffffff', '#7ae0a4'], { n: 18, speed: 200 });
+              if (this.next >= rings.length) { this.win = true; const bonus = Math.round(Math.max(0, level.seconds - t) * 5); this.say(`Course clear! +${bonus} time bonus`, '#1f5f9e'); this.score = this.calc() + bonus; this.end(true); this.outro = 2; }
+            }
+          }
+        }
+        for (const c of coins) if (!c.got && Math.abs(c.x - this.x) < reach && Math.abs(c.z - this.z) < reach && Math.abs(c.y - this.y) < reach && Math.hypot(c.x - this.x, c.y - this.y, c.z - this.z) < reach) { c.got = true; this.coinN++; if (t - this.ding > 0.05) { this.ding = t; this.sfx('ding'); } }
+        if (!this.finished) this.score = this.calc();
+        // Chase camera.
+        this.camYaw += wrapA(this.yaw - this.camYaw) * Math.min(1, 3.4 * dt);
+        const d = 104, hgt = 30 + this.pitch * 20, cx = this.x - Math.sin(this.camYaw) * d, cz = this.z - Math.cos(this.camYaw) * d, cy = Math.max(w.groundAt(cx, cz) + 10, this.y + hgt - this.pitch * 30);
+        setCam(cx, cy, cz, this.camYaw, this.pitch * 0.55 - 0.13);
+        cam.fog = hex(place.fog); cam.near = 800; cam.far = 3100;
+      },
+      draw(c) { scene(c, this, place, sky0, sky1); },
     });
   },
 };
 
-const sy = (g, alt) => GROUND_Y - (alt - g.camAlt);
-
-function plane(c, g, x, y) {
-  c.save(); c.translate(x, y); c.rotate(-g.th * 0.9 + (g.jolt ? Math.sin(g.now * 50) * 0.15 : 0));
-  const red = '#d9452f', white = '#f7f2e6';
-  poly(c, shade(red, -0.2), [[-34, 0], [-52, -12], [-46, -2], [-36, 6]]); poly(c, red, [[-46, -2], [-52, -12], [-40, -4]]);
-  poly(c, '#b23a28', [[-30, -2], [-40, -14], [-26, -4]]);
-  poly(c, shade(white, -0.15), [[-4, 4], [14, 10], [-22, 12], [-30, 8]]);
-  gem(c, white, -2, 0, 36, 12, { sides: 9, depth: 0.25 }); poly(c, red, [[-34, -2], [-10, -6], [-10, 6], [-34, 4]]);
-  poly(c, '#9fd6f0', [[-14, -8], [-2, -16], [8, -8]]); gem(c, '#d9a37a', -3, -9, 5, 5, { sides: 7, depth: 0.2 }); poly(c, '#5b8a4a', [[-9, -12], [3, -14], [4, -11], [-9, -9]]);
-  poly(c, red, [[28, -6], [34, -4], [34, 4], [28, 6]]);
-  poly(c, '#e8e3d3', [[-6, 3], [20, 7], [10, 13], [-18, 9]]); poly(c, shade(white, -0.25), [[-6, 3], [4, 4], [-6, 8]]);
-  const spin = g.now * 70;
-  c.fillStyle = `rgba(60,60,70,${0.25 + 0.25 * Math.abs(Math.sin(spin))})`; c.beginPath(); c.ellipse(36, 0, 3.5, 13, 0, 0, 7); c.fill();
-  beam(c, '#3a3d4a', 36, -12 * Math.sin(spin), 36, 12 * Math.sin(spin), 3, 3);
-  poly(c, '#3a3d4a', [[-2, 12], [4, 12], [3, 20], [-3, 20]]); gem(c, '#2a2d36', 0, 22, 4.5, 4.5, { sides: 7, depth: 0.1 });
-  if (g.boost) { poly(c, '#ffd45c', [[-48, -2], [-72 - Math.random() * 10, 0], [-48, 4]]); poly(c, '#ff8a3c', [[-48, 0], [-62, 1], [-48, 3]]); }
-  c.restore();
+// ---- The plane, built once in its own space (x right, y up, z forward) and moved each frame.
+function prismZ(r0, r1, z0, z1, sides, color) {
+  const ring = (r, z) => Array.from({ length: sides }, (_, i) => { const t = i * Math.PI * 2 / sides; return [r * Math.cos(t), r * Math.sin(t), z]; }), a = ring(r0, z0), b = ring(Math.max(r1, 0.2), z1), f = [];
+  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; f.push([a[i], a[j], b[j], b[i]]); }
+  return solid(f, color);
+}
+const lb = (x, y0, z, ww, h, d, color) => { const s = solid([[[-ww / 2, 0, -d / 2], [ww / 2, 0, -d / 2], [ww / 2, h, -d / 2], [-ww / 2, h, -d / 2]], [[-ww / 2, 0, d / 2], [ww / 2, 0, d / 2], [ww / 2, h, d / 2], [-ww / 2, h, d / 2]], [[-ww / 2, h, -d / 2], [ww / 2, h, -d / 2], [ww / 2, h, d / 2], [-ww / 2, h, d / 2]], [[-ww / 2, 0, -d / 2], [ww / 2, 0, -d / 2], [ww / 2, 0, d / 2], [-ww / 2, 0, d / 2]], [[-ww / 2, 0, -d / 2], [-ww / 2, 0, d / 2], [-ww / 2, h, d / 2], [-ww / 2, h, -d / 2]], [[ww / 2, 0, -d / 2], [ww / 2, 0, d / 2], [ww / 2, h, d / 2], [ww / 2, h, -d / 2]]], color); for (const f of s.faces) f.v = f.v.map(v => [v[0] + x, v[1] + y0, v[2] + z]); s.x += x; s.y += y0; s.z += z; for (const f of s.faces) f.c = [f.c[0] + x, f.c[1] + y0, f.c[2] + z]; return s; };
+const PLANE = [
+  prismZ(3.4, 3.4, -12, 9, 8, '#f4efe3'), prismZ(3.4, 1, 9, 14, 8, '#d9452f'), prismZ(2.2, 3.4, -18, -12, 8, '#f4efe3'),
+  lb(0, -0.7, 1, 38, 1.4, 8, '#d9452f'), lb(0, -0.2, 1, 38, 0.4, 4.5, '#f4efe3'), lb(0, 0.3, -17, 15, 1, 4.5, '#d9452f'), lb(0, 0, -16, 1.4, 9, 6, '#d9452f'),
+  lb(0, 3.2, 0, 4.4, 2.2, 6, '#8fd0ee'), lb(-5, -4.4, 3, 1.2, 3, 1.2, '#333'), lb(5, -4.4, 3, 1.2, 3, 1.2, '#333'),
+];
+function drawPlane(c, g) {
+  const sy = Math.sin(g.yaw), cy = Math.cos(g.yaw), sp = Math.sin(g.pitch), cp = Math.cos(g.pitch), sr = Math.sin(g.roll), cr = Math.cos(g.roll);
+  const fwd = [sy * cp, sp, cy * cp], r0 = [cy, 0, -sy], u0 = [-sy * sp, cp, -cy * sp];
+  const right = r0.map((v, i) => v * cr - u0[i] * sr), up = u0.map((v, i) => v * cr + r0[i] * sr);
+  const tf = v => [g.x + right[0] * v[0] + up[0] * v[1] + fwd[0] * v[2], g.y + right[1] * v[0] + up[1] * v[1] + fwd[1] * v[2], g.z + right[2] * v[0] + up[2] * v[1] + fwd[2] * v[2]];
+  const rn = n => [right[0] * n[0] + up[0] * n[1] + fwd[0] * n[2], right[1] * n[0] + up[1] * n[1] + fwd[1] * n[2], right[2] * n[0] + up[2] * n[1] + fwd[2] * n[2]];
+  const solids = PLANE.map(s => ({ s, c: tf([s.x, s.y, s.z]) })); solids.sort((a, b) => Math.hypot(b.c[0] - cam.x, b.c[1] - cam.y, b.c[2] - cam.z) - Math.hypot(a.c[0] - cam.x, a.c[1] - cam.y, a.c[2] - cam.z));
+  for (const { s } of solids) for (const f of s.faces) {
+    const n = rn(f.n), fc = tf(f.c);
+    if (n[0] * (cam.x - fc[0]) + n[1] * (cam.y - fc[1]) + n[2] * (cam.z - fc[2]) <= 0) continue;
+    const lit = 0.55 + 0.5 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    fillView(c, f.v.map(v => toView(...tf(v), [0, 0, 0]).slice()), `rgb(${Math.min(255, f.base[0] * lit) | 0},${Math.min(255, f.base[1] * lit) | 0},${Math.min(255, f.base[2] * lit) | 0})`, true);
+  }
+  // The propeller: a blur disc with a spinning blade.
+  const nose = project(...tf([0, 0, 14.5]));
+  if (nose) { const rr = 9 * F / nose[2]; c.fillStyle = 'rgba(50,55,65,.22)'; c.beginPath(); c.ellipse(nose[0], nose[1], rr, rr, 0, 0, 7); c.fill(); const a = g.now * 60; c.strokeStyle = 'rgba(40,40,50,.8)'; c.lineWidth = Math.max(1.5, 1.4 * F / nose[2]); c.beginPath(); c.moveTo(nose[0] + Math.cos(a) * rr, nose[1] + Math.sin(a) * rr); c.lineTo(nose[0] - Math.cos(a) * rr, nose[1] - Math.sin(a) * rr); c.stroke(); }
 }
 
-function scene(c, g, level) {
-  const th = THEMES[level.theme], cam = g.camAlt, x0 = g.x - SX;
-  sky(c, th.top, th.bottom, 440);
-  c.fillStyle = gradient(c, 0, 440, 'rgba(10,20,60,0.5)', 'rgba(10,20,60,0)'); c.globalAlpha = clamp(cam / 600, 0, 1); c.fillRect(0, 0, W, 440); c.globalAlpha = 1;
-  if (level.theme !== 'storm') gem(c, '#fff3b0', 290, 70 + cam * 0.05, 28, 28, { sides: 12, depth: 0.1 });
-  for (let i = 0; i < 4; i++) cloud(c, wrap(i * 160 - x0 * (0.04 + i * 0.01), 560) - 100, 80 + i * 70 + cam * (0.08 + i * 0.02), 1.1 - i * 0.15);
-  c.save(); c.translate(0, cam * 0.35);
-  ridge(c, th.far, GROUND_Y - 30, 150, x0 * 0.06, 160, GROUND_Y + 600); ridge(c, th.near, GROUND_Y - 6, 95, x0 * 0.16, 120, GROUND_Y + 600);
+function drawDyn(g) {
+  return (c, o) => {
+    if (o.kind === 'cloud') {
+      const p = project(o.x, o.y, o.z); if (!p || p[2] > cam.far) return; const rr = o.s * F / p[2], col = fogged([250, 250, 252], p[2]);
+      c.fillStyle = col; c.globalAlpha = 0.92; for (const [dx, dy, k] of [[0, 0, 1], [-0.9, 0.2, 0.7], [0.9, 0.15, 0.75], [0.25, -0.35, 0.65]]) { c.beginPath(); c.ellipse(p[0] + dx * rr, p[1] + dy * rr * 0.5, rr * k, rr * k * 0.55, 0, 0, 7); c.fill(); } c.globalAlpha = 1; return;
+    }
+    if (o.kind === 'coin') {
+      if (o.got) return; const p = project(o.x, o.y, o.z); if (!p || p[2] > 2200) return; const rr = Math.max(2, 10 * F / p[2]), sq = Math.abs(Math.cos(g.now * 4 + o.ph));
+      poly(c, '#f5c542', [[p[0], p[1] - rr], [p[0] + rr * 0.8 * sq, p[1]], [p[0], p[1] + rr], [p[0] - rr * 0.8 * sq, p[1]]]); poly(c, '#fff0a0', [[p[0], p[1] - rr], [p[0] - rr * 0.8 * sq, p[1]], [p[0], p[1]]]); return;
+    }
+    if (o.kind === 'ring') {
+      if (o.done) return; const cur = g.rings[g.next] === o, n = o.n, ux = n[2], uz = -n[0];
+      const seg = 22, pts = Array.from({ length: seg + 1 }, (_, k) => { const t = k * Math.PI * 2 / seg; return project(o.x + Math.cos(t) * o.r * ux, o.y + Math.sin(t) * o.r, o.z + Math.cos(t) * o.r * uz); });
+      const d = Math.hypot(o.x - cam.x, o.y - cam.y, o.z - cam.z); if (d > 2600) return;
+      if (cur) { const top = project(o.x, o.y + o.r, o.z), hi = project(o.x, o.y + 900, o.z); if (top && hi) { const gr = c.createLinearGradient(0, top[1], 0, hi[1]); gr.addColorStop(0, 'rgba(255,230,120,.7)'); gr.addColorStop(1, 'rgba(255,230,120,0)'); c.strokeStyle = gr; c.lineWidth = Math.max(3, 10 * F / top[2]); c.beginPath(); c.moveTo(top[0], top[1]); c.lineTo(hi[0], hi[1]); c.stroke(); } }
+      c.lineCap = 'round'; c.strokeStyle = cur ? '#ffd23c' : 'rgba(255,255,255,.6)';
+      for (let k = 0; k < seg; k++) { const a = pts[k], b = pts[k + 1]; if (!a || !b) continue; c.lineWidth = Math.max(1.5, (cur ? 9 : 5) * F / a[2]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+      if (cur) { c.strokeStyle = 'rgba(255,255,255,.65)'; for (let k = 0; k < seg; k++) { const a = pts[k], b = pts[k + 1]; if (!a || !b) continue; c.lineWidth = Math.max(0.8, 2.5 * F / a[2]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); } }
+    }
+  };
+}
+
+function scene(c, g, place, sky0, sky1) {
+  const hy = CY + F * Math.tan(cam.pitch);
+  c.save(); c.translate(180, 260); c.rotate(-g.roll * 0.3); c.translate(-180, -260);
+  const top = -260, gr = c.createLinearGradient(0, top, 0, Math.max(top + 10, hy)); gr.addColorStop(0, `rgb(${sky0.map(Math.round)})`); gr.addColorStop(1, `rgb(${sky1.map(Math.round)})`);
+  c.fillStyle = gr; c.fillRect(-300, top, 960, Math.max(0, hy - top) + 2);
+  c.fillStyle = `rgb(${hex(place.fog).join(',')})`; c.fillRect(-300, hy, 960, 800);
+  const sun = project(cam.x + 3000, cam.y + 1800, cam.z + 3200); if (sun && sun[2] > 0) { c.fillStyle = 'rgba(255,244,190,.9)'; c.beginPath(); c.arc(sun[0], sun[1], 26, 0, 7); c.fill(); }
+  const pl = g.w.cellOf(g.x, g.z), gy = g.w.groundAt(g.x, g.z) + 0.6;
+  drawWorld(c, g.w, drawDyn(g), (i, j) => {
+    if (pl >= 0 && j * 56 + i === pl) { const s = clampShadow(g.y - gy), pts = Array.from({ length: 8 }, (_, k) => { const t = k * Math.PI / 4; return toView(g.x + Math.cos(t) * 16 * s + 2, gy, g.z + Math.sin(t) * 16 * s + 2, [0, 0, 0]).slice(); }); fillView(c, pts, 'rgba(10,20,30,.32)'); }
+  });
+  drawPlane(c, g);
+  if (g.boosting) { c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1.5; for (let k = 0; k < 14; k++) { const a = k * 0.45 + g.now * 3, r0 = 110 + (k * 37 % 60), r1 = r0 + 60; c.beginPath(); c.moveTo(180 + Math.cos(a) * r0, 232 + Math.sin(a) * r0 * 1.3); c.lineTo(180 + Math.cos(a) * r1, 232 + Math.sin(a) * r1 * 1.3); c.stroke(); } }
   c.restore();
-  for (const s of g.storms) { const x = SX + s.x - g.x; if (x < -150 || x > W + 150) continue; const y = sy(g, s.alt); for (const [dx, dy, r, col] of [[-40, 10, 46, '#4a505e'], [0, -8, 60, '#3a3f4c'], [42, 8, 48, '#4a505e'], [8, 18, 50, '#565c6a']]) gem(c, col, x + dx, y + dy, r, r * 0.72, { sides: 9, depth: 0.2 }); if (Math.sin(g.now * 9 + s.x) > 0.93) poly(c, '#fff3a0', [[x, y + 10], [x - 12, y + 40], [x - 2, y + 40], [x - 16, y + 74], [x + 10, y + 36], [x, y + 36], [x + 10, y + 10]]); }
-  // Ground.
-  for (let px = -16; px < W + 32; px += 16) {
-    const wx = x0 + px, a = sy(g, g.groundAt(wx)), b = sy(g, g.groundAt(wx + 16));
-    poly(c, shade(th.side, ((Math.floor(wx / 16) * 7) % 5 - 2) * 0.03), [[px, a], [px + 16, b], [px + 16, H + 10], [px, H + 10]]);
-    poly(c, shade(th.dirt, ((Math.floor(wx / 16) * 5) % 5 - 2) * 0.03), [[px, a], [px + 16, b], [px + 16, b + 9], [px, a + 9]]);
+  hud(c, g, place);
+}
+const clampShadow = h => Math.max(0.5, 1.2 - h / 300);
+
+function hud(c, g, place) {
+  // Next ring: an arrow that turns with you, with the distance.
+  const r = g.rings[g.next];
+  if (r) {
+    const dx = r.x - g.x, dz = r.z - g.z, dy = r.y - g.y, rel = wrapA(Math.atan2(dx, dz) - g.yaw), dist = Math.hypot(dx, dz);
+    c.save(); c.translate(180, 62); c.rotate(rel); c.globalAlpha = 0.95; poly(c, '#ffd23c', [[0, -22], [15, 12], [0, 5], [-15, 12]]); poly(c, '#c9971c', [[0, -22], [15, 12], [0, 5]]); c.restore();
+    words(c, `${Math.round(dist / 10)}m`, 180, 94, 13, '#fffaf0', '#1d1b16');
+    if (Math.abs(dy) > 50) words(c, dy > 0 ? 'UP' : 'DOWN', 232, 66, 12, '#ffd23c', '#1d1b16');
+    const p = project(r.x, r.y, r.z); if (p && p[0] > 8 && p[0] < 352 && p[1] > 70 && p[1] < 430) { c.strokeStyle = '#ffd23c'; c.lineWidth = 2; c.beginPath(); c.moveTo(p[0] - 9, p[1] - 21); c.lineTo(p[0], p[1] - 12); c.lineTo(p[0] + 9, p[1] - 21); c.stroke(); }
   }
-  // Launch ramp and finish.
-  { const rx = SX - g.x; if (rx > -120) { poly(c, '#8a6a4a', [[rx - 60, sy(g, g.groundAt(0))], [rx + 14, sy(g, g.groundAt(0) + 60)], [rx + 14, sy(g, g.groundAt(0))]]); beam(c, '#e8e8ee', rx + 10, sy(g, g.groundAt(0)), rx + 10, sy(g, g.groundAt(0) + 70), 4, 4); } }
-  { const fx = SX + g.level.goal - g.x; if (fx > -60 && fx < W + 60) { const gy = sy(g, g.groundAt(g.level.goal)); beam(c, '#e8e8ee', fx, gy, fx, gy - 140, 6, 5); for (let i = 0; i < 4; i++) for (let r = 0; r < 3; r++) poly(c, (i + r) % 2 ? '#1d1b16' : '#ffffff', [[fx + i * 12, gy - 140 + r * 12], [fx + 12 + i * 12, gy - 140 + r * 12], [fx + 12 + i * 12, gy - 128 + r * 12], [fx + i * 12, gy - 128 + r * 12]]); } }
-  const item = (it, draw) => { const x = SX + it.x - g.x; if (x > -40 && x < W + 40 && !it.got) draw(x, sy(g, it.alt)); };
-  for (const co of g.coins) item(co, (x, y) => { const sq = Math.abs(Math.cos(g.now * 4 + co.x)); poly(c, '#f5c542', [[x, y - 9], [x + 7 * sq, y], [x, y + 9], [x - 7 * sq, y]]); poly(c, '#fff0a0', [[x, y - 9], [x - 7 * sq, y], [x, y]]); });
-  for (const r of g.rings) item(r, (x, y) => { c.lineWidth = 5; c.strokeStyle = '#2fb56a'; c.beginPath(); c.ellipse(x, y, 9, 44, 0, 0, 7); c.stroke(); c.lineWidth = 2; c.strokeStyle = '#b8f2d0'; c.beginPath(); c.ellipse(x - 1, y, 8, 42, 0, 4, 6); c.stroke(); });
-  for (const f of g.cans) item(f, (x, y) => { poly(c, '#2f7dd1', [[x - 9, y - 11], [x + 9, y - 11], [x + 9, y + 11], [x - 9, y + 11]]); poly(c, '#5aa0ea', [[x - 9, y - 11], [x, y - 11], [x, y + 11], [x - 9, y + 11]]); poly(c, '#f5c542', [[x - 4, y - 5], [x + 4, y - 5], [x + 4, y + 3], [x - 4, y + 3]]); poly(c, '#dfe6f0', [[x - 3, y - 15], [x + 3, y - 15], [x + 3, y - 11], [x - 3, y - 11]]); });
-  for (const b of g.birds) for (let i = 0; i < b.n; i++) { if (b.hit) break; const x = SX + b.x + i * 24 - g.now * 20 - g.x, y = sy(g, b.alt + (i % 2 ? 14 : -10)), fl = Math.sin(g.now * 10 + i) * 9; if (x < -30 || x > W + 30) continue; poly(c, '#4a3f55', [[x - 12, y + fl * 0.4], [x, y - 4], [x + 12, y + fl * 0.4], [x, y + 2]]); poly(c, '#6a5a78', [[x - 12, y - fl], [x, y - 3], [x - 4, y + 2]]); poly(c, '#6a5a78', [[x + 12, y - fl], [x, y - 3], [x + 4, y + 2]]); }
-  const py = sy(g, g.alt);
-  shadow(c, SX, sy(g, g.groundAt(g.x)) + 3, clamp(30 - (g.alt - g.groundAt(g.x)) / 10, 6, 30), 4, 0.15);
-  if (!g.crashed) plane(c, g, SX, py);
-  // Speed and fuel gauges.
-  const gx = 12; c.fillStyle = 'rgba(29,27,22,.6)'; c.fillRect(gx, 24, 70, 8); c.fillStyle = g.s < STALL + 30 ? '#e8412b' : '#7ae0a4'; c.fillRect(gx, 24, 70 * clamp(g.s / 500, 0, 1), 8);
-  c.fillStyle = 'rgba(29,27,22,.6)'; c.fillRect(gx, 38, 70, 8); c.fillStyle = '#ffd45c'; c.fillRect(gx, 38, 70 * g.fuel / g.maxFuel, 8);
-  words(c, 'SPEED', gx + 100, 32, 11, '#fffaf0', '#1d1b16'); words(c, 'FUEL', gx + 94, 46, 11, '#fffaf0', '#1d1b16');
-  c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 8, W - 40, 6); c.fillStyle = '#f5c542'; c.fillRect(20, 8, (W - 40) * clamp(g.x / level.goal, 0, 1), 6);
-  if (g.s < STALL + 25 && !g.landed) words(c, 'Too slow! Nose down!', 180, 110, 22, '#fffaf0', '#c43d2b');
-  const held = [...g.sides.values()]; halves(c, g.now, 'HOLD: BOOST', 'HOLD: NOSE UP', held.includes(-1), held.includes(1));
+  // The sight you are near.
+  let best = null, bd = 1300; for (const l of g.w.labels) { const d = Math.hypot(l.x - g.x, l.z - g.z); if (d < bd) { bd = d; best = l; } }
+  if (best) { c.globalAlpha = clamp((1300 - bd) / 400, 0, 1); words(c, best.name, 180, 122, 17, '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
+  if (g.now < 4) { c.globalAlpha = clamp(4 - g.now, 0, 1); words(c, place.name, 180, 150, 26, '#fffaf0', '#1f3f6e'); words(c, 'Fly through the gold ring', 180, 176, 14, '#fffaf0', '#1f3f6e'); c.globalAlpha = 1; }
+  // Stick and boost.
+  if (g.stick) { const s = g.stick, k = Math.hypot(s.x - s.x0, s.y - s.y0), m = k > STICK ? STICK / k : 1; c.globalAlpha = 0.4; gem(c, '#ffffff', s.x0, s.y0, STICK, STICK, { sides: 18, depth: 0 }); c.globalAlpha = 0.9; gem(c, '#1f5f9e', s.x0 + (s.x - s.x0) * m, s.y0 + (s.y - s.y0) * m, 18, 18, { sides: 12, depth: 0.3 }); c.globalAlpha = 1; }
+  else if (g.now < 9) { c.globalAlpha = 0.7; words(c, 'Drag to steer', 100, 470, 15, '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
+  const on = g.boosting, f = g.fuel / g.maxFuel;
+  c.globalAlpha = 0.85; gem(c, on ? '#ff8a3c' : '#e8604c', BOOST.x, BOOST.y, BOOST.r, BOOST.r, { sides: 16, depth: 0.2 }); c.globalAlpha = 1;
+  c.strokeStyle = '#ffd45c'; c.lineWidth = 5; c.beginPath(); c.arc(BOOST.x, BOOST.y, BOOST.r + 5, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); c.stroke();
+  words(c, 'BOOST', BOOST.x, BOOST.y + 1, 13, '#fffaf0', '#7a1f12');
+  words(c, `Coins ${g.coinN}`, 300, 40, 12, '#ffe27a', '#1d1b16');
 }
