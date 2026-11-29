@@ -1,205 +1,181 @@
-// Cupcake Cafe: read the order card, then bake a tray. Pour the right batter, pipe the right frosting without
-// splatting, shake on sprinkles and put a topper on each cupcake. Tools sit in a bar, orders show picture and word.
+// Cupcake Cafe: a cupcake line. Liners ride a conveyor past a row of spouts: pour the right batter, pipe the right frosting,
+// shake on sprinkles and drop a topper, all while the cupcake is under that spout. Every cupcake carries its order, so you
+// work several at once (two thumbs) and the belt never waits. Hold a spout to pour; let go before it spills.
 import { shade, poly, gem, gradient, words } from '../lowpoly.js';
-import { W, H, base, clamp, BAD } from '../kit.js';
+import { W, H, base, clamp } from '../kit.js';
 
-const BAR_Y = 474, DONE = { x: 304, w: 52 }, GX = 8, GY = 5;
+const BELT_Y = 322, RAIL_Y = 196, WINDOW = 36, REACH = 18;
 const BATTER = { '#f1d9a0': 'Vanilla', '#7a4a30': 'Choco', '#f2a0b8': 'Berry', '#a9dcc0': 'Mint' };
 const FROST = { '#f7a8c4': 'Pink', '#fffaf0': 'Cream', '#7a4a30': 'Choco', '#8fd6b0': 'Mint', '#ffe27a': 'Lemon', '#b793e0': 'Grape' };
-const TOOLS = ['batter', 'frost', 'sprinkle', 'topper'];
-const WORD = { batter: 'Batter', frost: 'Frost', sprinkle: 'Sprinkle', topper: 'Topper' };
-const JOBS = { batter: ['Batter', 'batter'], frost: ['Frost', 'frost'], sprinkles: ['Sprinkles', 'sprinkle'], topper: ['Topper', 'topper'] };
-const RADIUS = { batter: 14, frost: 11, sprinkle: 12, topper: 13 };
 const SPR = ['#e0508a', '#3fa9d8', '#ffd45c', '#58bf6e', '#ffffff'];
 const LINERS = ['#e0508a', '#3fa9d8', '#e8a02c', '#6d4fa3'];
-
-// Where cupcake i sits when n are on the tray: centre x, top of the liner y, half width.
-const cupGeo = (i, n) => { const s = n > 3 ? 0.82 : 1, gap = 360 / n; return { x: gap * (i + 0.5), top: 340, hw: 38 * s, s }; };
-const domeRx = c => c.hw * 1.05, domeRy = c => 40 * c.s, domeCy = c => c.top - 16 * c.s;
-const inDome = (c, x, y) => { const dx = (x - c.x) / domeRx(c), dy = (y - domeCy(c)) / domeRy(c); return dx * dx + dy * dy <= 1 && y <= c.top + 2; };
+const KIND_NAME = { batter: 'BATTER', frost: 'FROST', sprinkles: 'SPRINKLES', topper: 'TOPPER' };
 
 export default {
   id: 'cupcakes', title: 'Cupcake Cafe', tag: 'Skill', color: '#f7a8c4', deep: true,
-  blurb: 'Run a bakery counter. Pour the batter, pipe the frosting, shake on sprinkles and finish each cupcake with a topper.',
-  how: 'Read the order card at the top: each picture is a tool and what it is for. Pick a tool from the bar, drag to pour, pipe and sprinkle, tap for toppers, then tap the tick when the tray is done.',
-  keys: 'Mouse or touch. Keys 1 to 4 pick tools, Enter finishes.',
+  blurb: 'Work the cupcake line. Liners ride the conveyor past the spouts: pour the batter, pipe the frosting, shake on sprinkles and drop the topper.',
+  how: 'Each cupcake shows its order above it. Hold the spout with the right flavor while the cupcake is under it, and let go when it is full. Tap the topper as the cupcake passes. Holding a spout with nothing under it makes a mess. Use two fingers: the belt does not wait.',
+  keys: 'Mouse or touch. On a keyboard, hold keys 1 to 8 for the spouts from left to right.',
   levels: [
-    { name: 'Pink Swirls', who: 'Nora', n: 3, jobs: { frost: ['#f7a8c4', '#f7a8c4', '#f7a8c4'], topper: 1 }, seconds: 70, stars: [400, 650, 830] },
-    { name: 'Sprinkle Party', who: 'Ellie', n: 3, jobs: { frost: ['#fffaf0', '#8fd6b0', '#ffe27a'], sprinkles: 7 }, seconds: 80, stars: [410, 660, 842] },
-    { name: 'Fresh Batch', who: 'Ruby', n: 3, jobs: { batter: ['#7a4a30', '#f1d9a0', '#f2a0b8'], frost: ['#fffaf0', '#f7a8c4', '#7a4a30'], topper: 1 }, seconds: 100, stars: [420, 670, 854] },
-    { name: 'Birthday Box', who: 'Jade', n: 4, jobs: { batter: ['#f1d9a0', '#7a4a30', '#a9dcc0', '#f2a0b8'], frost: ['#b793e0', '#fffaf0', '#ffe27a', '#f7a8c4'], sprinkles: 7 }, seconds: 115, stars: [430, 680, 866] },
-    { name: 'Grand Bakeoff', who: 'Sofia', n: 4, jobs: { batter: ['#7a4a30', '#a9dcc0', '#f1d9a0', '#f2a0b8'], frost: ['#fffaf0', '#7a4a30', '#b793e0', '#8fd6b0'], sprinkles: 8, topper: 1 }, seconds: 130, stars: [440, 690, 878] },
-  ],
+    { name: 'Pink Swirls', who: 'Nora', cups: 6, speed: 34, gap: 3.6, opts: { frost: ['#f7a8c4', '#fffaf0'] }, stars: [400, 650, 830] },
+    { name: 'Sprinkle Party', who: 'Ellie', cups: 8, speed: 38, gap: 3.3, opts: { frost: ['#fffaf0', '#8fd6b0', '#ffe27a'], sprinkles: true }, stars: [410, 660, 842] },
+    { name: 'Fresh Batch', who: 'Ruby', cups: 8, speed: 42, gap: 3.0, opts: { batter: ['#7a4a30', '#f1d9a0'], frost: ['#fffaf0', '#f7a8c4', '#7a4a30'], topper: true }, stars: [420, 670, 854] },
+    { name: 'Birthday Box', who: 'Jade', cups: 10, speed: 46, gap: 2.8, opts: { batter: ['#f1d9a0', '#7a4a30', '#f2a0b8'], frost: ['#b793e0', '#fffaf0', '#ffe27a'], sprinkles: true }, stars: [430, 680, 866] },
+    { name: 'Grand Bakeoff', who: 'Sofia', cups: 12, speed: 50, gap: 2.6, opts: { batter: ['#7a4a30', '#a9dcc0', '#f1d9a0'], frost: ['#fffaf0', '#7a4a30', '#b793e0'], sprinkles: true, topper: true }, stars: [440, 690, 878] },
+  ].map(l => ({ ...l, seconds: Math.ceil(l.cups * l.gap + 420 / l.speed + 8) })),
   make(level, rand) {
-    const n = level.n, jobs = Object.keys(level.jobs), tools = TOOLS.filter(t => jobs.some(j => JOBS[j][1] === t)), geo = Array.from({ length: n }, (_, i) => cupGeo(i, n));
-    const slot = Math.min(60, Math.floor((DONE.x - 8) / tools.length)), need = typeof level.jobs.sprinkles === 'number' ? level.jobs.sprinkles : 0;
-    const want = (j, i) => level.jobs[j][i];
-    const uniq = j => [...new Set(level.jobs[j])];
-    const sw = { batter: level.jobs.batter ? Object.keys(BATTER).filter(c => uniq('batter').includes(c) || true).slice(0, 4) : [], frost: level.jobs.frost ? [...new Set([...uniq('frost'), ...Object.keys(FROST)])].slice(0, 6) : [] };
-    const cake = geo.map(() => level.jobs.batter ? { col: null, fill: 0 } : { col: '#f1d9a0', fill: 1 });
-    const cells = geo.map(() => new Array(GX * GY).fill(null)), sprinkles = geo.map(() => []), toppers = geo.map(() => false);
-    const cellPos = (i, k) => { const c = geo[i], bx = c.x - domeRx(c), by = domeCy(c) - domeRy(c), cx = k % GX, cy = Math.floor(k / GX); return [bx + (cx + 0.5) * (2 * domeRx(c) / GX), by + (cy + 0.5) * (domeRy(c) * 1.4 / GY)]; };
-    const live = geo.map((c, i) => Array.from({ length: GX * GY }, (_, k) => k).filter(k => inDome(c, ...cellPos(i, k))));
-    const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const o = level.opts, spouts = [];
+    for (const kind of ['batter', 'frost']) for (const col of o[kind] ?? []) spouts.push({ kind, col, name: (kind === 'batter' ? BATTER : FROST)[col] });
+    if (o.sprinkles) spouts.push({ kind: 'sprinkles', col: '#e0508a', name: 'Sprinkles' });
+    if (o.topper) spouts.push({ kind: 'topper', col: '#d32f4a', name: 'Cherry' });
+    const S = spouts.length, span = (W - 44) / S; spouts.forEach((s, k) => { s.x = 22 + span * (k + 0.5); s.i = k; });
+    const speed = level.speed, rate = speed / (0.75 * WINDOW), pick = list => list[Math.floor(rand() * list.length)];
+    const orders = Array.from({ length: level.cups }, (_, i) => ({ batter: o.batter ? pick(o.batter) : null, frost: pick(o.frost), sprinkles: !!o.sprinkles && rand() < 0.6, topper: !!o.topper && rand() < 0.6, liner: LINERS[i % LINERS.length] }));
+    const scoreCup = cp => {
+      const parts = []; const w = cp.want;
+      if (o.batter) parts.push(cp.batter === w.batter ? clamp(cp.fill, 0, 1) * (cp.fill > 1.08 ? 0.6 : 1) : 0.15 * clamp(cp.fill, 0, 1));
+      parts.push(cp.frost === w.frost ? clamp(cp.swirl, 0, 1) * (cp.swirl > 1.08 ? 0.6 : 1) : 0.15 * clamp(cp.swirl, 0, 1));
+      if (w.sprinkles) parts.push(clamp(cp.sprinkles, 0, 1));
+      if (w.topper) parts.push(cp.topper ? 1 : 0);
+      return parts.reduce((a, b) => a + b, 0) / parts.length;
+    };
     return base({
-      level, jobs, tools, slot, geo, sw, cake, cells, sprinkles, toppers, live, cellPos, need,
-      tool: tools[0], pos: { x: 180, y: 160 }, using: false, last: null, pick2: { batter: sw.batter[0], frost: sw.frost[0] },
-      splats: [], splatN: 0, splatAt: -9, done: {}, final: false, tick: 0, soundAt: -9, hint: '', hintAt: -9, dropAcc: 0,
-      measure(j) {
-        switch (j) {
-          case 'batter': return avg(geo.map((_, i) => cake[i].col === want('batter', i) ? Math.min(1, cake[i].fill) : 0));
-          case 'frost': return clamp(avg(geo.map((_, i) => live[i].filter(k => cells[i][k] === want('frost', i)).length / live[i].length)) * 1.05, 0, 1);
-          case 'sprinkles': return avg(geo.map((_, i) => Math.min(1, sprinkles[i].length / need)));
-          case 'topper': return avg(geo.map((_, i) => toppers[i] ? 1 : 0));
-        }
-      },
-      calc() { let s = 0; for (const j of jobs) s += this.measure(j); return Math.max(0, Math.round(900 * s / jobs.length - this.splatN * 30)); },
-      hud() { return `Jobs ${Object.values(this.done).filter(Boolean).length}/${jobs.length}`; },
+      level, spouts, orders, scoreCup, speed, rate, cups: [], spawned: 0, served: 0, scores: [], perfect: 0, held: new Map(), splats: [], splatN: 0, spillAt: -9, spill: new Map(), hint: '', hintAt: -9, final: false, nextAt: 0.8, belt: 0, tick: 0,
+      calc() { const sum = this.scores.reduce((a, b) => a + b, 0); return Math.max(0, Math.round(900 * sum / level.cups - this.splatN * 15)); },
+      hud() { return `Cup ${Math.min(level.cups, this.served + 1)}/${level.cups}`; },
       lock() {
-        const left = Math.max(0, (level.seconds - this.now) / level.seconds), m = this.calc() / 900;
-        this.final = true; this.using = false; this.score = Math.round(this.calc() + 100 * left * clamp(m, 0, 1));
-        this.say(m >= 0.85 ? 'Delicious!' : m >= 0.5 ? 'Tasty!' : 'Hmm...', m >= 0.5 ? '#1f7a4a' : BAD); this.sfx(m >= 0.5 ? 'win' : 'buzz');
+        const m = this.calc() / 900;
+        this.final = true; this.held.clear(); this.score = Math.round(this.calc() + 100 * (this.perfect / level.cups));
+        this.say(m >= 0.85 ? 'Delicious!' : m >= 0.5 ? 'Tasty!' : 'Hmm...', m >= 0.5 ? '#1f7a4a' : '#c43d2b'); this.sfx(m >= 0.5 ? 'win' : 'buzz'); this.outro = 1.2;
         if (m >= 0.85) this.fx.burst(this.now, 180, 200, ['#ff9ac9', '#ffe06a', '#7fd0ff', '#ffffff'], { n: 26, speed: 220 });
       },
-      pick(t) { if (tools.includes(t) && t !== this.tool) { this.tool = t; this.using = false; this.sfx('click'); } },
-      place(x, y) { this.pos.x = clamp(x, 0, W); this.pos.y = clamp(y - (this.touch ? 44 : 0), 0, H - 12); },
-      hover(x, y) { if (!this.finished) this.place(x, y); },
-      down(x, y) {
-        if (y >= BAR_Y - 2) { if (x >= DONE.x) return this.end(true); return this.pick(tools[Math.floor((x - 4) / slot)]); }
-        const list = sw[this.tool];
-        if (list?.length && y > BAR_Y - 44) { const k = Math.floor((x - 8) / 40); if (list[k]) { this.pick2[this.tool] = list[k]; this.sfx('click'); } return; }
-        this.using = true; this.place(x, y); this.last = { ...this.pos }; this.stroke(this.pos.x, this.pos.y, 0, true);
-      },
-      move(x, y) {
-        if (!this.using) return this.place(x, y);
-        this.place(x, y); const a = this.last, b = this.pos, d = Math.hypot(b.x - a.x, b.y - a.y), m = Math.max(1, Math.ceil(d / 3));
-        for (let k = 1; k <= m; k++) this.stroke(a.x + (b.x - a.x) * k / m, a.y + (b.y - a.y) * k / m, d / m, false);
-        this.last = { ...b };
-      },
-      up() { this.using = false; },
-      key(code, on) { if (!on) return; if (code === 'Enter') return this.end(true); const m = /^Digit(\d)$/.exec(code); if (m) this.pick(tools[m[1] - 1]); },
-      say2(t) { if (this.now - this.hintAt > 2) { this.hintAt = this.now; this.hint = t; } },
-      stroke(px, py, moved, fresh) {
-        const tool = this.tool, R = RADIUS[tool], quiet = this.now - this.soundAt > 0.12;
-        if (tool === 'batter') {
-          for (let i = 0; i < n; i++) { const c = geo[i]; if (Math.abs(px - c.x) < c.hw + 4 && py > c.top - 40 * c.s && py < c.top + 40 * c.s) {
-            const col = this.pick2.batter; if (cake[i].col !== col) { cake[i].col = col; cake[i].fill = 0; }
-            if (fresh) cake[i].fill = Math.min(1, cake[i].fill + 0.05); } }
-        } else if (tool === 'frost') {
-          const col = this.pick2.frost; let near = false, on = false, painted = 0;
-          for (let i = 0; i < n; i++) {
-            const c = geo[i];
-            if (Math.abs(px - c.x) < c.hw + R + 8 && py > domeCy(c) - domeRy(c) - R - 8 && py < c.top + R) near = true;
-            if (inDome(c, px, py)) on = true;
-            for (const k of live[i]) { const [cx, cy] = cellPos(i, k); if (Math.hypot(cx - px, cy - py) < R) { if (cells[i][k] !== col) painted++; cells[i][k] = col; } }
-          }
-          if (!on && near && this.now - this.splatAt > 0.35) { this.splatAt = this.now; this.splatN++; this.splats.push({ x: px, y: py, col, r: 5 + rand() * 3 }); this.say('Splat!', BAD); this.sfx('hit'); }
-          if (painted && quiet) { this.soundAt = this.now; this.sfx('spray'); }
-        } else if (tool === 'sprinkle') {
-          this.dropAcc += moved + (fresh ? 8 : 0);
-          while (this.dropAcc >= 8) { this.dropAcc -= 8;
-            for (let i = 0; i < n; i++) { const c = geo[i]; if (inDome(c, px + (rand() - 0.5) * 14, py - 8) && sprinkles[i].length < 14) { const sx = px + (rand() - 0.5) * 16, sy = py - 4 - rand() * 12; if (inDome(c, sx, sy)) { sprinkles[i].push({ x: sx, y: sy, a: rand() * 3, col: SPR[Math.floor(rand() * SPR.length)] }); if (quiet) { this.soundAt = this.now; this.sfx('click'); } } } }
-          }
-        } else if (tool === 'topper' && fresh) {
-          for (let i = 0; i < n; i++) if (!toppers[i] && inDome(geo[i], px, py + 10)) { toppers[i] = true; this.sfx('ding'); this.fx.burst(this.now, geo[i].x, geo[i].top - 52 * geo[i].s, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 }); return; }
-          this.say2('Tap on a cupcake');
+      say2(t) { if (this.now - this.hintAt > 1.8) { this.hintAt = this.now; this.hint = t; } },
+      cupUnder(x) { let best = null, bd = REACH; for (const cp of this.cups) { const d = Math.abs(cp.x - x); if (d < bd) { bd = d; best = cp; } } return best; },
+      spoutAt(x, y) { if (y < RAIL_Y - 30) return null; let best = null, bd = span / 2 + 1; for (const s of spouts) { const d = Math.abs(s.x - x); if (d < bd) { bd = d; best = s; } } return best; },
+      press(s, id) {
+        if (this.final || this.finished) return;
+        if (s.kind === 'topper') {
+          const cp = this.cupUnder(s.x);
+          if (cp && cp.x > 0) { if (!cp.topper) { cp.topper = true; this.sfx('ding'); this.fx.burst(this.now, cp.x, BELT_Y - 70, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 }); } }
+          else { this.splatN++; this.splats.push({ x: s.x + (rand() - 0.5) * 8, y: BELT_Y + 6, col: '#d32f4a', r: 5 }); this.say2('Nothing under the topper'); this.sfx('hit'); }
+          return;
         }
+        this.held.set(id, s); this.sfx('click');
       },
-      update(dt) {
-        this.tick++;
-        if (this.using && !this.final && this.tool === 'batter') for (let i = 0; i < n; i++) { const c = geo[i]; if (Math.abs(this.pos.x - c.x) < c.hw + 4 && this.pos.y > c.top - 40 * c.s && this.pos.y < c.top + 40 * c.s && cake[i].col) { cake[i].fill = Math.min(1, cake[i].fill + dt * 0.9); if (this.now - this.soundAt > 0.15) { this.soundAt = this.now; this.sfx('dye'); } } }
-        if (!this.final && this.tick % 6 === 0) {
-          this.score = this.calc();
-          for (const j of jobs) if (!this.done[j] && this.measure(j) >= (j === 'frost' ? 0.85 : 0.95)) { this.done[j] = true; this.say(`${JOBS[j][0]} done!`); this.sfx('ding'); }
+      down(x, y, id = 0) { const s = this.spoutAt(x, y); if (s) this.press(s, id); },
+      up(x, y, from, id = 0) { this.held.delete(id); },
+      key(code, on) { const m = /^Digit(\d)$/.exec(code); if (!m) return; const s = spouts[m[1] - 1]; if (!s) return; if (on) this.press(s, 'k' + m[1]); else this.held.delete('k' + m[1]); },
+      update(dt, t) {
+        this.tick++; this.belt = (this.belt + speed * dt) % 24;
+        if (this.final) return;
+        // New cupcakes come out at the left end of the belt.
+        if (this.spawned < level.cups && t >= this.nextAt) {
+          const w = orders[this.spawned], base0 = o.batter ? null : '#f1d9a0';
+          this.cups.push({ x: -30, want: w, batter: base0, fill: o.batter ? 0 : 1, frost: null, swirl: 0, sprinkles: 0, topper: false, id: this.spawned });
+          this.spawned++; this.nextAt = t + level.gap;
         }
+        for (const cp of this.cups) cp.x += speed * dt;
+        // Hold a spout: whatever is under it fills. Nothing under it and you spill.
+        const active = new Set();
+        for (const s of this.held.values()) active.add(s);
+        for (const s of spouts) {
+          if (s.kind === 'topper') continue;
+          if (!active.has(s)) { this.spill.delete(s); continue; }
+          const cp = this.cupUnder(s.x);
+          if (!cp) {
+            const w = (this.spill.get(s) ?? 0) + dt; this.spill.set(s, w);
+            if (w > 0.3) { this.spill.set(s, 0); this.splatN++; this.splats.push({ x: s.x + (rand() - 0.5) * 10, y: BELT_Y + 4 + rand() * 8, col: s.col, r: 5 + rand() * 3 }); this.say2('Spill! Hold only while a cupcake is under'); this.sfx('hit'); }
+            continue;
+          }
+          this.spill.set(s, 0);
+          if (s.kind === 'batter') { if (cp.batter !== s.col) { cp.batter = s.col; cp.fill = Math.min(cp.fill, 0.2); } cp.fill = Math.min(1.25, cp.fill + dt * rate); }
+          else if (s.kind === 'frost') { if (cp.frost !== s.col) { cp.frost = s.col; cp.swirl = Math.min(cp.swirl, 0.2); } cp.swirl = Math.min(1.25, cp.swirl + dt * rate); }
+          else if (s.kind === 'sprinkles') cp.sprinkles = Math.min(1.25, cp.sprinkles + dt * rate * 0.9);
+          if (this.now - (this.pourAt ?? -9) > 0.14) { this.pourAt = this.now; this.sfx('dye'); }
+        }
+        // Cupcakes that reach the serving window are scored.
+        for (const cp of this.cups) if (cp.x > W + 28 && !cp.done) {
+          cp.done = true; const sc = scoreCup(cp); this.scores.push(sc); this.served++;
+          if (sc >= 0.92) { this.perfect++; this.say('Perfect!', '#1f5f9e'); this.sfx('ding'); } else if (sc >= 0.6) { this.say('Nice!'); this.sfx('coin'); } else { this.say('Oops', '#c43d2b'); this.sfx('buzz'); }
+        }
+        this.cups = this.cups.filter(cp => !cp.done);
+        if (this.tick % 6 === 0) this.score = this.calc();
+        if (this.served >= level.cups) this.end(true);
       },
       draw(c) { scene(c, this, level); },
     });
   },
 };
 
-function star4(c, x, y, r) { poly(c, '#ffffff', [[x, y - r], [x + r * 0.3, y - r * 0.3], [x + r, y], [x + r * 0.3, y + r * 0.3], [x, y + r], [x - r * 0.3, y + r * 0.3], [x - r, y], [x - r * 0.3, y - r * 0.3]]); }
-
-function drawTool(c, tool, t, on, color) {
-  const OUT = '#1d1b16', out = (col, pts) => { c.lineJoin = 'round'; c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); c.lineWidth = 2; c.strokeStyle = OUT; c.stroke(); };
-  switch (tool) {
-    case 'batter': // a mixing bowl pouring
-      out('#cfd5df', [[-26, -62], [26, -62], [18, -92], [-18, -92]]); out(color, [[-20, -62], [20, -62], [16, -70], [-16, -70]]);
-      out('#e8a02c', [[-26, -62], [26, -62], [22, -66], [-22, -66]]); if (on) out(color, [[-3, -62], [3, -62], [3, 0], [-3, 0]]); break;
-    case 'frost': // a piping bag with a star tip
-      out('#fffaf0', [[-22, -96], [22, -96], [5, -22], [-5, -22]]); poly(c, '#e8dcc6', [[0, -96], [22, -96], [5, -22], [0, -22]]);
-      out('#cfd5df', [[-5, -22], [5, -22], [3, -8], [-3, -8]]); out(color, [[-3, -8], [3, -8], [5, 0], [-5, 0]]);
-      c.fillStyle = color; c.beginPath(); c.arc(0, -74, 7, 0, 7); c.fill(); break;
-    case 'sprinkle': // a shaker jar
-      out('#e8f5ff', [[-14, -50], [14, -50], [16, -2], [-16, -2]]); out('#e0508a', [[-15, -50], [15, -50], [15, -62], [-15, -62]]);
-      SPR.forEach((col, k) => { c.fillStyle = col; c.fillRect(-10 + (k * 7) % 18, -40 + (k * 11) % 30, 6, 2.4); }); if (on) for (let k = 0; k < 5; k++) { c.fillStyle = SPR[k]; c.fillRect(-12 + k * 6, 4 + ((t * 40 + k * 9) % 26), 5, 2); } break;
-    case 'topper': // a cherry
-      c.strokeStyle = '#3b6b3a'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -42); c.quadraticCurveTo(10, -66, 22, -72); c.stroke();
-      gem(c, '#d32f4a', 0, -26, 17, 17, { sides: 9, depth: 0.4 }); star4(c, -6, -33, 4); break;
+function drawCup(c, cp, x, top, t) {
+  const hw = 24, liner = cp.want.liner, fill = clamp(cp.fill, 0, 1.15);
+  poly(c, liner, [[x - hw, top], [x + hw, top], [x + hw * 0.72, top + 34], [x - hw * 0.72, top + 34]]);
+  for (let k = 0; k < 4; k++) poly(c, shade(liner, k % 2 ? 0.18 : -0.18), [[x - hw + k * hw * 0.5, top], [x - hw + (k + 1) * hw * 0.5, top], [x - hw * 0.72 + (k + 1) * hw * 0.36, top + 34], [x - hw * 0.72 + k * hw * 0.36, top + 34]]);
+  poly(c, '#d9d2c4', [[x - hw * 0.96, top], [x + hw * 0.96, top], [x + hw * 0.9, top - 3], [x - hw * 0.9, top - 3]]);
+  const col = cp.batter ?? '#e9e3d6';
+  if (fill > 0) { const h = 20 * Math.min(1, fill); poly(c, col, [[x - hw * 0.94, top - 2], [x - hw * 0.8, top - h * 0.8], [x - hw * 0.4, top - h], [x + hw * 0.4, top - h], [x + hw * 0.8, top - h * 0.8], [x + hw * 0.94, top - 2]]); poly(c, shade(col, 0.18), [[x - hw * 0.94, top - 2], [x - hw * 0.8, top - h * 0.8], [x - hw * 0.5, top - h * 0.95], [x - hw * 0.5, top - 2]]); }
+  if (cp.swirl > 0 && cp.frost) {
+    const n = Math.max(1, Math.ceil(clamp(cp.swirl, 0, 1.15) * 3));
+    for (let k = 0; k < n; k++) { const wd = (hw * 1.05 - k * 7) * (k === n - 1 ? 0.7 + 0.3 * Math.min(1, cp.swirl * 3 - k) : 1); gem(c, k % 2 ? shade(cp.frost, 0.12) : cp.frost, x, top - 18 - k * 8, Math.max(6, wd), 7, { sides: 12, depth: 0.2 }); }
   }
+  if (cp.sprinkles > 0) for (let k = 0; k < Math.min(10, Math.ceil(cp.sprinkles * 8)); k++) { c.save(); c.translate(x + ((k * 17) % 31) - 15, top - 22 - (k * 7) % 14); c.rotate(k * 1.3); c.fillStyle = SPR[k % SPR.length]; c.fillRect(-3, -1, 6, 2.4); c.restore(); }
+  if (cp.topper) { const ty = top - 18 - Math.max(1, Math.ceil(clamp(cp.swirl, 0, 1.15) * 3)) * 8 - 2; gem(c, '#d32f4a', x, ty, 7, 7, { sides: 9, depth: 0.4 }); c.strokeStyle = '#3b6b3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, ty - 6); c.quadraticCurveTo(x + 4, ty - 14, x + 9, ty - 15); c.stroke(); }
 }
 
-function cupcake(c, g, i, level, t) {
-  const geo = g.geo[i], { x, top, hw, s } = geo, ck = g.cake[i], liner = LINERS[i % LINERS.length];
-  // liner
-  poly(c, liner, [[x - hw, top], [x + hw, top], [x + hw * 0.72, top + 56 * s], [x - hw * 0.72, top + 56 * s]]);
-  for (let k = 0; k < 5; k++) poly(c, shade(liner, k % 2 ? 0.18 : -0.18), [[x - hw + k * hw * 0.4, top], [x - hw + (k + 1) * hw * 0.4, top], [x - hw * 0.72 + (k + 1) * hw * 0.288, top + 56 * s], [x - hw * 0.72 + k * hw * 0.288, top + 56 * s]]);
-  // cake dome (fills as batter is poured)
-  const col = ck.col ?? '#e9e3d6', fill = ck.col ? ck.fill : 0;
-  poly(c, '#d9d2c4', [[x - hw * 0.96, top], [x + hw * 0.96, top], [x + hw * 0.9, top - 4], [x - hw * 0.9, top - 4]]);
-  if (fill > 0) { const hgt = 30 * s * fill; poly(c, col, [[x - hw * 0.94, top], [x - hw * 0.8, top - hgt * 0.8], [x - hw * 0.4, top - hgt], [x + hw * 0.4, top - hgt], [x + hw * 0.8, top - hgt * 0.8], [x + hw * 0.94, top]]); poly(c, shade(col, 0.18), [[x - hw * 0.94, top], [x - hw * 0.8, top - hgt * 0.8], [x - hw * 0.5, top - hgt * 0.95], [x - hw * 0.5, top]]); }
-  // frosting
-  c.save(); c.beginPath(); c.ellipse(x, domeCy(geo), domeRx(geo), domeRy(geo), 0, 0, 7); c.clip();
-  for (const k of g.live[i]) { const f = g.cells[i][k]; if (!f) continue; const [cx, cy] = g.cellPos(i, k); c.fillStyle = (Math.floor(cx / 5) + Math.floor(cy / 5)) % 2 ? f : shade(f, 0.1); c.fillRect(cx - domeRx(geo) / GX - 0.6, cy - domeRy(geo) * 0.7 / GY - 0.6, 2 * domeRx(geo) / GX + 1.2, domeRy(geo) * 1.4 / GY + 1.2); }
-  c.restore();
-  if (!g.cells[i].some(v => v)) { c.setLineDash([3, 4]); c.strokeStyle = 'rgba(80,40,60,.35)'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(x, domeCy(geo), domeRx(geo), domeRy(geo), 0, Math.PI, 0); c.stroke(); c.setLineDash([]); }
-  for (const p of g.sprinkles[i]) { c.save(); c.translate(p.x, p.y); c.rotate(p.a); c.fillStyle = p.col; c.fillRect(-3, -1, 6, 2.4); c.restore(); }
-  if (g.toppers[i]) { const ty = domeCy(geo) - domeRy(geo) * 0.7; gem(c, '#d32f4a', x, ty, 8 * s + 2, 8 * s + 2, { sides: 9, depth: 0.4 }); star4(c, x - 3, ty - 3, 2.4); c.strokeStyle = '#3b6b3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, ty - 8); c.quadraticCurveTo(x + 5, ty - 18, x + 10, ty - 20); c.stroke(); }
+function ticket(c, cp, x, level) {
+  const w = cp.want, y = 218 + 0, items = [];
+  if (level.opts.batter) items.push(['batter', w.batter, cp.batter === w.batter && cp.fill >= 0.8]);
+  items.push(['frost', w.frost, cp.frost === w.frost && cp.swirl >= 0.8]);
+  if (w.sprinkles) items.push(['sprinkles', '#e0508a', cp.sprinkles >= 0.8]);
+  if (w.topper) items.push(['topper', '#d32f4a', cp.topper]);
+  const wd = items.length * 16 + 6, x0 = x - wd / 2, y0 = BELT_Y + 37;
+  poly(c, 'rgba(255,250,240,.92)', [[x0, y0], [x0 + wd, y0], [x0 + wd, y0 + 22], [x0, y0 + 22]]);
+  c.strokeStyle = 'rgba(138,47,90,.6)'; c.lineWidth = 1.2; c.strokeRect(x0, y0, wd, 22);
+  items.forEach(([kind, col, ok], k) => {
+    const ix = x0 + 11 + k * 16, iy = y0 + 11;
+    if (kind === 'batter') { c.fillStyle = col; c.fillRect(ix - 5, iy - 5, 10, 10); c.strokeStyle = '#8a5a3a'; c.lineWidth = 1; c.strokeRect(ix - 5, iy - 5, 10, 10); }
+    else if (kind === 'frost') { gem(c, col, ix, iy, 6, 5, { sides: 8, depth: 0.2 }); }
+    else if (kind === 'sprinkles') { SPR.slice(0, 3).forEach((sc, q) => { c.fillStyle = sc; c.fillRect(ix - 5 + q * 3.4, iy - 3 + (q % 2) * 4, 3.4, 1.8); }); }
+    else gem(c, col, ix, iy, 5, 5, { sides: 8, depth: 0.3 });
+    if (ok) { c.strokeStyle = '#1f7a4a'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(ix - 4, iy + 1); c.lineTo(ix - 1, iy + 4); c.lineTo(ix + 5, iy - 4); c.stroke(); }
+  });
 }
 
 function scene(c, g, level) {
   const t = g.now;
   c.fillStyle = gradient(c, 0, 420, '#fde3ec', '#f9c4d6'); c.fillRect(0, 0, W, H);
   for (let i = 0; i < 7; i++) poly(c, i % 2 ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.04)', [[i * 60 - 20, 0], [i * 60 + 24, 0], [i * 60 - 6, 330]]);
-  // shelf with jars
-  poly(c, '#8a5a3a', [[14, 136], [150, 136], [154, 146], [10, 146]]);
-  [['#f7a8c4', 0], ['#7a4a30', 1], ['#8fd6b0', 2], ['#ffe27a', 3]].forEach(([col, k]) => { poly(c, 'rgba(255,255,255,.8)', [[22 + k * 32, 134], [46 + k * 32, 134], [46 + k * 32, 108], [22 + k * 32, 108]]); poly(c, col, [[24 + k * 32, 134], [44 + k * 32, 134], [44 + k * 32, 116], [24 + k * 32, 116]]); poly(c, '#e0508a', [[22 + k * 32, 108], [46 + k * 32, 108], [44 + k * 32, 100], [24 + k * 32, 100]]); });
-  // counter and tray
-  poly(c, '#fff7ee', [[0, 398], [W, 398], [W, H], [0, H]]); poly(c, '#f3d5bf', [[0, 398], [W, 398], [W, 406], [0, 406]]);
-  poly(c, '#cfd5df', [[10, 388], [350, 388], [356, 406], [4, 406]]); poly(c, '#eef2f7', [[10, 388], [350, 388], [352, 394], [8, 394]]);
-  for (let i = 0; i < g.geo.length; i++) cupcake(c, g, i, level, t);
-  for (const s of g.splats) { c.globalAlpha = 0.85; gem(c, s.col, s.x, s.y, s.r, s.r * 0.8, { sides: 7, depth: 0 }); } c.globalAlpha = 1;
+  poly(c, '#fff7ee', [[0, 400], [W, 400], [W, H], [0, H]]); poly(c, '#f3d5bf', [[0, 400], [W, 400], [W, 408], [0, 408]]);
+  // The rail the spouts hang from, and the belt.
+  poly(c, '#8a93a3', [[0, RAIL_Y], [W, RAIL_Y], [W, RAIL_Y + 8], [0, RAIL_Y + 8]]); poly(c, '#b6bdca', [[0, RAIL_Y], [W, RAIL_Y], [W, RAIL_Y + 3], [0, RAIL_Y + 3]]);
+  poly(c, '#4a4f5c', [[0, BELT_Y + 2], [W, BELT_Y + 2], [W, BELT_Y + 34], [0, BELT_Y + 34]]); poly(c, '#5d6372', [[0, BELT_Y + 2], [W, BELT_Y + 2], [W, BELT_Y + 8], [0, BELT_Y + 8]]);
+  for (let x = -24 + g.belt; x < W + 24; x += 24) poly(c, 'rgba(255,255,255,.14)', [[x, BELT_Y + 12], [x + 10, BELT_Y + 12], [x + 16, BELT_Y + 30], [x + 6, BELT_Y + 30]]);
+  // The serving window at the right end.
+  poly(c, 'rgba(31,122,74,.5)', [[W - 26, BELT_Y - 70], [W, BELT_Y - 70], [W, BELT_Y + 34], [W - 26, BELT_Y + 34]]); words(c, 'SERVE', W - 13, BELT_Y - 40, 9, '#ffffff', '#1f5a3a');
+  // Group labels and the spouts.
+  const groups = []; for (const s of g.spouts) { const last = groups[groups.length - 1]; if (last && last.kind === s.kind) last.xs.push(s.x); else groups.push({ kind: s.kind, xs: [s.x] }); }
+  for (const gr of groups) words(c, KIND_NAME[gr.kind], (gr.xs[0] + gr.xs[gr.xs.length - 1]) / 2, RAIL_Y - 14, 9, '#8a2f5a');
+  for (const s of g.spouts) {
+    const on = [...g.held.values()].includes(s), cp = g.cupUnder(s.x), x = s.x;
+    if (s.kind === 'batter') { poly(c, '#cfd5df', [[x - 13, RAIL_Y + 8], [x + 13, RAIL_Y + 8], [x + 4, RAIL_Y + 36], [x - 4, RAIL_Y + 36]]); poly(c, s.col, [[x - 11, RAIL_Y + 12], [x + 11, RAIL_Y + 12], [x + 8, RAIL_Y + 22], [x - 8, RAIL_Y + 22]]); poly(c, '#8a93a3', [[x - 3, RAIL_Y + 36], [x + 3, RAIL_Y + 36], [x + 3, RAIL_Y + 50], [x - 3, RAIL_Y + 50]]); }
+    else if (s.kind === 'frost') { poly(c, '#fffaf0', [[x - 12, RAIL_Y + 8], [x + 12, RAIL_Y + 8], [x + 4, RAIL_Y + 44], [x - 4, RAIL_Y + 44]]); poly(c, '#e8dcc6', [[x, RAIL_Y + 8], [x + 12, RAIL_Y + 8], [x + 4, RAIL_Y + 44], [x, RAIL_Y + 44]]); gem(c, s.col, x, RAIL_Y + 46, 5, 4, { sides: 6, depth: 0.2 }); poly(c, s.col, [[x - 11, RAIL_Y + 12], [x + 11, RAIL_Y + 12], [x + 9, RAIL_Y + 20], [x - 9, RAIL_Y + 20]]); }
+    else if (s.kind === 'sprinkles') { poly(c, '#e8f5ff', [[x - 12, RAIL_Y + 12], [x + 12, RAIL_Y + 12], [x + 14, RAIL_Y + 50], [x - 14, RAIL_Y + 50]]); poly(c, '#e0508a', [[x - 12, RAIL_Y + 8], [x + 12, RAIL_Y + 8], [x + 12, RAIL_Y + 14], [x - 12, RAIL_Y + 14]]); SPR.forEach((sc, k) => { c.fillStyle = sc; c.fillRect(x - 9 + (k * 7) % 16, RAIL_Y + 20 + (k * 9) % 24, 5, 2.2); }); }
+    else { poly(c, '#cfd5df', [[x - 14, RAIL_Y + 8], [x + 14, RAIL_Y + 8], [x + 10, RAIL_Y + 30], [x - 10, RAIL_Y + 30]]); gem(c, '#d32f4a', x - 5, RAIL_Y + 14, 6, 6, { sides: 9, depth: 0.4 }); gem(c, '#d32f4a', x + 5, RAIL_Y + 15, 6, 6, { sides: 9, depth: 0.4 }); }
+    if (on && s.kind !== 'topper') { const tip = s.kind === 'batter' ? RAIL_Y + 50 : s.kind === 'frost' ? RAIL_Y + 50 : RAIL_Y + 50, end = cp ? BELT_Y - 40 : BELT_Y + 8; c.globalAlpha = 0.9; poly(c, s.kind === 'sprinkles' ? '#ffd45c' : s.col, [[x - 3, tip], [x + 3, tip], [x + 2, end], [x - 2, end]]); c.globalAlpha = 1; }
+  }
+  // Cupcakes and their orders.
+  for (const cp of g.cups) { drawCup(c, cp, cp.x, BELT_Y - 34, t); if (cp.x > -10 && cp.x < W - 20) ticket(c, cp, cp.x, level); }
+  for (const s of g.splats) { c.globalAlpha = 0.85; gem(c, s.col, s.x, s.y, s.r, s.r * 0.7, { sides: 7, depth: 0 }); } c.globalAlpha = 1;
+  // The buttons under the belt: hold one to pour from the spout above it.
+  poly(c, 'rgba(60,20,45,.9)', [[0, BELT_Y + 64], [W, BELT_Y + 64], [W, H], [0, H]]);
+  const span = (W - 44) / g.spouts.length;
+  for (const s of g.spouts) {
+    const on = [...g.held.values()].includes(s), x0 = s.x - span / 2 + 2, x1 = s.x + span / 2 - 2, y0 = BELT_Y + 72, y1 = H - 10;
+    poly(c, on ? '#ffffff' : '#1d1b16', [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]); poly(c, s.kind === 'topper' ? '#d32f4a' : s.col, [[x0 + 3, y0 + 3], [x1 - 3, y0 + 3], [x1 - 3, y1 - 3], [x0 + 3, y1 - 3]]);
+    const light = ['#fffaf0', '#ffe27a', '#f1d9a0', '#a9dcc0', '#8fd6b0', '#f7a8c4', '#f2a0b8'].includes(s.col) && s.kind !== 'topper';
+    words(c, s.name.length > 6 && span < 46 ? s.name.slice(0, 5) : s.name, s.x, y1 - 14, span < 46 ? 8 : 10, light ? '#1d1b16' : '#ffffff');
+  }
   words(c, `${level.who}: ${level.name}`, 180, 24, 17, '#fffaf0', '#8a2f5a');
-  const jobs = g.jobs, cw = Math.min(64, (W - 16) / jobs.length - 4), x0 = 180 - (jobs.length * (cw + 4) - 4) / 2;
-  jobs.forEach((j, k) => {
-    const x = x0 + k * (cw + 4), done = g.done[j], tool = JOBS[j][1], list = level.jobs[j], first = Array.isArray(list) ? list[0] : '#d32f4a';
-    poly(c, done ? '#1f7a4a' : 'rgba(80,30,60,.82)', [[x, 32], [x + cw, 32], [x + cw, 94], [x, 94]]);
-    c.save(); c.translate(x + cw / 2, 78); c.scale(0.4, 0.4); drawTool(c, tool, 0, false, first); c.restore();
-    if (Array.isArray(list)) list.forEach((cc, q) => { c.fillStyle = cc; c.beginPath(); c.arc(x + 8 + q * (cw - 14) / Math.max(1, list.length - 1 || 1) * (list.length > 1 ? 1 : 0), 40, 4.4, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 1; c.stroke(); });
-    if (j === 'sprinkles') words(c, `x${list}`, x + cw - 11, 44, 11, '#ffe06a');
-    words(c, JOBS[j][0], x + cw / 2, 89, 9.5, '#fffaf0');
-    c.fillStyle = done ? '#7ae0a4' : '#ffd45c'; c.fillRect(x + 2, 91, (cw - 4) * g.measure(j), 2.5);
-    if (done) { c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + cw - 18, 56); c.lineTo(x + cw - 12, 62); c.lineTo(x + cw - 3, 48); c.stroke(); }
-  });
-  if (g.final) return;
-  const { x, y } = g.pos, on = g.using;
-  c.save(); c.translate(x, y); drawTool(c, g.tool, t, on, g.pick2[g.tool] ?? '#d32f4a'); c.restore();
-  c.lineWidth = 1.6; c.strokeStyle = on ? '#ffd45c' : 'rgba(255,255,255,.8)'; c.setLineDash([4, 4]); c.beginPath(); c.arc(x, y, RADIUS[g.tool], 0, 7); c.stroke(); c.setLineDash([]);
-  const list = g.sw[g.tool];
-  if (list?.length) list.forEach((col, k) => {
-    const sx = 8 + k * 40, sel = col === g.pick2[g.tool], name = (g.tool === 'batter' ? BATTER : FROST)[col];
-    poly(c, sel ? '#ffffff' : '#1d1b16', [[sx - 3, BAR_Y - 44], [sx + 35, BAR_Y - 44], [sx + 35, BAR_Y - 10], [sx - 3, BAR_Y - 10]]); poly(c, col, [[sx, BAR_Y - 41], [sx + 32, BAR_Y - 41], [sx + 32, BAR_Y - 13], [sx, BAR_Y - 13]]);
-    words(c, name, sx + 16, BAR_Y - 22, 8.5, ['#fffaf0', '#ffe27a', '#f1d9a0', '#a9dcc0', '#8fd6b0', '#f7a8c4', '#f2a0b8'].includes(col) ? '#1d1b16' : '#ffffff');
-  });
-  poly(c, 'rgba(60,20,45,.9)', [[0, BAR_Y - 2], [W, BAR_Y - 2], [W, H], [0, H]]);
-  g.tools.forEach((tool, k) => {
-    const sx = 4 + k * g.slot, sel = tool === g.tool; poly(c, sel ? '#ffd45c' : '#5a2c4a', [[sx, BAR_Y + 2], [sx + g.slot - 3, BAR_Y + 2], [sx + g.slot - 3, H - 4], [sx, H - 4]]);
-    words(c, WORD[tool], sx + (g.slot - 3) / 2, H - 10, 10, sel ? '#1d1b16' : '#f6dce8');
-    c.save(); c.translate(sx + (g.slot - 3) / 2, H - 20); c.scale(0.27, 0.27); drawTool(c, tool, 0, false, g.pick2[tool] ?? '#d32f4a'); c.restore();
-  });
-  const ready = g.jobs.every(j => g.done[j]);
-  poly(c, ready ? '#1f7a4a' : '#e8604c', [[DONE.x, BAR_Y + 2], [DONE.x + DONE.w, BAR_Y + 2], [DONE.x + DONE.w, H - 4], [DONE.x, H - 4]]);
-  c.strokeStyle = '#fffaf0'; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(DONE.x + 12, BAR_Y + 22); c.lineTo(DONE.x + 23, BAR_Y + 33); c.lineTo(DONE.x + 41, BAR_Y + 12); c.stroke(); words(c, 'DONE', DONE.x + DONE.w / 2, BAR_Y + 46, 11, '#fffaf0');
-  if (t - g.hintAt < 2) words(c, g.hint, 180, 172, 15, '#fffaf0', '#8a2f5a');
-  else if (t < 6) { c.globalAlpha = clamp(6 - t, 0, 1); words(c, 'Pick a tool, then work on the cupcakes', 180, 172, 14, '#fffaf0', '#8a2f5a'); c.globalAlpha = 1; }
+  words(c, `Served ${g.served} of ${level.cups}`, 180, 52, 13, '#fffaf0', '#8a2f5a');
+  if (!g.final) { if (t - g.hintAt < 1.8) words(c, g.hint, 180, 120, 14, '#fffaf0', '#8a2f5a'); else if (t < 7) { c.globalAlpha = clamp(7 - t, 0, 1); words(c, 'Hold the right spout while a cupcake is under it', 180, 120, 13, '#fffaf0', '#8a2f5a'); c.globalAlpha = 1; } }
 }

@@ -25,8 +25,8 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Lily Leap | Action | A frog crosses traffic and a river to fill the lily pads |
 | Dodge Arena | Action | Survive a ring of incoming dodgeballs |
 | Snip Shop | Skill | A salon with scissors, clippers, brush, dryer, curlers, sprayer and dye |
-| Polish Parlor | Skill | A nail salon: file, polish, gems and top coat |
-| Cupcake Cafe | Skill | A bakery: batter, frosting, sprinkles and toppers |
+| Polish Parlor | Skill | A nail salon, one nail at a time: file, brush on polish, hold the lamp, drag gems, buff to a shine |
+| Cupcake Cafe | Skill | A cupcake line: hold the right spout as each cupcake passes under it, two thumbs at once |
 | Bullseye | Skill | Archery with wind, sway and a breath meter |
 | Claw Grab | Skill | A claw machine where big prizes slip |
 | Deep Sea Haul | Skill | Fish from a boat, avoid jellyfish and sharks |

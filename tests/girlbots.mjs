@@ -14,22 +14,39 @@ const pickSw = (g, col) => { const k = (g.swatches ?? g.sw[g.tool]).indexOf(col)
 
 function nailBot(g, lv) {
   g.touch = false;
-  if (lv.jobs.shape) { g.pick('file'); for (let i = 0; i < 5; i++) { const ys = g.live[i].map(k => g.cellPos(i, k)); const top = ys.reduce((a, b) => (b[1] < a[1] ? b : a)); const xs = ys.map(p => p[0]); for (let r = 0; r < 5; r++) drag(g, [[top[0] - 14, top[1] + 4], [top[0] + 14, top[1] + 4], [top[0] - 14, top[1] + 4]]); void xs; } }
-  if (lv.jobs.color) { g.pick('polish'); for (let i = 0; i < 5; i++) { const col = Array.isArray(lv.jobs.color) ? lv.jobs.color[i] : lv.jobs.color; pickSw(g, col); const n = g.cellPos(i, g.live[i][0]); const x0 = n[0] - 1; const top = Math.min(...g.live[i].map(k => g.cellPos(i, k)[1])), bot = Math.max(...g.live[i].map(k => g.cellPos(i, k)[1])), xs = g.live[i].map(k => g.cellPos(i, k)[0]); drag(g, rows(g, i), 0.06); void x0; } }
-  if (lv.jobs.gems) { g.pick('gem'); for (let i = 0; i < 5; i++) { for (let q = 0; q < lv.jobs.gems; q++) { const c = g.cellPos(i, g.live[i][Math.floor(g.live[i].length * (0.3 + 0.4 * q))]); g.down(c[0], c[1]); g.up(); } } }
-  if (lv.jobs.shine) { g.pick('topcoat'); for (let i = 0; i < 5; i++) { const xs = g.live[i].map(k => g.cellPos(i, k)[0]), ys = g.live[i].map(k => g.cellPos(i, k)[1]); drag(g, rows(g, i), 0.06); } }
+  const scr = pts => pts.map(([x, y]) => g.toS(x, y));
+  for (let n = 0; n < 5 && !g.finished; n++) {
+    tick(g, 1.2); // the camera settles on the nail
+    let guard = 0;
+    while (g.cur === n && !g.finished && guard++ < 60) {
+      const s = g.stepName(), cp = k => g.cellPos(n, k), cells = g.live[n].map(cp);
+      if (s === 'shape') { const top = cells.reduce((a, b) => (b[1] < a[1] ? b : a)), [x, y] = g.toS(top[0], top[1] + 2); drag(g, [[x - 30, y], [x + 30, y], [x - 30, y], [x + 30, y]]); }
+      else if (s === 'color') { if (!g.colorPick) { const k = g.opts[n].indexOf(g.target(n)); g.down(6 + k * 87 + 40, 480); g.up(); } else drag(g, scr(rows(g, n)), 0.004); }
+      else if (s === 'dry') { g.down(180, 486); tick(g, 0.64 * g.LAMP_T); g.up(); }
+      else if (s === 'gems') { for (const sp of g.spots) if (!sp.done) { const [x, y] = g.toS(sp.x, sp.y); g.down(90, 486); g.pos.x = x; g.pos.y = y; g.move(x, y); g.pos.x = x; g.pos.y = y; g.up(); } }
+      else if (s === 'shine') { const cx = cells.reduce((a, p) => a + p[0], 0) / cells.length, cy = cells.reduce((a, p) => a + p[1], 0) / cells.length, [x, y] = g.toS(cx, cy); drag(g, [[x - 30, y], [x + 30, y], [x - 30, y], [x + 30, y], [x - 30, y]]); }
+      tick(g, 0.05);
+    }
+  }
 }
-function cakeBot(g, lv) {
-  const n = lv.n;
-  if (lv.jobs.batter) { g.pick('batter'); for (let i = 0; i < n; i++) { pickSw(g, lv.jobs.batter[i]); g.down(g.geo[i].x, g.geo[i].top - 10); tick(g, 1.2); g.up(); } }
-  if (lv.jobs.frost) { g.pick('frost'); for (let i = 0; i < n; i++) { pickSw(g, lv.jobs.frost[i]); const xs = g.live[i].map(k => g.cellPos(i, k)[0]), ys = g.live[i].map(k => g.cellPos(i, k)[1]); drag(g, rows(g, i), 0.06); } }
-  if (lv.jobs.sprinkles) { g.pick('sprinkle'); for (let i = 0; i < n; i++) { const c = g.geo[i]; drag(g, sweep(c.x - 24, c.x + 24, c.top - 28, c.top - 6, 5).concat(sweep(c.x + 24, c.x - 24, c.top - 28, c.top - 6, 4))); } }
-  if (lv.jobs.topper) { g.pick('topper'); for (let i = 0; i < n; i++) { g.down(g.geo[i].x, g.geo[i].top - 26); g.up(); } }
+// The cupcake bot holds the right spout while its cupcake is under it, a frame at a time.
+function cakeFrame(g) {
+  g._h ??= new Map(); const want = new Set(), taps = [];
+  for (const cp of g.cups) for (const s of g.spouts) {
+    if (Math.abs(cp.x - s.x) > 17) continue;
+    if (s.kind === 'batter' && s.col === cp.want.batter && cp.fill < 0.96) want.add(s.i);
+    if (s.kind === 'frost' && s.col === cp.want.frost && cp.swirl < 0.96) want.add(s.i);
+    if (s.kind === 'sprinkles' && cp.want.sprinkles && cp.sprinkles < 0.96) want.add(s.i);
+    if (s.kind === 'topper' && cp.want.topper && !cp.topper) taps.push(s.i);
+  }
+  for (const [k, id] of [...g._h]) if (!want.has(k)) { g.up(0, 0, null, id); g._h.delete(k); }
+  for (const k of want) if (!g._h.has(k)) { const id = 100 + k; g._h.set(k, id); g.down(g.spouts[k].x, 300, id); }
+  for (const k of taps) { g.down(g.spouts[k].x, 300, 200 + k); g.up(0, 0, null, 200 + k); }
 }
-for (const [def, bot] of [[nails, nailBot], [cakes, cakeBot]]) for (let i = 0; i < def.levels.length; i++) {
-  const lv = def.levels[i], jobs = Object.keys(lv.jobs);
-  const r = simulate(def, i, { seconds: 100, bot(g) { if (g.__d) return; g.__d = true; bot(g, lv); tick(g, 0.3); g.end(true); } }), g = r.g;
-  const m = Object.fromEntries(jobs.map(j => [j, g.measure(j).toFixed(2)])), idle = simulate(def, i, { seconds: 5, bot() {} });
-  if (process.env.SMUDGE && g.smudges?.length) console.log('  smudges at', g.smudges.map(s => s.x.toFixed(0) + ',' + s.y.toFixed(0)).join(' '));
+
+for (const [def, bot] of [[nails, nailBot], [cakes, null]]) for (let i = 0; i < def.levels.length; i++) {
+  const lv = def.levels[i], jobs = def === nails ? Object.keys(lv.jobs) : [];
+  const r = simulate(def, i, { seconds: lv.seconds, bot(g) { if (bot) { if (g.__d) return; g.__d = true; bot(g, lv); tick(g, 0.3); g.end(true); } else cakeFrame(g); } }), g = r.g;
+  const m = def === nails ? Object.fromEntries(jobs.map(j => [j, g.measure(j).toFixed(2)])) : { served: `${g.served}/${lv.cups}`, perfect: g.perfect }, idle = simulate(def, i, { seconds: 5, bot() {} });
   console.log(`${def.id} ${lv.name.padEnd(16)} bot ${String(g.score).padStart(4)} smudges ${g.smudgeN ?? g.splatN} jobs ${JSON.stringify(m)} idle ${idle.g.score} stars ${lv.stars}`);
 }
