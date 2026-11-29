@@ -15,11 +15,11 @@ const RADIUS = { file: 12, polish: 9, gem: 10, topcoat: 15 };
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 // The hand: back of a hand, fingers up. Each finger is given by its tip point, its lean (degrees) and its width.
-const FING = [[56, 203, -8, 40], [124, 153, 1, 45], [178, 134, 3, 49], [232, 158, 7, 50], [293, 330, 30, 56]].map(([tx, ty, a, w]) => {
+const FING = [[52, 262, -9, 54], [126, 186, -2, 60], [198, 158, 2, 64], [268, 192, 8, 60], [318, 372, 36, 66]].map(([tx, ty, a, w]) => {
   const r = a * Math.PI / 180;
-  return { tx, ty, a: r, ca: Math.cos(r), sa: Math.sin(r), w, hw: w * 0.36, hl: w * 0.56, cx: 0, cy: 0 };
+  return { tx, ty, a: r, ca: Math.cos(r), sa: Math.sin(r), w, hw: w * 0.37, hl: w * 0.6, cx: 0, cy: 0 };
 });
-FING.forEach(f => { const d = f.hl + f.w * 0.13; f.cx = f.tx - f.sa * d; f.cy = f.ty + f.ca * d; });
+FING.forEach(f => { const d = f.hl + f.w * 0.11; f.cx = f.tx - f.sa * d; f.cy = f.ty + f.ca * d; });
 const toLocal = (f, x, y) => { const dx = x - f.cx, dy = y - f.cy; return [dx * f.ca + dy * f.sa, -dx * f.sa + dy * f.ca]; };
 const toWorld = (f, lx, ly) => [f.cx + lx * f.ca - ly * f.sa, f.cy + lx * f.sa + ly * f.ca];
 const inLocal = (f, lx, ly) => {
@@ -32,9 +32,10 @@ const inNail = (i, x, y) => inLocal(FING[i], ...toLocal(FING[i], x, y));
 const nearNail = (i, x, y, R) => { const f = FING[i], [lx, ly] = toLocal(f, x, y); return Math.abs(lx) < f.hw + R + 6 && Math.abs(ly) < f.hl + R + 6; };
 // The nail outline in local space. A rough tip has chips along the free edge.
 function nailLocal(f, rough) {
-  const pts = [], ctr = -f.hl + f.hw;
-  for (let k = 0; k <= 14; k++) { const th = Math.PI + k * Math.PI / 14, chip = k % 2 ? 1 : -0.3, r = f.hw - rough * 4.2 * chip * (0.5 + (k * 37 % 5) / 5) * (k === 0 || k === 14 ? 0.2 : 1); pts.push([r * Math.cos(th), ctr + r * Math.sin(th)]); }
-  const bc = f.hl - f.hw * 0.5; for (let k = 1; k <= 8; k++) { const th = k * Math.PI / 8; pts.push([f.hw * Math.cos(th), bc + f.hw * 0.5 * Math.sin(th)]); }
+  // Straight sides, a rounded free edge, a soft arc at the cuticle. A rough nail has a few clean chips in the free edge.
+  const pts = [], ctr = -f.hl + f.hw * 1.05, chips = { 3: 1, 5: 0.7, 8: 1.1, 10: 0.8, 12: 0.6 };
+  for (let k = 0; k <= 16; k++) { const th = Math.PI + k * Math.PI / 16, dent = (chips[k] ?? 0) * rough * f.hw * 0.42; pts.push([(f.hw - dent) * Math.cos(th), ctr + (f.hw * 1.05 - dent) * Math.sin(th)]); }
+  const bc = f.hl - f.hw * 0.45; for (let k = 1; k <= 10; k++) { const th = k * Math.PI / 10; pts.push([f.hw * Math.cos(th), bc + f.hw * 0.45 * Math.sin(th)]); }
   return pts;
 }
 
@@ -162,51 +163,33 @@ function scene(c, g, level) {
   poly(c, '#8a5a3a', [[14, 128], [130, 128], [134, 138], [10, 138]]);
   COLORS.slice(0, 5).forEach((col, i) => { poly(c, shade(col, -0.35), [[22 + i * 22, 125], [34 + i * 22, 125], [34 + i * 22, 112], [22 + i * 22, 112]]); poly(c, col, [[20 + i * 22, 112], [36 + i * 22, 112], [34 + i * 22, 96], [22 + i * 22, 96]]); poly(c, '#2a2f3d', [[25 + i * 22, 96], [31 + i * 22, 96], [31 + i * 22, 88], [25 + i * 22, 88]]); });
   poly(c, '#fff2f6', [[0, 400], [W, 400], [W, H], [0, H]]); poly(c, '#f7d7e2', [[0, 400], [W, 400], [W, 408], [0, 408]]);
-  // The hand, traced from a photo of a real one (back of the left hand, fingers up): four fingers fanning from a big
-  // palm, the middle longest, the pinky shortest and lowest; the thumb grows out of the lower side of the palm and only
-  // reaches about as high as the finger knuckles.
-  const edge = shade(skin, -0.34), LEN = FING.map((f, i) => i < 4 ? (336 - f.ty) / f.ca : 125);
-  const geo = FING.map((f, i) => { const u = [f.sa, -f.ca], r = [f.ca, f.sa], w0 = f.w * 1.06, w1 = f.w * 0.94, tc = [f.tx - u[0] * w1 / 2, f.ty - u[1] * w1 / 2], b = [f.tx - u[0] * LEN[i], f.ty - u[1] * LEN[i]]; return { f, u, r, w0, w1, tc, b }; });
+  // Five fingertips coming up from the bottom of the screen like a manicure close-up: no palm to get wrong. Each finger has
+  // its own outline, a light side, joint creases and a rounded tip; the thumb comes in low from the right.
+  const edge = shade(skin, -0.34), LEN = FING.map(f => (500 - f.ty) / f.ca + 20);
+  const geo = FING.map((f, i) => { const u = [f.sa, -f.ca], r = [f.ca, f.sa], w0 = f.w * 1.04, w1 = f.w * 0.94, tc = [f.tx - u[0] * w1 / 2, f.ty - u[1] * w1 / 2], b = [f.tx - u[0] * LEN[i], f.ty - u[1] * LEN[i]]; return { f, u, r, w0, w1, tc, b }; });
   const along = (G, d, o = 0) => [G.f.tx - G.u[0] * d + G.r[0] * o, G.f.ty - G.u[1] * d + G.r[1] * o];
   const digit = i => {
     const G = geo[i], { f, r } = G;
     c.beginPath(); c.moveTo(G.b[0] - r[0] * G.w0 / 2, G.b[1] - r[1] * G.w0 / 2); c.lineTo(G.tc[0] - r[0] * G.w1 / 2, G.tc[1] - r[1] * G.w1 / 2);
     c.arc(G.tc[0], G.tc[1], G.w1 / 2, f.a + Math.PI, f.a + 2 * Math.PI, false); c.lineTo(G.b[0] + r[0] * G.w0 / 2, G.b[1] + r[1] * G.w0 / 2); c.closePath();
     c.fillStyle = skin; c.fill(); c.lineWidth = 2.6; c.strokeStyle = edge; c.stroke();
-    c.lineWidth = f.w * 0.13; c.strokeStyle = shade(skin, 0.1); c.beginPath(); c.moveTo(...along(G, 2.4 * f.w, -f.w * 0.26)); c.lineTo(...along(G, LEN[i] - 20, -f.w * 0.3)); c.stroke();
-    c.lineWidth = f.w * 0.1; c.strokeStyle = shade(skin, -0.09); c.beginPath(); c.moveTo(...along(G, 1.2 * f.w, f.w * 0.36)); c.lineTo(...along(G, LEN[i] - 20, f.w * 0.4)); c.stroke();
+    c.lineWidth = f.w * 0.12; c.strokeStyle = shade(skin, 0.1); c.beginPath(); c.moveTo(...along(G, 2.1 * f.w, -f.w * 0.3)); c.lineTo(...along(G, LEN[i] - 20, -f.w * 0.32)); c.stroke();
+    c.lineWidth = f.w * 0.1; c.strokeStyle = shade(skin, -0.09); c.beginPath(); c.moveTo(...along(G, 1.1 * f.w, f.w * 0.38)); c.lineTo(...along(G, LEN[i] - 20, f.w * 0.4)); c.stroke();
     c.lineWidth = 1.5; c.strokeStyle = shade(skin, -0.24);
-    for (const [d, n] of i < 4 ? [[1.75 * f.w, 2], [3.05 * f.w, 3]] : [[2.0 * f.w, 3]]) for (let k = 0; k < n; k++) { const dd = d + (k - (n - 1) / 2) * 3.6, a0 = along(G, dd, -f.w * 0.28), a1 = along(G, dd - 1.6, 0), a2 = along(G, dd, f.w * 0.28); c.beginPath(); c.moveTo(...a0); c.quadraticCurveTo(...a1, ...a2); c.stroke(); }
+    for (const [d, n] of [[1.95 * f.w, 2], [3.4 * f.w, 3]]) for (let k = 0; k < n; k++) { const dd = d + (k - (n - 1) / 2) * 4, a0 = along(G, dd, -f.w * 0.28), a1 = along(G, dd - 1.6, 0), a2 = along(G, dd, f.w * 0.28); c.beginPath(); c.moveTo(...a0); c.quadraticCurveTo(...a1, ...a2); c.stroke(); }
   };
   c.lineCap = 'round'; c.lineJoin = 'round';
-  for (const i of [0, 1, 3, 2]) digit(i);
-  // The palm hides where the fingers end, so they grow out of it.
-  const px = geo.slice(0, 4).map(G => along(G, (306 - G.f.ty) / G.f.ca, 0)[0]), xl = px[0] - geo[0].w0 * 0.5, xr = px[3] + geo[3].w0 * 0.5, top = 306;
-  c.beginPath(); c.moveTo(xl, top); for (let k = 0; k < 3; k++) { const mx = (px[k] + px[k + 1]) / 2; c.quadraticCurveTo(mx, top - 7, px[k + 1] - geo[k + 1].w0 * 0.5, top); c.lineTo(px[k + 1] + geo[k + 1].w0 * 0.5, top); }
-  c.lineTo(xr, top); c.quadraticCurveTo(xr + 14, 380, 252, 440); c.lineTo(262, 490); c.lineTo(8, 490); c.quadraticCurveTo(26, 420, xl - 6, 360); c.quadraticCurveTo(xl - 6, 330, xl, top); c.closePath();
-  c.fillStyle = skin; c.fill();
-  c.lineWidth = 2.6; c.strokeStyle = edge; c.beginPath(); c.moveTo(xl, top); c.quadraticCurveTo(xl - 6, 330, xl - 6, 360); c.quadraticCurveTo(26, 420, 8, 490); c.stroke();
-  // Knuckles and the soft tendons running down the back of the hand.
-  c.lineWidth = 1.5; c.strokeStyle = shade(skin, -0.2);
-  px.forEach((x, k) => { c.beginPath(); c.arc(x, 322, geo[k].w0 * 0.3, 0.2 * Math.PI, 0.8 * Math.PI); c.stroke(); c.lineWidth = 1.2; c.beginPath(); c.moveTo(x, 336); c.quadraticCurveTo(x + (k - 1.5) * 4, 380, x + (k - 1.5) * 10, 430); c.stroke(); c.lineWidth = 1.5; });
-  c.fillStyle = shade(skin, 0.06); c.beginPath(); c.ellipse(130, 410, 70, 40, 0, 0, 7); c.fill();
-  // The thumb comes off the lower side of the palm: drawn over it, its root blended in.
-  digit(4);
-  const tb = geo[4]; c.fillStyle = skin; c.beginPath(); c.ellipse(tb.b[0] + 2, tb.b[1] - 8, 34, 30, tb.f.a, 0, 7); c.fill();
-  c.strokeStyle = shade(skin, -0.22); c.lineWidth = 1.6; c.beginPath(); c.moveTo(tb.b[0] - 26, tb.b[1] - 62); c.quadraticCurveTo(tb.b[0] - 6, tb.b[1] - 22, tb.b[0] - 14, tb.b[1] + 16); c.stroke();
+  for (const i of [4, 0, 1, 3, 2]) digit(i);
   for (let i = 0; i < FING.length; i++) {
     const f = FING[i], pts = nailLocal(f, g.rough[i]);
     c.save(); c.translate(f.cx, f.cy); c.rotate(f.a);
     c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
     c.fillStyle = '#fde6e0'; c.fill(); c.save(); c.clip();
     for (const k of g.live[i]) { const col = g.cells[i][k]; if (!col) continue; const cx = k % GX, cy = Math.floor(k / GX); c.fillStyle = col; c.fillRect(-f.hw + cx * 2 * f.hw / GX - 0.6, -f.hl + cy * 2 * f.hl / GY - 0.6, 2 * f.hw / GX + 1.2, 2 * f.hl / GY + 1.2); }
-    if (!g.cells[i].some(v => v)) { c.fillStyle = '#fff1ec'; c.beginPath(); c.ellipse(0, f.hl * 0.82, f.hw * 0.62, f.hw * 0.4, 0, Math.PI, 0); c.fill(); }
     c.globalAlpha = 0.16; poly(c, '#ffffff', [[-f.hw, -f.hl], [-f.hw * 0.25, -f.hl], [-f.hw * 0.7, f.hl], [-f.hw, f.hl]]); c.globalAlpha = 1;
     if (g.shine[i] > 0.02) { c.globalAlpha = Math.min(0.85, g.shine[i] * 0.8); poly(c, '#ffffff', [[-f.hw * 0.7, -f.hl * 0.8], [-f.hw * 0.3, -f.hl * 0.85], [-f.hw * 0.5, f.hl * 0.6], [-f.hw * 0.72, f.hl * 0.6]]); gem(c, '#ffffff', f.hw * 0.4, -f.hl * 0.3, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1; }
     c.restore();
-    c.lineWidth = 2; c.strokeStyle = 'rgba(130,60,55,.75)'; c.stroke();
-    // The cuticle: a rim of skin curling over the base of the nail.
-    c.fillStyle = shade(skin, 0.06); c.beginPath(); c.ellipse(0, f.hl + f.hw * 0.05, f.hw * 1.05, f.hw * 0.42, 0, Math.PI, 0); c.fill(); c.strokeStyle = shade(skin, -0.2); c.lineWidth = 1.2; c.stroke();
+    c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.lineWidth = 1.8; c.strokeStyle = 'rgba(120,55,55,.8)'; c.stroke();
     c.restore();
     for (const gm of g.gems[i]) { gem(c, gm.col, gm.x, gm.y, 6, 6, { sides: 6, depth: 0.4 }); star4(c, gm.x - 2, gm.y - 2, 2); }
   }
