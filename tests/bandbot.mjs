@@ -6,7 +6,7 @@ for (let i = 0; i < def.levels.length; i++) {
   const lv = def.levels[i];
   const run = (late, skipEvery) => simulate(def, i, { seconds: lv.seconds + 2, bot(g) {
     const tt = g.tt();
-    if (g.vocals) { const nt = g.notes.find(n => !n.hit && !n.miss && tt >= n.t - 0.1 && tt <= n.t + n.d); if (nt) g.pc = nt.p + (late ? ((Math.floor(nt.t * 7) % 3) - 1) * 0.07 : 0); else g.pc = 0.5; return; }
+    if (g.vocals) { const nt = g.notes.find(n => !n.hit && !n.miss && tt >= n.t - 0.1 && tt <= n.t + n.d), st = g.stars.find(s => !s.got && Math.abs(tt - s.t) < 0.25); if (nt) g.pc = g.pitchAt(nt, tt) + (late ? ((Math.floor(nt.t * 7) % 3) - 1) * 0.07 : 0); else g.pc = st && !late ? st.p : 0.5; return; }
     for (const n of g.notes) { if (n.hit || n.miss) continue; const k = skipEvery > 0 && g.notes.indexOf(n) % skipEvery === skipEvery - 1; if (!k && tt >= n.t + late) g.press(n.lane); }
     
   } }).g;

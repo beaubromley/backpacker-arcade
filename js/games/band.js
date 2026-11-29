@@ -124,7 +124,7 @@ export default {
     { name: 'Beat Check', mode: 'drums', bpm: 100, bars: 16, density: 0.8, groove: 0, seed: 0, stars: [2200, 3900, 5600] },
     { name: 'Low Voltage', mode: 'bass', bpm: 108, bars: 18, density: 0.85, groove: 1, seed: 1, runs: ['up', 'down', 'zig'], runStep: 0.5, runEvery: 3, stars: [1650, 2950, 4200] },
     { name: 'Six-String Circuit', mode: 'guitar', bpm: 116, bars: 20, density: 0.8, groove: 1, prog: 1, seed: 2, runs: ['up', 'down', 'zig', 'skip', 'double'], runStep: 0.25, runEvery: 2, stars: [3100, 5600, 8000] },
-    { name: 'Voice Box', mode: 'vocals', bpm: 104, bars: 16, density: 1, groove: 0, seed: 0, stars: [500, 900, 1320] },
+    { name: 'Voice Box', mode: 'vocals', bpm: 104, bars: 16, density: 1, groove: 0, seed: 0, stars: [800, 1500, 2250] },
     { name: 'Full Circuit', mode: 'band', bpm: 116, bars: 20, density: 0.7, groove: 2, prog: 1, seed: 1, stars: [3300, 5900, 8500] },
     { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [4700, 8300, 12000] },
     { name: 'Turbo Beat', mode: 'drums', bpm: 116, bars: 28, density: 0.65, groove: 1, prog: 2, seed: 3, stars: [4300, 7700, 11200] },
@@ -135,7 +135,11 @@ export default {
   make(level, rand) {
     const song = compose(level, rand), vocals = level.mode === 'vocals', kit = KITS[level.mode] ?? KITS.band, n = kit.length;
     const chart = vocals ? null : playerNotes(level, song, rand);
-    const notes = vocals ? song.full.vox.map(e => ({ t: e.t, d: e.d, p: e.p, midi: e.midi, held: 0, hit: false, miss: false, lane: 0 })) : chart.notes;
+    // Voice Box notes carry a syllable to sing, and the long ones glide up or down to a second pitch.
+    const SYL = ['la', 'oh', 'hey', 'yeah', 'woo', 'na', 'ooh', 'ay'], vbeat = 60 / level.bpm;
+    const notes = vocals ? song.full.vox.map((e, i) => { const glide = e.d >= vbeat * 1.9 && rand() < 0.65, up = e.p < 0.5 ? 1 : rand() < 0.5 ? 1 : -1, p2 = glide ? clamp(e.p + up * (0.18 + rand() * 0.14), 0.06, 0.94) : null; return { t: e.t, d: e.d, p: e.p, p2: p2 !== null && Math.abs(p2 - e.p) > 0.1 ? p2 : null, midi: e.midi, syl: SYL[(i * 3 + Math.floor(rand() * 3)) % SYL.length], held: 0, hit: false, miss: false, lane: 0 }; }) : chart.notes;
+    // Ad-lib stars float in the gaps between phrases: slide to one as it crosses the line for bonus points.
+    const stars = []; if (vocals) for (let i = 0; i < notes.length - 1; i++) { const a = notes[i], b = notes[i + 1], gap = b.t - (a.t + a.d); if (gap >= vbeat * 0.9) stars.push({ t: a.t + a.d + gap / 2, p: clamp(a.p + (rand() - 0.5) * 0.7, 0.1, 0.9), got: false }); }
     // What plays by itself: everything except the part you are playing.
     const autoDefs = { pad: { list: song.auto.pad, kind: 'pad', vol: 1 }, arp: { list: song.auto.arp, kind: 'arp', vol: 0.8 } };
     const addAuto = (name, list, fn) => { autoDefs[name] = { list: list.map(fn), kind: null, vol: 1 }; };
@@ -148,7 +152,7 @@ export default {
     if (chart?.dropped.length) autoDefs.spill = { list: chart.dropped, kind: null, vol: 1 };
     for (const a of Object.values(autoDefs)) { a.i = 0; a.j = 0; }
     const g = base({
-      level, song, notes, kit, n, vocals, autoDefs, health: 0.6, failed: false, savedAt: -9, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, t0: null, holds: new Map(), sync: Math.max(-0.3, Math.min(0.4, (store.syncMs() ?? Math.round(Math.min(0.25, outputLatency()) * 1000)) / 1000)), flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
+      level, song, notes, stars, adlibs: 0, kit, n, vocals, autoDefs, health: 0.6, failed: false, savedAt: -9, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, t0: null, holds: new Map(), sync: Math.max(-0.3, Math.min(0.4, (store.syncMs() ?? Math.round(Math.min(0.25, outputLatency()) * 1000)) / 1000)), flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
       // tt is the song time you see and are judged on; ta is the audio's. They differ by the sound sync, for speakers that lag (Bluetooth, TVs).
       tt() { return this.now - LEAD - this.sync; },
       ta() { return this.now - LEAD; },
@@ -224,14 +228,17 @@ export default {
         else for (const nt of this.notes) if (!nt.hit && !nt.miss && tt - nt.t > 0.16) { nt.miss = true; this.misses++; if (this.combo >= 4) { this.sfx('buzz'); this.voice('flub', 0, 0, 0.12, 0.6); } this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.09); }
         if (!this.finished && tt > this.song.length + 1.2) { const done = this.notes.filter(x => x.hit).length, total = Math.max(1, this.notes.length), acc = done / total, full = done === total, bonus = Math.round(acc * acc * 10 * total + (full ? 5 * total : 0)); this.gain(bonus, full ? `FULL COMBO! +${bonus}` : `Encore! +${bonus}`, GREAT); this.sfx('win'); this.end(true); this.outro = 0.9; }
       },
+      // The pitch a vocal note is asking for at song time tt: flat, or sliding to its second pitch.
+      pitchAt(nt, tt) { if (nt.p2 == null) return nt.p; const u = clamp(((tt - nt.t) / nt.d - 0.25) / 0.6, 0, 1); return nt.p + (nt.p2 - nt.p) * u * u * (3 - 2 * u); },
       vocalStep(dt, t, tt) {
         this.trail.push([t, this.pc]); while (this.trail.length && t - this.trail[0][0] > 1.4) this.trail.shift();
         let active = null; for (const nt of this.notes) if (!nt.hit && !nt.miss && tt >= nt.t && tt <= nt.t + nt.d) { active = nt; break; }
         this.activeNote = active;
         if (active) {
-          const on = Math.abs(this.pc - active.p) < 0.1;
-          if (on) { active.held += dt; this.score += Math.round(15 * dt * this.mult * (this.odUntil > t ? 2 : 1)); this.od = this.odUntil > t ? this.od : Math.min(1, this.od + dt * 0.06); this.sung = t; if (t - this.singAt > 0.17) { this.singAt = t; this.voice('vox', midi(active.midi), 0, 0.28, 1); this.anim.vox = tt; } }
+          const want = this.pitchAt(active, tt), on = Math.abs(this.pc - want) < 0.085;
+          if (on) { active.held += dt; this.score += Math.round(15 * dt * this.mult * (this.odUntil > t ? 2 : 1)); this.od = this.odUntil > t ? this.od : Math.min(1, this.od + dt * 0.06); this.sung = t; if (t - this.singAt > 0.17) { this.singAt = t; this.voice('vox', midi(active.midi + (want - active.p) * 22), 0, 0.28, 1); this.anim.vox = tt; } }
         }
+        for (const s of this.stars) if (!s.got && Math.abs(tt - s.t) < 0.1 && Math.abs(this.pc - s.p) < 0.13) { s.got = true; this.adlibs++; const pts = 25 * this.mult * (this.odUntil > t ? 2 : 1); this.score += pts; this.judge = `AD-LIB! +${pts}`; this.judgeAt = t; this.heal(0.03); this.sfx('coin'); this.voice('arp', midi(81 + Math.floor(s.p * 12)), 0, 0.25, 1); this.fx?.burst(t, PLAYHEAD, lerp(485, 240, s.p), ['#ffd45c', '#ffffff', '#e0508a'], { n: 14, speed: 170 }); }
         for (const nt of this.notes) if (!nt.hit && !nt.miss && tt > nt.t + nt.d) { if (nt.held / nt.d >= 0.65) { nt.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 4)); this.perfects++; this.heal(0.06); this.judge = nt.held / nt.d > 0.9 ? 'PERFECT' : 'GOOD'; this.judgeAt = t; } else { nt.miss = true; this.misses++; this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.12); } }
       },
       draw(c) { scene(c, this, level); },
@@ -315,8 +322,8 @@ function scene(c, g, level) {
     c.strokeStyle = hot ? '#ffd45c' : 'rgba(255,250,240,.5)'; c.lineWidth = hot ? 2.5 : 1.5; c.strokeRect(60, 52, 240, 12);
     words(c, 'CROWD', 31, 62, 10, '#fffaf0', '#0c0a1c'); if (hot) words(c, 'SAFE', 331, 62, 10, '#ffd45c', '#0c0a1c'); }
   if (t - g.savedAt < 1.2) { c.globalAlpha = clamp(1.2 - (t - g.savedAt), 0, 1); words(c, 'SAVED!', 180, 120, 30, '#ffd45c', '#0c0a1c'); c.globalAlpha = 1; }
-  if (g.combo >= 3) words(c, String(g.combo), 180, 262, 44, 'rgba(255,250,240,.28)');
-  if (t - g.judgeAt < 0.45) { c.globalAlpha = clamp(1 - (t - g.judgeAt) / 0.45, 0, 1); words(c, g.judge, 180, 330, 24, g.judge === 'PERFECT' ? '#ffd45c' : g.judge === 'GOOD' ? '#7ae0a4' : '#ff7a6a', '#0c0a1c'); c.globalAlpha = 1; }
+  streak(c, g, t);
+  if (t - g.judgeAt < 0.45) { c.globalAlpha = clamp(1 - (t - g.judgeAt) / 0.45, 0, 1); words(c, g.judge, 180, 330, 24, /PERFECT|AD-LIB/.test(g.judge) ? '#ffd45c' : g.judge === 'GOOD' ? '#7ae0a4' : '#ff7a6a', '#0c0a1c'); c.globalAlpha = 1; }
   words(c, level.name, 100, 40, 14, '#fffaf0', '#0c0a1c'); words(c, ROLES[level.mode], 300, 40, 14, '#ffd45c', '#0c0a1c');
   if (tt < -0.3) words(c, 'Get ready...', 180, 300, 26, '#fffaf0', '#0c0a1c');
 }
@@ -359,15 +366,49 @@ function vocalView(c, g, level, tt) {
   for (let k = first; k < first + 10; k++) { const x = PLAYHEAD + (k * g.song.beat - tt) * PX; if (x < 0 || x > W) continue; c.strokeStyle = k % 4 === 0 ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.1)'; c.lineWidth = k % 4 === 0 ? 2 : 1; c.beginPath(); c.moveTo(x, 200); c.lineTo(x, 500); c.stroke(); }
   for (const nt of g.notes) {
     const x0 = PLAYHEAD + (nt.t - tt) * PX, x1 = x0 + nt.d * PX; if (x1 < -10 || x0 > W + 10) continue;
-    const y = yOf(nt.p), on = tt >= nt.t && tt <= nt.t + nt.d, col = nt.hit ? '#7ae0a4' : nt.miss ? '#6a5a78' : '#e0508a';
-    poly(c, shade(col, -0.2), [[x0, y - 12], [x1, y - 12], [x1, y + 12], [x0, y + 12]]); poly(c, col, [[x0, y - 12], [x1, y - 12], [x1, y - 3], [x0, y - 3]]);
-    gem(c, col, x0, y, 12, 12, { sides: 8, depth: 0.25 }); gem(c, col, x1, y, 12, 12, { sides: 8, depth: 0.25 });
-    if (on && !nt.miss) { c.globalAlpha = 0.3 + 0.2 * Math.sin(g.now * 14); poly(c, '#ffffff', [[Math.max(x0, PLAYHEAD - 2), y - 12], [Math.min(x1, W), y - 12], [Math.min(x1, W), y + 12], [Math.max(x0, PLAYHEAD - 2), y + 12]]); c.globalAlpha = 1; }
+    const y = yOf(nt.p), y2 = yOf(nt.p2 ?? nt.p), on = tt >= nt.t && tt <= nt.t + nt.d, col = nt.hit ? '#7ae0a4' : nt.miss ? '#6a5a78' : '#e0508a';
+    const path = () => { c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + (x1 - x0) * 0.25, y); c.lineTo(x0 + (x1 - x0) * 0.85, y2); c.lineTo(x1, y2); };
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.strokeStyle = shade(col, -0.2); c.lineWidth = 25; path(); c.stroke();
+    c.strokeStyle = col; c.lineWidth = 17; path(); c.stroke();
+    c.strokeStyle = shade(col, 0.25); c.lineWidth = 5; c.save(); c.translate(0, -4); path(); c.stroke(); c.restore();
+    if (on && !nt.miss) { c.globalAlpha = 0.3 + 0.2 * Math.sin(g.now * 14); c.strokeStyle = '#ffffff'; c.lineWidth = 17; path(); c.stroke(); c.globalAlpha = 1; }
+    if (nt.p2 != null && !nt.hit && !nt.miss) { const ax = x0 + (x1 - x0) * 0.55, ay = (y + y2) / 2, dir = y2 < y ? -1 : 1; c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.moveTo(ax - 5, ay - 5 * dir); c.lineTo(ax + 5, ay - 5 * dir); c.lineTo(ax, ay + 6 * dir); c.closePath(); c.fill(); }
+    c.lineCap = 'butt';
+    if (x1 - x0 > 22 && x0 < W - 10) words(c, nt.syl, Math.max(x0 + 14, Math.min((x0 + x1) / 2, W - 20)), Math.min(y, y2) - 24, on ? 15 : 12, on ? '#ffd45c' : nt.hit ? '#7ae0a4' : '#fffaf0', '#0c0a1c');
+  }
+  // Ad-lib stars.
+  for (const s of g.stars) {
+    if (s.got) continue; const x = PLAYHEAD + (s.t - tt) * PX, y = yOf(s.p); if (x < -12 || x > W + 12) continue;
+    const missed = tt > s.t + 0.12, r1 = 12 + 2 * Math.sin(g.now * 8), pts = []; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + g.now * 0.8, rr = k % 2 ? 4.5 : r1; pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+    c.globalAlpha = missed ? 0.25 : 1; poly(c, missed ? '#6a5a78' : '#ffd45c', pts); gem(c, missed ? '#6a5a78' : '#ffffff', x, y, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1;
   }
   // Your voice: a glowing orb with a trail.
   c.lineWidth = 5; c.lineCap = 'round'; c.strokeStyle = 'rgba(255,212,92,.5)'; c.beginPath(); g.trail.forEach(([tm, p], i) => { const x = PLAYHEAD - (g.now - tm) * PX * 0.6, y = yOf(p); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
-  const on = g.activeNote && Math.abs(g.pc - g.activeNote.p) < 0.1, y = yOf(g.pc);
+  const on = g.activeNote && Math.abs(g.pc - g.pitchAt(g.activeNote, tt)) < 0.085, y = yOf(g.pc);
   c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.moveTo(PLAYHEAD, 200); c.lineTo(PLAYHEAD, 500); c.stroke();
   gem(c, on ? '#7ae0a4' : '#ffd45c', PLAYHEAD, y, on ? 17 : 13, on ? 17 : 13, { sides: 12, depth: 0.3 }); gem(c, '#ffffff', PLAYHEAD - 4, y - 4, 4, 4, { sides: 6, depth: 0 });
-  if (g.now < 8) words(c, 'Slide up and down to follow the pitch bars', 180, 505, 13, '#fffaf0', '#0c0a1c');
+  // The robot sings the syllable.
+  if (g.activeNote && g.now - (g.sung ?? -9) < 0.3) words(c, `${g.activeNote.syl}!`, 124, 108, 15 + 5 * clamp(1 - (g.now - g.sung) / 0.3, 0, 1), '#ffd45c', '#0c0a1c');
+  if (g.now < 8) words(c, 'Follow the bars, slide with the arrows, grab the stars', 180, 505, 13, '#fffaf0', '#0c0a1c');
+}
+
+// The streak badge under the crowd meter: the run of hits in a row, the score multiplier it has earned, and how far to the next one.
+function streak(c, g, t) {
+  if (g.combo !== g.scSeen) { if (g.combo === 0 && g.scSeen >= 8) { g.scLost = g.scSeen; g.scLostAt = t; } g.scSeen = g.combo; g.scAt = t; }
+  if (g.scLost && t - g.scLostAt < 1.1) { c.globalAlpha = clamp(1.1 - (t - g.scLostAt), 0, 1); words(c, `${g.scLost} streak lost`, 180, 94, 15, '#ff7a6a', '#0c0a1c'); c.globalAlpha = 1; }
+  if (g.combo < 2) return;
+  const od = g.odUntil > t, step = g.vocals ? 4 : 10, mult = g.mult * (od ? 2 : 1), lvl = Math.min(3, g.mult - 1), cols = ['#fffaf0', '#7ae0a4', '#ffd45c', '#ff7ac8'], col = od ? '#ffd45c' : cols[lvl];
+  const pop = clamp(1 - (t - g.scAt) / 0.28, 0, 1), prog = g.mult >= 4 ? 1 : (g.combo % step) / step;
+  const x0 = 100, x1 = 260, y0 = 70, y1 = 110;
+  // A ring spreads out each time the multiplier steps up.
+  if (g.combo % step === 0 && g.mult > 1 && t - g.scAt < 0.6) { c.globalAlpha = clamp(1 - (t - g.scAt) / 0.6, 0, 1) * 0.8; c.strokeStyle = col; c.lineWidth = 3; c.strokeRect(x0 - (t - g.scAt) * 60, y0 - (t - g.scAt) * 30, x1 - x0 + (t - g.scAt) * 120, y1 - y0 + (t - g.scAt) * 60); c.globalAlpha = 1; }
+  poly(c, 'rgba(12,10,28,.78)', [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+  c.strokeStyle = col; c.lineWidth = 2; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  words(c, 'STREAK', 138, y0 + 8, 8, 'rgba(255,250,240,.75)');
+  words(c, String(g.combo), 138, y0 + 25, 20 + 6 * pop, col, '#0c0a1c');
+  words(c, od ? 'ROCKING' : g.mult >= 4 ? 'MAX' : 'NEXT x' + (g.mult + 1), 224, y0 + 8, 8, 'rgba(255,250,240,.75)');
+  words(c, `x${mult}`, 224, y0 + 25, 20 + 5 * pop, col, '#0c0a1c');
+  // Progress to the next multiplier.
+  c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x0 + 6, y1 - 7, x1 - x0 - 12, 4); c.fillStyle = col; c.globalAlpha = g.mult >= 4 ? 0.6 + 0.4 * Math.sin(t * 10) : 1; c.fillRect(x0 + 6, y1 - 7, (x1 - x0 - 12) * prog, 4); c.globalAlpha = 1;
 }

@@ -287,7 +287,7 @@ export default {
         // Your teammates: two cover the receivers, one plays deep, one rushes the passer. On a run they all pursue.
         mates.forEach((m, mi) => {
           let tx, ty, msp = 104;
-          if (c.has) { tx = c.x + (c.vx || 0) * 0.4; ty = c.y - 30; msp = 112; }
+          if (c.has) { const dc = Math.hypot(c.x - m.x, c.y - m.y), lead = dc < 28 ? 0 : Math.min(0.7, dc / 112 * 0.6); tx = c.x + (c.vx || 0) * lead; ty = c.y - 98 * lead; msp = 112; }
           else if (dp.kind === 'pass' && mi === 3) { tx = dp.thrown ? dp.ball.tx : qb.x; ty = dp.thrown ? dp.ball.ty : qb.y; msp = 92; }
           else if (dp.kind === 'pass') { const r = dp.recs[mi === 2 ? (dp.recs[0].y < dp.recs[1].y ? 0 : 1) : mi]; tx = r.x; ty = r.y - (mi === 2 ? 34 : 14) - dp.lag[mi]; msp = 100; }
           else { tx = qb.x; ty = qb.y; }
@@ -320,11 +320,11 @@ export default {
         if (c.has) {
           // The ball carrier runs for the goal, weaving around anybody in front of him.
           const rs = (98 + (level.chase + 10 - 100) * 0.55) * (c.stumble > t ? 0.35 : 1) * (c.grabAt != null ? 0.5 : 1) * (c.boostUntil > t ? 1.3 : 1); let rx = clamp((180 + Math.sin(age * 1.7) * 70 - c.x) * 0.05, -1, 1) * 40;
-          for (const d of defenders) { const dx = c.x - d.x, dy = c.y - d.y, dd = Math.hypot(dx, dy); if (dd < 62 && d.y < c.y + 8) rx += (dx >= 0 ? 1 : -1) * (62 - dd) * 0.7; }
+          for (const d of defenders) { const dx = c.x - d.x, dy = c.y - d.y, dd = Math.hypot(dx, dy); if (dd < 50 && dd > 22 && d.y < c.y + 8) rx += (dx >= 0 ? 1 : -1) * (50 - dd) * 0.45; }
           c.vx += (clamp(rx, -80, 80) - c.vx) * Math.min(1, dt * 5); c.x = clamp(c.x + c.vx * dt, 12, W - 12); c.y -= rs * dt * (1 - Math.min(0.3, Math.abs(c.vx) / 95 * 0.3)); c.run += rs * dt / 12;
           if (c.y <= 0) { dp.result = { kind: 'td' }; this.sfx('crash'); return this.endDef(t); }
           // A touch is a grab, not a tackle: he slows down, and two grabbers finish it faster. A strong runner can still break the first one.
-          const hold = c.grabAt != null ? 8 : 0, grabbers = defenders.filter(d => Math.hypot(d.x - c.x, d.y - c.y) < (d === me ? reach : 12) + hold);
+          const hold = c.grabAt != null ? 8 : 0, grabbers = defenders.filter(d => Math.hypot(d.x - c.x, d.y - c.y) < (d === me ? reach : 15) + hold);
           if (grabbers.length) {
             c.loose = 0; if (c.grabAt == null) { c.grabAt = t; this.sfx('thud'); }
             if (t - c.grabAt > (grabbers.length > 1 ? 0.15 : 0.3)) {
