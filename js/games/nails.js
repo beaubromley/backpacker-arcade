@@ -158,7 +158,7 @@ export default {
         if (s === 'shape') {
           if (rough[i] > 0 && Math.abs(lx) < f.hw + 14 && ly > -f.hl - 14 && ly < -f.hl + f.hw * 1.8) { rough[i] = Math.max(0, rough[i] - moved * 0.012); if (moved > 1.5 && this.now - this.snipAt > 0.09) { this.snipAt = this.now; this.sfx('brush'); } }
         } else if (s === 'color') {
-          const col = this.colorPick, Rw = 9 / V.z, RB = fresh ? 0 : Rw; let painted = 0;
+          const col = this.colorPick, Rw = 14 / V.z, RB = fresh ? 0 : Rw; let painted = 0;
           for (const k of live[i]) { const [cx, cy] = cellPos(i, k); if (Math.hypot(cx - wx, cy - wy) < RB) { if (cells[i][k] !== col) painted++; cells[i][k] = col; } }
           if (!inNail(i, wx, wy) && nearNail(i, wx, wy, Rw + 3) && this.now - this.smudgeAt > 0.35) { this.smudgeAt = this.now; this.smudgeN++; this.smudges.push({ x: wx, y: wy, col, r: 4 + rand() * 3 }); this.say('Smudge!', BAD); this.sfx('hit'); }
           if (painted && this.now - this.snipAt > 0.1) { this.snipAt = this.now; this.sfx('dye'); }
@@ -175,7 +175,7 @@ export default {
         if (!this.final && !this.busy()) {
           const s = steps[this.stepI], i = this.cur;
           if (s === 'shape' && rough[i] < 0.06) { rough[i] = 0; this.advance(); }
-          else if (s === 'color' && cover(i) >= 0.9) this.advance();
+          else if (s === 'color' && cover(i) >= 0.97) this.advance();
           else if (s === 'shine' && shine[i] >= 0.9) this.advance();
         }
         if (!this.final && this.tick % 6 === 0) this.score = this.calc();
@@ -278,7 +278,7 @@ function scene(c, g, level) {
     poly(c, 'rgba(80,30,60,.85)', [[16, 80], [344, 80], [344, 122], [16, 122]]);
     if (s === 'dry') gem(c, '#8f6bff', 42, 101, 14, 11, { sides: 10, depth: 0.3 }); else { c.save(); c.translate(42, 118); c.scale(0.3, 0.3); drawTool(c, TOOLOF[s], 0, false, col); c.restore(); }
     words(c, TXT[s][0], 205, 98, 16, '#fffaf0'); words(c, TXT[s][1], 205, 114, 10, '#f6dce8');
-    const prog = s === 'shape' ? 1 - g.rough[g.cur] : s === 'color' ? g.measureNail(g.cur) / 0.9 : s === 'shine' ? g.shine[g.cur] / 0.9 : null;
+    const prog = s === 'shape' ? 1 - g.rough[g.cur] : s === 'color' ? g.measureNail(g.cur) / 0.97 : s === 'shine' ? g.shine[g.cur] / 0.9 : null;
     if (prog !== null) { c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(16, 126, 328, 5); c.fillStyle = '#ffd45c'; c.fillRect(16, 126, 328 * clamp(prog, 0, 1), 5); }
     // The controls for this step sit along the bottom.
     poly(c, 'rgba(60,20,45,.92)', [[0, BAR_Y - 52], [W, BAR_Y - 52], [W, H], [0, H]]);
@@ -295,9 +295,8 @@ function scene(c, g, level) {
     if (s === 'shape') words(c, 'Swipe the file across the tip', 180, 480, 13, '#f6dce8');
     // The tool in your hand.
     if (s === 'shape' || s === 'color' || s === 'shine') {
-      const { x, y } = g.pos, R = s === 'color' ? 9 : s === 'shape' ? 12 : 15;
+      const { x, y } = g.pos;
       c.save(); c.translate(x, y); drawTool(c, TOOLOF[s], t, g.using, g.colorPick ?? '#e0508a'); c.restore();
-      c.lineWidth = 1.6; c.strokeStyle = g.using ? '#ffd45c' : 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
     }
     if (g.heldGem) { const hs = g.gemSize * g.view.z; gem(c, g.heldGem.col, g.pos.x, g.pos.y, hs, hs, { sides: 6, depth: 0.4 }); }
     if (t - g.hintAt < 1.6) words(c, g.hint, 180, 150, 15, '#fffaf0', '#8a2f5a');
