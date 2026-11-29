@@ -71,10 +71,10 @@ function playerNotes(level, song, rand) {
     for (let bar = 0; bar < level.bars; bar++) {
       if (!isSolo(bar)) continue;
       const w0 = bar * 4 * song.beat, w1 = (bar + 1) * 4 * song.beat, root = prog[bar % 4][0];
-      for (let i = out.length - 1; i >= 0; i--) if (out[i].t >= w0 - 0.2 && out[i].t < w1 + 0.15) out.splice(i, 1);
+      for (let i = out.length - 1; i >= 0; i--) if (out[i].t >= w0 - 0.3 && out[i].t < w1 + 0.3) out.splice(i, 1);
       for (let i = 0; i < count; i++) {
-        out.push({ t: w0 + i * step * song.beat, lane, kind: 'guitar', freq: midi(root + 12 + PENT[lane]), len: Math.max(0.12, step * song.beat * 0.9), hit: false, miss: false });
-        const prev = lane; if (rand() < 0.14) dir = -dir; lane += dir * (rand() < 0.18 ? 2 : 1);
+        out.push({ t: w0 + i * step * song.beat, lane, kind: 'guitar', freq: midi(root + 12 + PENT[lane]), len: Math.max(0.12, step * song.beat * 0.9), solo: true, hit: false, miss: false });
+        const prev = lane; if (rand() < 0.14) dir = -dir; lane += dir;
         if (lane > 4) { lane = 8 - lane; dir = -1; } if (lane < 0) { lane = -lane; dir = 1; }
         if (lane === prev) lane = prev < 4 ? prev + 1 : prev - 1;
         lane = Math.max(0, Math.min(4, lane));
@@ -109,7 +109,7 @@ function playerNotes(level, song, rand) {
   if (level.mode === 'guitar' || level.mode === 'bass') {
     let chain = [];
     const flush = () => { if (chain.length >= 4) chain.forEach((nt, i) => { nt.slide = i ? 'link' : 'start'; nt.prev = chain[i - 1] ?? null; }); chain = []; };
-    for (const nt of kept) { const last = chain[chain.length - 1]; if (last && Math.abs(nt.lane - last.lane) === 1 && nt.t - last.t <= 0.26 && nt.t - last.t > 0.04) chain.push(nt); else { flush(); chain = [nt]; } }
+    for (const nt of kept) { const last = chain[chain.length - 1]; if (last && Math.abs(nt.lane - last.lane) === 1 && nt.t - last.t <= 0.26 && nt.t - last.t > 0.04 && (!level.solo || (nt.solo && last.solo))) chain.push(nt); else { flush(); chain = [nt]; } }
     flush();
   }
   return { notes: kept, dropped };
@@ -129,7 +129,7 @@ export default {
     { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [4700, 8300, 12000] },
     { name: 'Turbo Beat', mode: 'drums', bpm: 116, bars: 28, density: 0.65, groove: 1, prog: 2, seed: 3, stars: [4300, 7700, 11200] },
     { name: 'Solo Spotlight', mode: 'guitar', bpm: 126, bars: 28, density: 0.8, groove: 1, prog: 2, seed: 4, solo: { from: 2, period: 4, len: 2, step: 0.5 }, stars: [3100, 5600, 8000] },
-    { name: 'Shred Alley', mode: 'guitar', bpm: 150, bars: 34, density: 0.9, groove: 4, prog: 3, seed: 5, solo: { from: 1, period: 4, len: 3, step: 0.25 }, stars: [9300, 16700, 24000] },
+    { name: 'Shred Alley', mode: 'guitar', bpm: 150, bars: 34, density: 0.9, groove: 4, prog: 3, seed: 5, solo: { from: 1, period: 4, len: 3, step: 0.5 }, stars: [4600, 8200, 11700] },
     { name: 'Overdrive Finale', mode: 'band', bpm: 164, bars: 40, density: 0.85, groove: 3, prog: 3, seed: 6, stars: [9000, 16000, 23000] },
   ].map(l => ({ ...l, seconds: Math.ceil(LEAD + l.bars * 4 * 60 / l.bpm + 1.8) })),
   make(level, rand) {
@@ -175,8 +175,8 @@ export default {
       up(x, y, from, id) { this.holds.delete(id); },
       hover(x, y) { if (vocals && !this.touch) this.setPitch(y); },
       // The next linked note in this lane, if the one before it was played and it is about due.
-      linkNear(lane, win) { const tt = this.tt(); for (const nt of this.notes) { if (nt.hit || nt.miss || nt.lane !== lane || nt.slide !== 'link' || !nt.prev?.hit) continue; if (Math.abs(nt.t - tt) < win) return nt; if (nt.t - tt > 0.3) break; } return null; },
-      slideInto(lane) { const nt = this.linkNear(lane, 0.16); this.flash[lane] = this.now; if (nt) this.hit(nt, Math.abs(nt.t - this.tt()), 'slide'); },
+      linkNear(lane, early, late = early) { const tt = this.tt(); for (const nt of this.notes) { if (nt.hit || nt.miss || nt.lane !== lane || nt.slide !== 'link' || !nt.prev?.hit) continue; if (nt.t - tt < early && tt - nt.t < late) return nt; if (nt.t - tt > 0.5) break; } return null; },
+      slideInto(lane) { const nt = this.linkNear(lane, 0.32, 0.22); this.flash[lane] = this.now; if (nt) this.hit(nt, Math.abs(nt.t - this.tt()), 'slide'); },
       setPitch(y) { this.pc = clamp(1 - (y - 235) / 250, 0, 1); },
       key(code, on) {
         if (!on) return;
@@ -223,9 +223,9 @@ export default {
         }
         if (this.odUntil > t) this.od = Math.max(0, (this.odUntil - t) / 8); else if (this.od >= 1) this.overdrive();
         // A finger resting in a lane plays the next linked note as it comes by: that is the hammer-on.
-        if (!vocals) for (const h of this.holds.values()) { const nt = this.linkNear(h.lane, 0.07); if (nt) this.hit(nt, Math.abs(nt.t - tt), 'slide'); }
+        if (!vocals) for (const h of this.holds.values()) { const nt = this.linkNear(h.lane, 0.2, 0.12); if (nt) this.hit(nt, Math.abs(nt.t - tt), 'slide'); }
         if (vocals) this.vocalStep(dt, t, tt);
-        else for (const nt of this.notes) if (!nt.hit && !nt.miss && tt - nt.t > 0.16) { nt.miss = true; this.misses++; if (this.combo >= 4) { this.sfx('buzz'); this.voice('flub', 0, 0, 0.12, 0.6); } this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.09); }
+        else for (const nt of this.notes) if (!nt.hit && !nt.miss && tt - nt.t > (nt.slide === 'link' ? 0.24 : 0.16)) { nt.miss = true; this.misses++; if (this.combo >= 4) { this.sfx('buzz'); this.voice('flub', 0, 0, 0.12, 0.6); } this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.09); }
         if (!this.finished && tt > this.song.length + 1.2) { const done = this.notes.filter(x => x.hit).length, total = Math.max(1, this.notes.length), acc = done / total, full = done === total, bonus = Math.round(acc * acc * 10 * total + (full ? 5 * total : 0)); this.gain(bonus, full ? `FULL COMBO! +${bonus}` : `Encore! +${bonus}`, GREAT); this.sfx('win'); this.end(true); this.outro = 0.9; }
       },
       // The pitch a vocal note is asking for at song time tt: flat, or sliding to its second pitch.
