@@ -12,8 +12,8 @@ const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 export default {
   id: 'glider', title: 'Sky Glider', tag: 'Action', color: '#1f5f9e', deep: true, wide: true, tapKey: false, previewTime: 1.2,
   blurb: 'Fly a plane over ten real cities in 3D. Loop through the rings past famous sights and grab coins.',
-  how: 'Drag anywhere like a joystick: left and right to turn, up to dive, down to climb. Hold the BOOST button for speed, or the BRAKE button to slow down and turn much tighter. Fly through the gold ring and follow the arrow to the next one.',
-  keys: 'Arrow keys or WASD to steer (up dives, down climbs), Space or X to boost, Shift or Z to brake.',
+  how: 'Drag anywhere like a joystick: left and right to turn, up to climb, down to dive. Hold the BOOST button for speed, or the BRAKE button to slow down and turn much tighter. Fly through the gold ring and follow the arrow to the next one.',
+  keys: 'Arrow keys or WASD to steer (up climbs, down dives), Space or X to boost, Shift or Z to brake.',
   levels: PLACES.map((p, i) => ({ name: p.name, place: p.id, blurb: p.blurb, seconds: p.seconds, stars: p.stars ?? [1000, 1700, 2300] })),
   upgrades: [
     { id: 'engine', name: 'Engine', desc: 'A faster cruising speed.', max: 5, cost: l => [25, 55, 95, 150, 230][l] },
@@ -48,8 +48,8 @@ export default {
       axes() {
         if (this.ai) return { brake: false, ...this.ai };
         const k = this.keys; let ax = 0, ay = 0;
-        if (this.stick) { ax = clamp((this.stick.x - this.stick.x0) / STICK, -1, 1); ay = clamp((this.stick.y - this.stick.y0) / STICK, -1, 1); }
-        if (k.has('ArrowLeft') || k.has('KeyA')) ax -= 1; if (k.has('ArrowRight') || k.has('KeyD')) ax += 1; if (k.has('ArrowUp') || k.has('KeyW')) ay -= 1; if (k.has('ArrowDown') || k.has('KeyS')) ay += 1;
+        if (this.stick) { ax = clamp((this.stick.x - this.stick.x0) / STICK, -1, 1); ay = clamp((this.stick.y0 - this.stick.y) / STICK, -1, 1); }
+        if (k.has('ArrowLeft') || k.has('KeyA')) ax -= 1; if (k.has('ArrowRight') || k.has('KeyD')) ax += 1; if (k.has('ArrowUp') || k.has('KeyW')) ay += 1; if (k.has('ArrowDown') || k.has('KeyS')) ay -= 1;
         return { ax: clamp(ax, -1, 1), ay: clamp(ay, -1, 1), boost: this.boostId !== null || k.has('Space') || k.has('KeyX'), brake: this.ai ? false : this.brakeId !== null || k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyZ') };
       },
       down(x, y, id) {
