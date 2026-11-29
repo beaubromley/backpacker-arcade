@@ -30,5 +30,6 @@ for (const [def, bot] of [[nails, nailBot], [cakes, cakeBot]]) for (let i = 0; i
   const lv = def.levels[i], jobs = Object.keys(lv.jobs);
   const r = simulate(def, i, { seconds: 100, bot(g) { if (g.__d) return; g.__d = true; bot(g, lv); tick(g, 0.3); g.end(true); } }), g = r.g;
   const m = Object.fromEntries(jobs.map(j => [j, g.measure(j).toFixed(2)])), idle = simulate(def, i, { seconds: 5, bot() {} });
+  if (process.env.SMUDGE && g.smudges?.length) console.log('  smudges at', g.smudges.map(s => s.x.toFixed(0) + ',' + s.y.toFixed(0)).join(' '));
   console.log(`${def.id} ${lv.name.padEnd(16)} bot ${String(g.score).padStart(4)} smudges ${g.smudgeN ?? g.splatN} jobs ${JSON.stringify(m)} idle ${idle.g.score} stars ${lv.stars}`);
 }

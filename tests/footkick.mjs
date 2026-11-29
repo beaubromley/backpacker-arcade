@@ -20,9 +20,25 @@ let bad = 0; const check = (ok, msg) => { console.log(ok ? 'ok  ' : 'FAIL', msg)
 {
   const g = fresh(); g.phase = 'run'; g.runner = { x: 180, y: 880, vx: 0, spin: 0, arm: 0, react: 0, run: 0 }; g.dirOvr = 0; g.def = [];
   run(g, 0.4); check(g.mine === 6 && g.tds === 1, `a touchdown is 6 (mine ${g.mine})`);
-  run(g, 1.6); check(g.phase === 'kick' && g.kick.kind === 'xp', 'the extra point kick comes next');
+  run(g, 1.6); check(g.phase === 'conv', 'after a touchdown you choose the extra point or two');
+  g.convert('kick'); check(g.phase === 'kick' && g.kick.kind === 'xp', 'kicking starts the extra point');
   run(g, 3, g => { if (g.kick.result === null && Math.abs(g.kickPos(g.now) - g.kick.cz) < 3) g.kickTap(); });
   check(g.mine === 7 && g.xps === 1, `a good extra point makes it 7 (mine ${g.mine})`);
+}
+// Fourth down always offers a punt; the field goal is there only in range; a punt hands them the ball where it lands.
+{
+  const g = fresh(); g.los = 300; g.dn = 4; g.gain = 390; g.phase = 'huddle'; g.phaseAt = g.now;
+  run(g, 1.2); check(g.phase === 'choice' && g.choiceOpts().join() === 'go,punt', `4th down far out: go for it or punt (${g.choiceOpts()})`);
+  g.choose('punt'); check(g.phase === 'dead' && g.after === 'defense' && g.startPos > 0, `a punt turns it over (they start at ${g.startPos})`);
+  run(g, 1.6); check(g.od && g.od.pos === g.startPos || g.od.pos > 0, 'the other team drives from the punt');
+  const h = fresh(); h.los = 800; h.dn = 4; h.phase = 'huddle'; h.phaseAt = h.now; run(h, 1.2); check(h.choiceOpts().join() === 'go,punt,fg', 'in range: go, punt or field goal');
+}
+// Two point try: from the three, a touchdown is two points, anything else is nothing.
+{
+  const g = fresh(); g.phase = 'conv'; g.phaseAt = g.now; g.convert('two'); check(g.twoPt && g.phase === 'huddle' && g.los === 873, 'going for two sets up at the three');
+  g.phase = 'run'; g.runner = { x: 180, y: 890, vx: 0, spin: 0, arm: 0, react: 0, run: 0 }; g.dirOvr = 0; g.def = []; run(g, 0.4);
+  check(g.mine === 2 && !g.twoPt, `a successful two point try is 2 (mine ${g.mine})`);
+  const h = fresh(); h.phase = 'conv'; h.phaseAt = h.now; h.convert('two'); h.endPlay('Incomplete', 0, undefined); check(h.mine === 0 && h.after === 'defense', 'a failed two point try is zero');
 }
 // Defense: standing at the ball is an interception, being a little off is a knockdown, and they have their own score.
 const defend = (offset, mateOnBall = false, clear = false) => {
@@ -34,8 +50,8 @@ const defend = (offset, mateOnBall = false, clear = false) => {
   return { got, g };
 };
 const near = defend(0), inCircle = defend(15, false, true), shared = defend(15, true), outside = defend(60);
-check(near.got === 'int' && near.g.myInts === 1 && near.g.myKnocks === 0, `on the ball: interception (${near.got})`);
-check(inCircle.got === 'int', `in the circle and closest to the middle: interception (${inCircle.got})`);
+check(near.got === 'int' || near.got === 'knock', `on the ball: it is a jump ball, a pick or a bounce (${near.got})`);
+check(inCircle.got === 'int' || inCircle.got === 'knock' || inCircle.got === null, `in the circle: a pick, a bounce or their catch (${inCircle.got})`);
 check(shared.got === 'knock' && shared.g.myKnocks === 1 && shared.g.myInts === 0, `in the circle but a teammate is closer: knockdown, counted apart from interceptions (${shared.got})`);
 check(outside.got !== 'int' && outside.got !== 'knock' || outside.g.myInts === 0, `outside the circle: no interception (${outside.got})`);
 {
@@ -60,7 +76,7 @@ check(outside.got !== 'int' && outside.got !== 'knock' || outside.g.myInts === 0
   while (g.phase === 'run' && t < 10) { g.now += STEP; t += STEP; g.update(STEP, g.now); }
   check(t > 0.6, `a run straight into the defense lasts more than half a second (${t.toFixed(2)}s)`);
   const h = fresh(); h.phase = 'play'; h.phaseAt = h.now; h.handoff(); h.dirOvr = 0; h.def = [{ k: 'rush', x: h.runner.x, y: h.runner.y + 5, speed: 0, stun: 0 }]; let sawGrab = false, freed = false;
-  for (let k = 0; k < 2 / STEP && h.phase === 'run'; k++) { h.now += STEP; h.runner.react = 0; h.update(STEP, h.now); if (h.runner.grabAt != null) { sawGrab = true; if (!freed && h.now - h.runner.grabAt > 0.15) { h.spin(); freed = true; } } }
+  for (let k = 0; k < 2 / STEP && h.phase === 'run'; k++) { h.now += STEP; h.runner.react = 0; h.runner.safe = 0; h.update(STEP, h.now); if (h.runner.grabAt != null) { sawGrab = true; if (!freed && h.now - h.runner.grabAt > 0.15) { h.spin(); freed = true; } } }
   check(sawGrab && freed && h.phase === 'run', 'a defender who touches the runner only grabs him, and a spin breaks free');
 }
 // The quarterback can scramble sideways in the pocket, take off and run, and a run can be called right away.

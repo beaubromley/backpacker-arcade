@@ -47,6 +47,9 @@ export default {
             const sp = Math.hypot(p.vx, p.vy); if (sp > MAXV) { p.vx *= MAXV / sp; p.vy *= MAXV / sp; }
           }
         }
+        // Pinned: a mallet pressing a slow puck into a wall or corner for more than a moment. The puck is freed and goes to the other player.
+        { const pressed = [me, ai].some(m => Math.hypot(p.x - m.x, p.y - m.y) < RM + RP + 3); this.pinned = pressed && Math.hypot(p.vx, p.vy) < 140 ? (this.pinned || 0) + dt : 0;
+          if (this.pinned > 1.6) { const toMe = p.y < H / 2; this.pinned = 0; this.puck = serve(toMe ? 1 : -1); this.serveAt = t + 0.9; this.say(toMe ? 'Pinned! Your puck' : 'Pinned! Their puck', GOOD); this.sfx('buzz'); return; } }
         if (p.y < -RP || p.y > H + RP) {
           const mine = p.y < 0;
           if (mine) { this.mine++; this.say('GOAL!', GREAT); this.sfx('win'); } else { this.theirs++; this.say('They scored', BAD); this.sfx('buzz'); }

@@ -15,11 +15,12 @@ const RADIUS = { file: 12, polish: 9, gem: 10, topcoat: 15 };
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 // The hand: back of a hand, fingers up. Each finger is given by its tip point, its lean (degrees) and its width.
-const FING = [[52, 262, -9, 54], [126, 186, -2, 60], [198, 158, 2, 64], [268, 192, 8, 60], [318, 372, 36, 66]].map(([tx, ty, a, w]) => {
+const FING = [[40, 262, -9, 54], [113, 186, -2, 60], [184, 158, 2, 64], [254, 192, 8, 60], [314, 344, 8, 72, 0.52, 0.84, 0.15]].map(([tx, ty, a, w, hk = 0.6, hwk = 1, off = 0]) => {
   const r = a * Math.PI / 180;
-  return { tx, ty, a: r, ca: Math.cos(r), sa: Math.sin(r), w, hw: w * 0.37, hl: w * 0.6, cx: 0, cy: 0 };
+  return { tx, ty, a: r, ca: Math.cos(r), sa: Math.sin(r), w, hw: w * 0.37 * hwk, hl: w * hk, off: w * off, cx: 0, cy: 0 };
 });
-FING.forEach(f => { const d = f.hl + f.w * 0.11; f.cx = f.tx - f.sa * d; f.cy = f.ty + f.ca * d; });
+// A thumb is turned a little onto its side, so its nail is narrower and sits toward the outer edge (off), with more pad showing on the inside.
+FING.forEach(f => { const d = f.hl + f.w * 0.11; f.cx = f.tx - f.sa * d + f.ca * f.off; f.cy = f.ty + f.ca * d + f.sa * f.off; });
 const toLocal = (f, x, y) => { const dx = x - f.cx, dy = y - f.cy; return [dx * f.ca + dy * f.sa, -dx * f.sa + dy * f.ca]; };
 const toWorld = (f, lx, ly) => [f.cx + lx * f.ca - ly * f.sa, f.cy + lx * f.sa + ly * f.ca];
 const inLocal = (f, lx, ly) => {
@@ -167,19 +168,22 @@ function scene(c, g, level) {
   // its own outline, a light side, joint creases and a rounded tip; the thumb comes in low from the right.
   const edge = shade(skin, -0.34), LEN = FING.map(f => (500 - f.ty) / f.ca + 20);
   const geo = FING.map((f, i) => { const u = [f.sa, -f.ca], r = [f.ca, f.sa], w0 = f.w * 1.04, w1 = f.w * 0.94, tc = [f.tx - u[0] * w1 / 2, f.ty - u[1] * w1 / 2], b = [f.tx - u[0] * LEN[i], f.ty - u[1] * LEN[i]]; return { f, u, r, w0, w1, tc, b }; });
-  const along = (G, d, o = 0) => [G.f.tx - G.u[0] * d + G.r[0] * o, G.f.ty - G.u[1] * d + G.r[1] * o];
+  // The fingertips stay put but the bases fan out: each finger bends gently away from its tip, so the bases are not bunched together (most of all the thumb).
+  const SPREAD = [-20, -11, -1, 11, 0], bend = (G, d) => SPREAD[geo.indexOf(G)] * (d / LEN[geo.indexOf(G)]) ** 2;
+  const along = (G, d, o = 0) => [G.f.tx - G.u[0] * d + G.r[0] * o + bend(G, d), G.f.ty - G.u[1] * d + G.r[1] * o];
   const digit = i => {
     const G = geo[i], { f, r } = G;
-    c.beginPath(); c.moveTo(G.b[0] - r[0] * G.w0 / 2, G.b[1] - r[1] * G.w0 / 2); c.lineTo(G.tc[0] - r[0] * G.w1 / 2, G.tc[1] - r[1] * G.w1 / 2);
-    c.arc(G.tc[0], G.tc[1], G.w1 / 2, f.a + Math.PI, f.a + 2 * Math.PI, false); c.lineTo(G.b[0] + r[0] * G.w0 / 2, G.b[1] + r[1] * G.w0 / 2); c.closePath();
+    const Ln = LEN[i], D0 = G.w1 / 2, N = 14, S = SPREAD[i], rim = (d, side) => { const wd = G.w1 + (G.w0 - G.w1) * (d - D0) / (Ln - D0), tx = -G.u[0] + 2 * S * d / (Ln * Ln), ty = -G.u[1], tl = Math.hypot(tx, ty) || 1, nx = ty / tl, ny = -tx / tl, p = along(G, d); return [p[0] + side * nx * wd / 2, p[1] + side * ny * wd / 2]; };
+    c.beginPath(); c.moveTo(...rim(Ln, -1)); for (let k = N - 1; k >= 0; k--) c.lineTo(...rim(D0 + (Ln - D0) * k / N, -1));
+    { const ctr = along(G, D0); c.arc(ctr[0], ctr[1], G.w1 / 2, f.a + Math.PI, f.a + 2 * Math.PI, false); } for (let k = 1; k <= N; k++) c.lineTo(...rim(D0 + (Ln - D0) * k / N, 1)); c.closePath();
     c.fillStyle = skin; c.fill(); c.lineWidth = 2.6; c.strokeStyle = edge; c.stroke();
     c.lineWidth = f.w * 0.12; c.strokeStyle = shade(skin, 0.1); c.beginPath(); c.moveTo(...along(G, 2.1 * f.w, -f.w * 0.3)); c.lineTo(...along(G, LEN[i] - 20, -f.w * 0.32)); c.stroke();
     c.lineWidth = f.w * 0.1; c.strokeStyle = shade(skin, -0.09); c.beginPath(); c.moveTo(...along(G, 1.1 * f.w, f.w * 0.38)); c.lineTo(...along(G, LEN[i] - 20, f.w * 0.4)); c.stroke();
     c.lineWidth = 1.5; c.strokeStyle = shade(skin, -0.24);
-    for (const [d, n] of [[1.95 * f.w, 2], [3.4 * f.w, 3]]) for (let k = 0; k < n; k++) { const dd = d + (k - (n - 1) / 2) * 4, a0 = along(G, dd, -f.w * 0.28), a1 = along(G, dd - 1.6, 0), a2 = along(G, dd, f.w * 0.28); c.beginPath(); c.moveTo(...a0); c.quadraticCurveTo(...a1, ...a2); c.stroke(); }
+    for (const [d, n] of i === 4 ? [[1.62 * f.w, 3]] : [[1.95 * f.w, 2], [3.4 * f.w, 3]]) for (let k = 0; k < n; k++) { const dd = d + (k - (n - 1) / 2) * 4, ph = i === 4 ? 8 * Math.PI / 180 : 0, e = [r[0] * Math.cos(ph) - r[1] * Math.sin(ph), r[0] * Math.sin(ph) + r[1] * Math.cos(ph)], cc = along(G, dd), a0 = [cc[0] - e[0] * f.w * 0.28, cc[1] - e[1] * f.w * 0.28], a1 = along(G, dd - 1.6, 0), a2 = [cc[0] + e[0] * f.w * 0.28, cc[1] + e[1] * f.w * 0.28]; c.beginPath(); c.moveTo(...a0); c.quadraticCurveTo(...a1, ...a2); c.stroke(); }
   };
   c.lineCap = 'round'; c.lineJoin = 'round';
-  for (const i of [4, 0, 1, 3, 2]) digit(i);
+  for (const i of [0, 1, 3, 2, 4]) digit(i);
   for (let i = 0; i < FING.length; i++) {
     const f = FING[i], pts = nailLocal(f, g.rough[i]);
     c.save(); c.translate(f.cx, f.cy); c.rotate(f.a);

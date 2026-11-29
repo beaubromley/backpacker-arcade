@@ -6,14 +6,14 @@ import { cam, setCam, toView, fillView, project, solid, hex, mix, fogged, F, CX,
 import { buildWorld, drawWorld, HALF } from '../world.js';
 import { PLACES } from '../places.js';
 
-const STICK = 46, BOOST = { x: 312, y: 468, r: 34 };
+const STICK = 46, BOOST = { x: 314, y: 468, r: 31 }, BRAKE = { x: 314, y: 384, r: 31 };
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export default {
   id: 'glider', title: 'Sky Glider', tag: 'Action', color: '#1f5f9e', deep: true, tapKey: false, previewTime: 1.2,
   blurb: 'Fly a plane over ten real cities in 3D. Loop through the rings past famous sights and grab coins.',
-  how: 'Drag anywhere like a joystick: left and right to turn, up to climb, down to dive. Hold the BOOST button for speed. Fly through the gold ring and follow the arrow to the next one.',
-  keys: 'Arrow keys or WASD to steer (up climbs), Space or X to boost.',
+  how: 'Drag anywhere like a joystick: left and right to turn, up to dive, down to climb. Hold the BOOST button for speed, or the BRAKE button to slow down and turn much tighter. Fly through the gold ring and follow the arrow to the next one.',
+  keys: 'Arrow keys or WASD to steer (up dives, down climbs), Space or X to boost, Shift or Z to brake.',
   levels: PLACES.map((p, i) => ({ name: p.name, place: p.id, blurb: p.blurb, seconds: p.seconds, stars: p.stars ?? [1000, 1700, 2300] })),
   upgrades: [
     { id: 'engine', name: 'Engine', desc: 'A faster cruising speed.', max: 5, cost: l => [25, 55, 95, 150, 230][l] },
@@ -24,7 +24,7 @@ export default {
   make(level, rand, up = {}) {
     const place = PLACES.find(p => p.id === level.place) ?? PLACES[0], w = buildWorld(place, random(11 + PLACES.indexOf(place)));
     const eng = up.engine ?? 0, wing = up.wings ?? 0, tank = up.tank ?? 0, mag = up.launch ?? 0;
-    const cruise = 250 * (1 + 0.05 * eng), turnRate = 1.05 + 0.1 * wing, maxFuel = 100 + 25 * tank, reach = 30 + 5 * mag;
+    const cruise = 250 * (1 + 0.05 * eng), turnRate = 1.45 + 0.12 * wing, maxFuel = 100 + 25 * tank, reach = 30 + 5 * mag;
     const st = place.start, y0 = w.groundAt(st.x, st.z) + st.agl;
     // The rings, each facing along the route.
     const pts = [[st.x, y0, st.z], ...place.rings.map(([x, z, agl]) => [x, Math.max(w.groundAt(x, z) + 60, w.groundAt(x, z) + agl), z])];
@@ -43,35 +43,37 @@ export default {
     const sky0 = hex(place.sky[0]), sky1 = hex(place.sky[1]);
     return base({
       level, w, place, rings, coins, next: 0, got: 0, bull: 0, bumps: 0, bumpAt: -9, ding: -9, tNext: 0,
-      x: st.x, y: y0, z: st.z, yaw: st.yaw, pitch: 0, roll: 0, speed: cruise, fuel: maxFuel, maxFuel, boosting: false, camYaw: st.yaw, stick: null, boostId: null, ai: null, final: false, prevS: null, msgAt: -9,
+      x: st.x, y: y0, z: st.z, yaw: st.yaw, pitch: 0, roll: 0, speed: cruise, fuel: maxFuel, maxFuel, boosting: false, camYaw: st.yaw, stick: null, boostId: null, brakeId: null, braking: false, ai: null, final: false, prevS: null, msgAt: -9,
       hud() { return `Ring ${Math.min(this.next + 1, rings.length)}/${rings.length}`; },
       axes() {
-        if (this.ai) return this.ai;
+        if (this.ai) return { brake: false, ...this.ai };
         const k = this.keys; let ax = 0, ay = 0;
-        if (this.stick) { ax = clamp((this.stick.x - this.stick.x0) / STICK, -1, 1); ay = clamp(-(this.stick.y - this.stick.y0) / STICK, -1, 1); }
-        if (k.has('ArrowLeft') || k.has('KeyA')) ax -= 1; if (k.has('ArrowRight') || k.has('KeyD')) ax += 1; if (k.has('ArrowUp') || k.has('KeyW')) ay += 1; if (k.has('ArrowDown') || k.has('KeyS')) ay -= 1;
-        return { ax: clamp(ax, -1, 1), ay: clamp(ay, -1, 1), boost: this.boostId !== null || k.has('Space') || k.has('KeyX') };
+        if (this.stick) { ax = clamp((this.stick.x - this.stick.x0) / STICK, -1, 1); ay = clamp((this.stick.y - this.stick.y0) / STICK, -1, 1); }
+        if (k.has('ArrowLeft') || k.has('KeyA')) ax -= 1; if (k.has('ArrowRight') || k.has('KeyD')) ax += 1; if (k.has('ArrowUp') || k.has('KeyW')) ay -= 1; if (k.has('ArrowDown') || k.has('KeyS')) ay += 1;
+        return { ax: clamp(ax, -1, 1), ay: clamp(ay, -1, 1), boost: this.boostId !== null || k.has('Space') || k.has('KeyX'), brake: this.ai ? false : this.brakeId !== null || k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyZ') };
       },
       down(x, y, id) {
         if (Math.hypot(x - BOOST.x, y - BOOST.y) < BOOST.r + 12) { this.boostId = id; return; }
+        if (Math.hypot(x - BRAKE.x, y - BRAKE.y) < BRAKE.r + 12) { this.brakeId = id; return; }
         if (!this.stick) this.stick = { id, x0: x, y0: y, x, y };
       },
       move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
-      up(x, y, from, id) { if (this.boostId === id) this.boostId = null; if (this.stick && this.stick.id === id) this.stick = null; },
+      up(x, y, from, id) { if (this.boostId === id) this.boostId = null; if (this.brakeId === id) this.brakeId = null; if (this.stick && this.stick.id === id) this.stick = null; },
       calc() { return Math.max(0, this.got * 100 + this.bull * 50 + this.coinN * 10 - this.bumps * 15); },
       coinN: 0,
       lock() { this.gems = this.coinN + this.got * 2; if (!this.final) { this.final = true; } this.score = this.calc() + (this.win ? Math.round(Math.max(0, level.seconds - this.now) * 5) : 0); },
       bump(why) { if (this.now - this.bumpAt < 1) return; this.bumpAt = this.now; this.bumps++; this.speed *= 0.65; this.pitch = Math.max(this.pitch, 0.4); this.say(why, '#c43d2b'); this.sfx('thud'); this.fx.shake(this.now, 5); },
       update(dt, t) {
         if (this.final) return;
-        const { ax, ay, boost } = this.axes();
-        this.boosting = boost && this.fuel > 0;
+        const { ax, ay, boost, brake } = this.axes();
+        this.braking = !!brake;
+        this.boosting = boost && this.fuel > 0 && !this.braking;
         this.fuel = clamp(this.fuel + (this.boosting ? -28 : 7) * dt, 0, maxFuel);
-        this.yaw += ax * turnRate * dt;
+        this.yaw += ax * turnRate * (this.braking ? 1.8 : 1) * dt;
         this.roll += (ax * 0.8 - this.roll) * Math.min(1, 5 * dt);
-        this.pitch += (ay * 0.62 - this.pitch) * Math.min(1, 3 * dt);
-        const target = cruise + (this.boosting ? 170 : 0) - this.pitch * 110;
-        this.speed += (target - this.speed) * Math.min(1, 1.3 * dt); this.speed = clamp(this.speed, 140, 560);
+        this.pitch += (ay * 0.88 - this.pitch) * Math.min(1, 4.5 * dt);
+        const target = (this.braking ? cruise * 0.45 : cruise + (this.boosting ? 170 : 0)) - (this.pitch > 0 ? this.pitch * 60 : this.pitch * 110);
+        this.speed += (target - this.speed) * Math.min(1, (this.braking ? 2.4 : 1.3) * dt); this.speed = clamp(this.speed, this.braking ? 90 : 140, 560);
         const cp = Math.cos(this.pitch), px = this.x, py = this.y, pz = this.z;
         this.x += Math.sin(this.yaw) * cp * this.speed * dt; this.z += Math.cos(this.yaw) * cp * this.speed * dt; this.y += Math.sin(this.pitch) * this.speed * dt;
         if (this.y > 2000) { this.y = 2000; this.pitch = Math.min(this.pitch, 0); }
@@ -195,8 +197,10 @@ function hud(c, g, place) {
   // Stick and boost.
   if (g.stick) { const s = g.stick, k = Math.hypot(s.x - s.x0, s.y - s.y0), m = k > STICK ? STICK / k : 1; c.globalAlpha = 0.4; gem(c, '#ffffff', s.x0, s.y0, STICK, STICK, { sides: 18, depth: 0 }); c.globalAlpha = 0.9; gem(c, '#1f5f9e', s.x0 + (s.x - s.x0) * m, s.y0 + (s.y - s.y0) * m, 18, 18, { sides: 12, depth: 0.3 }); c.globalAlpha = 1; }
   else if (g.now < 9) { c.globalAlpha = 0.7; words(c, 'Drag to steer', 100, 470, 15, '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
+  c.fillStyle = g.braking ? '#2f9bf0' : '#1f6fb8'; c.strokeStyle = '#0d3a66'; c.lineWidth = 3; c.beginPath(); c.arc(BRAKE.x, BRAKE.y, BRAKE.r, 0, 7); c.fill(); c.stroke();
+  words(c, 'BRAKE', BRAKE.x, BRAKE.y + 1, 13, '#fffaf0', '#12385e');
   const on = g.boosting, f = g.fuel / g.maxFuel;
-  c.globalAlpha = 0.85; gem(c, on ? '#ff8a3c' : '#e8604c', BOOST.x, BOOST.y, BOOST.r, BOOST.r, { sides: 16, depth: 0.2 }); c.globalAlpha = 1;
+  c.fillStyle = on ? '#ff8a1f' : '#d93a22'; c.strokeStyle = '#7a1f12'; c.lineWidth = 3; c.beginPath(); c.arc(BOOST.x, BOOST.y, BOOST.r, 0, 7); c.fill(); c.stroke();
   c.strokeStyle = '#ffd45c'; c.lineWidth = 5; c.beginPath(); c.arc(BOOST.x, BOOST.y, BOOST.r + 5, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); c.stroke();
   words(c, 'BOOST', BOOST.x, BOOST.y + 1, 13, '#fffaf0', '#7a1f12');
   words(c, `Coins ${g.coinN}`, 300, 40, 12, '#ffe27a', '#1d1b16');

@@ -40,7 +40,7 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
   const pauseBox = el('div', { className: 'pausebox', hidden: true }, el('h2', {}, 'Paused'), resume, el('button', { className: 'big alt', onclick: () => quit() }, 'Quit level'));
   const pause = el('button', { className: 'mini', onclick: () => setPaused(true) }, 'Pause');
   const node = el('div', { className: 'stage' },
-    el('p', { className: 'hud' }, pause, el('span', {}, 'Score ', score), mid, clock),
+    el('p', { className: 'hud' }, el('span', {}, 'Score ', score), mid, clock, pause),
     el('div', { className: 'boardwrap' }, canvas, pauseBox));
 
   let running = false, paused = false, closed = false, t = 0, acc = 0, last = 0, raf = 0, endAt = -1;

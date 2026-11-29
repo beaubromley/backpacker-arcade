@@ -41,6 +41,7 @@ export default {
         if (b) {
           b.vy += GRAV * dt; b.x += b.vx * dt; b.y += b.vy * dt;
           if (b.y > GROUND - b.r) { b.y = GROUND - b.r; b.vy *= -0.4; b.vx *= 0.7; if (Math.abs(b.vy) > 40) this.sfx('thud'); b.bounces++; }
+          let touch = b.y >= GROUND - b.r - 0.5;
           for (const cc of this.cells) {
             if (cc.dead) continue;
             const x = this.cellX(cc), y = this.cellY(cc) + cc.y, T = TYPES[cc.ch];
@@ -50,10 +51,12 @@ export default {
               if (sp > T.need * (T.target ? 1 : 1) || T.target) {
                 cc.hp--; if (cc.hp <= 0) this.smash(cc, t); else { this.sfx('hit'); cc.crack = true; }
                 b.vx *= 0.72; b.vy *= 0.72; b.hits++;
-              } else if (d > 0.01) { const nxn = dx / d, nyn = dy / d; b.x = nx + nxn * b.r; b.y = ny + nyn * b.r; const vn = b.vx * nxn + b.vy * nyn; if (vn < 0) { b.vx -= 1.4 * vn * nxn; b.vy -= 1.4 * vn * nyn; this.sfx('thud'); } }
+              } else if (d > 0.01) { touch = true; const nxn = dx / d, nyn = dy / d; b.x = nx + nxn * b.r; b.y = ny + nyn * b.r; const vn = b.vx * nxn + b.vy * nyn; if (vn < 0) { b.vx -= 1.4 * vn * nxn; b.vy -= 1.4 * vn * nyn; this.sfx('thud'); } }
             }
           }
-          if (b.x > W + 40 || b.x < -60 || (b.bounces > 3) || (Math.hypot(b.vx, b.vy) < 25 && b.y >= GROUND - b.r - 1) || t - b.t0 > 7) { this.ball = null; this.after = t; }
+          // A boulder that just sits on a block or the ground is spent: the shot ends instead of waiting.
+          b.restT = touch && Math.hypot(b.vx, b.vy) < 45 ? (b.restT || 0) + dt : 0;
+          if (b.x > W + 40 || b.x < -60 || b.restT > 0.7 || (b.bounces > 3) || (Math.hypot(b.vx, b.vy) < 25 && b.y >= GROUND - b.r - 1) || t - b.t0 > 5) { this.ball = null; this.after = t; }
         }
         // Blocks drop when what was holding them up is gone.
         let moving = false;

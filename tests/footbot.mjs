@@ -7,7 +7,9 @@ const moves = process.argv.includes('--moves');
 for (let i = 0; i < def.levels.length; i++) {
   const lv = def.levels[i];
   const r = simulate(def, i, { seconds: lv.seconds, seed: 5, bot(g, t) {
-    if (g.phase === 'choice') g.choose('fg');
+    if (g.phase === 'huddle') g.snap();
+    if (g.phase === 'choice') g.choose(g.choiceOpts().includes('fg') ? 'fg' : 'punt');
+    if (g.phase === 'conv') g.convert('kick');
     if (g.phase === 'kick' && g.kick.result === null) { const pos = g.kickPos(t); if (Math.abs(pos - g.kick.cz) < 8) g.kickTap(); }
     if (g.phase === 'play' && g.playTime > 0.9) {
       const best = [...g.rec].sort((a, b) => b.open - a.open)[0];
