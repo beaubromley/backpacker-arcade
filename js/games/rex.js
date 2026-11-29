@@ -3,7 +3,8 @@ import { shade, poly, gem, beam, limb, sky, ridge, cloud, pine, shadow, words } 
 import { W, H, base, clamp, wrap, GOOD, BAD, GREAT } from '../kit.js';
 import { halves } from '../halves.js';
 
-const GROUND = 400, DX = 96, GRAV = 1900;
+const GROUND = 400, GRAV = 1900;
+let DX = 96; // where the runner stands: about a quarter of the way across, whatever the board's width
 const THEMES = {
   jungle: { top: '#7fd0e8', bottom: '#e8f6d8', far: '#7fae8c', near: '#4f8a63', dirt: '#8a5f3c', grass: '#4c9a52' },
   swamp: { top: '#a9c8b0', bottom: '#e8efc8', far: '#7f9a7c', near: '#5f7f62', dirt: '#6f5a3a', grass: '#6a8f4a' },
@@ -13,7 +14,7 @@ const THEMES = {
 };
 
 export default {
-  id: 'rex', title: 'Rex Run', tag: 'Action', color: '#2f6b43', deep: true, tapKey: false,
+  id: 'rex', title: 'Rex Run', tag: 'Action', color: '#2f6b43', deep: true, wide: true, tapKey: false,
   blurb: 'A meteor shower is coming. Run for your life, grab eggs, and keep ahead of the doom wall.',
   how: 'Tap the right half to jump (hold for a higher jump). Hold the left half to duck. Eggs push the wall back.',
   keys: 'Space or up arrow to jump, down arrow to duck.',
@@ -30,6 +31,7 @@ export default {
     { id: 'roar', name: 'Mighty roar', desc: 'Eggs push the doom wall back farther.', max: 5, cost: l => [20, 45, 80, 130, 200][l] },
   ],
   make(level, rand, up = {}) {
+    DX = Math.round(W * 0.27);
     const legs = up.legs ?? 0, skin = up.skin ?? 0, roar = up.roar ?? 0;
     const jumpV = 640 * (1 + 0.04 * legs);
     // ---- Course: obstacles and eggs along the ground, laid out ahead of time.
@@ -162,13 +164,13 @@ function dino(c, g, y) {
 function scene(c, g, level) {
   const th = THEMES[level.theme], d = g.d, volc = level.theme === 'volcano' || level.theme === 'ash';
   sky(c, th.top, th.bottom, GROUND);
-  if (volc) for (let i = 0; i < 18; i++) { c.fillStyle = `rgba(255,${180 + (i * 13) % 60},120,${0.2 + 0.3 * (((i * 7) + Math.floor(g.now * 3)) % 5) / 5})`; c.fillRect(wrap(i * 61 - d * 0.1, 380) - 10, (i * 47) % 300, 3, 3); }
-  else gem(c, '#ffe9a0', 292, 76, 30, 30, { sides: 12, depth: 0.1 });
-  for (let i = 0; i < 3; i++) cloud(c, wrap(i * 190 - d * 0.04, 520) - 80, 60 + i * 38, 0.9 - i * 0.2);
+  if (volc) for (let i = 0; i < 18; i++) { c.fillStyle = `rgba(255,${180 + (i * 13) % 60},120,${0.2 + 0.3 * (((i * 7) + Math.floor(g.now * 3)) % 5) / 5})`; c.fillRect(wrap(i * 61 - d * 0.1, W + 20) - 10, (i * 47) % 300, 3, 3); }
+  else gem(c, '#ffe9a0', W - 68, 76, 30, 30, { sides: 12, depth: 0.1 });
+  for (let i = 0, n = Math.ceil(W / 190) + 2; i < n; i++) cloud(c, wrap(i * 190 - d * 0.04, n * 190) - 80, 60 + (i % 3) * 38, 0.9 - (i % 3) * 0.2);
   // A volcano in the background.
   if (volc) { const vx = wrap(-d * 0.03, 700) + 120; poly(c, th.far, [[vx - 90, GROUND - 40], [vx - 22, GROUND - 190], [vx + 22, GROUND - 190], [vx + 90, GROUND - 40]]); poly(c, shade(th.far, -0.2), [[vx + 22, GROUND - 190], [vx + 90, GROUND - 40], [vx + 20, GROUND - 40]]); poly(c, '#ff7a3c', [[vx - 22, GROUND - 190], [vx + 22, GROUND - 190], [vx + 8, GROUND - 200], [vx - 8, GROUND - 205]]); }
   ridge(c, th.far, GROUND - 40, 110, d * 0.08, 150, GROUND); ridge(c, th.near, GROUND - 10, 70, d * 0.2, 110, GROUND);
-  if (level.theme === 'jungle' || level.theme === 'swamp') for (let i = 0; i < 6; i++) pine(c, wrap(i * 120 - d * 0.4, 740) - 40, GROUND - 8, 1.1 - (i % 3) * 0.1, i % 2 ? '#3d8a55' : '#4a9a5c');
+  if (level.theme === 'jungle' || level.theme === 'swamp') for (let i = 0, n = Math.ceil(W / 120) + 2; i < n; i++) pine(c, wrap(i * 120 - d * 0.4, n * 120) - 40, GROUND - 8, 1.1 - (i % 3) * 0.1, i % 2 ? '#3d8a55' : '#4a9a5c');
   // Ground, with gaps for pits.
   c.fillStyle = th.dirt; c.fillRect(0, GROUND, W, H - GROUND);
   for (let px = 0; px < W; px += 12) {
@@ -205,7 +207,7 @@ function scene(c, g, level) {
       poly(c, '#ffd45c', [[nx - 24, y + 12], [nx - 8, y + 14], [nx - 6, y + 21], [nx - 10, y + 28], [nx - 24, y + 30]]);
     }
     c.fillStyle = 'rgba(40,20,20,.35)'; c.fillRect(0, 0, W, 0);
-    if (g.lead < 110) { c.globalAlpha = (110 - g.lead) / 220 + 0.1 * Math.sin(g.now * 14); c.fillStyle = '#e8412b'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; words(c, 'Run!', 180, 150, 36, '#fffaf0', '#7a1f1a'); }
+    if (g.lead < 110) { c.globalAlpha = (110 - g.lead) / 220 + 0.1 * Math.sin(g.now * 14); c.fillStyle = '#e8412b'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; words(c, 'Run!', W / 2, 150, 36, '#fffaf0', '#7a1f1a'); }
   }
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 8, W - 40, 6); c.fillStyle = '#f5c542'; c.fillRect(20, 8, (W - 40) * clamp(g.d / level.length, 0, 1), 6);
   halves(c, g.now, 'HOLD: DUCK', 'TAP: JUMP', g.ptr < 0, g.jumpHeld);

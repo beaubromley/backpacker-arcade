@@ -6,7 +6,7 @@ const GRAV = 1250, JUMP = 640, SPRING = 1000, PW = 62;
 const SKIES = [['#8fd0f0', '#eaf7e0'], ['#7fb4e6', '#eef6ff'], ['#5a86c8', '#cfe3f6'], ['#46538f', '#c9b3d9'], ['#1f2547', '#59609a']];
 
 export default {
-  id: 'hopper', title: 'Sky Hopper', tag: 'Action', color: '#7ac27a', tapKey: false,
+  id: 'hopper', title: 'Sky Hopper', tag: 'Action', color: '#7ac27a', wide: true, tapKey: false,
   blurb: 'Bounce your way up the mountain. Springs, moving ledges, crumbling rock and cranky bats.',
   how: 'Drag left and right to steer. You bounce by yourself. Land on top of the bats to stomp them.',
   keys: 'Left and right arrows, or A and D.',
@@ -19,17 +19,20 @@ export default {
   ],
   make(level, rand) {
     const plats = [], stars = [], bats = [];
-    let y = 460; plats.push({ x: 180 - PW / 2, y, k: 'rock', w: PW * 1.6 });
+    const cols = Math.max(1, Math.round(W / 360)); // a wider board gets more ledges per row
+    let y = 460; plats.push({ x: W / 2 - PW / 2, y, k: 'rock', w: PW * 1.6 });
     while (y > -level.summit - 200) {
       y -= 50 + rand() * (level.gap - 50);
+      for (let ci = 0; ci < cols; ci++) {
       const r = rand(), k = r < level.move ? 'move' : r < level.move + level.crumble ? 'crumble' : r < level.move + level.crumble + level.spring ? 'spring' : 'rock';
-      const w = PW - (y < -level.summit * 0.5 ? 8 : 0), x = 10 + rand() * (W - 20 - w);
+      const w = PW - (y < -level.summit * 0.5 ? 8 : 0), x = 10 + (ci + rand()) * (W - 20 - w) / cols;
       plats.push({ x, y, k, w, ox: x, ph: rand() * 6, gone: 0 });
       if (rand() < 0.28) stars.push({ x: x + w / 2, y: y - 30, got: false });
       if (rand() < level.bats && y < 300) bats.push({ x: rand() * W, y: y - 60, dir: rand() < 0.5 ? 1 : -1, dead: false });
+      }
     }
     return base({
-      level, plats, stars, bats, x: 180, y: 420, vx: 0, vy: -JUMP, tx: 180, face: 1, cam: 0, top: 0, collected: 0, stomps: 0, jet: 0,
+      level, plats, stars, bats, x: W / 2, y: 420, vx: 0, vy: -JUMP, tx: W / 2, face: 1, cam: 0, top: 0, collected: 0, stomps: 0, jet: 0,
       meters() { return Math.round(this.top / 10); },
       hud() { return `${this.meters()}m of ${level.summit / 10}m`; },
       down(x) { this.tx = x; }, move(x) { this.tx = x; }, hover(x) { this.tx = x; },
@@ -37,7 +40,7 @@ export default {
       update(dt, t) {
         const k = this.keys, dir = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
         if (dir) this.tx = this.x + dir * 120;
-        const want = clamp((this.tx - this.x) * 7, -330, 330);
+        const want = clamp((this.tx - this.x) * 7, -330 * Math.max(1, W / 480), 330 * Math.max(1, W / 480));
         this.vx += (want - this.vx) * Math.min(1, dt * 10); this.x += this.vx * dt; if (this.vx) this.face = this.vx > 0 ? 1 : -1;
         if (this.x < -10) this.x += W + 20; if (this.x > W + 10) this.x -= W + 20;
         const prev = this.y; this.vy += GRAV * dt; this.y += this.vy * dt;
@@ -77,7 +80,7 @@ function scene(c, g, level) {
   const mix = (a, b) => { const A = [1, 3, 5].map(k => parseInt(a.slice(k, k + 2), 16)), B = [1, 3, 5].map(k => parseInt(b.slice(k, k + 2), 16)); return `rgb(${A.map((v, k) => Math.round(v + (B[k] - v) * u)).join(',')})`; };
   c.fillStyle = gradient(c, 0, H, mix(SKIES[i][0], SKIES[i + 1][0]), mix(SKIES[i][1], SKIES[i + 1][1])); c.fillRect(0, 0, W, H);
   if (p > 0.6) for (let k = 0; k < 20; k++) { c.fillStyle = `rgba(255,255,255,${0.2 + p * 0.5})`; c.fillRect((k * 71) % W, (k * 37 + g.cam * 0.05) % H, 2, 2); }
-  for (let k = 0; k < 4; k++) cloud(c, wrap(k * 150 + 30, 520) - 80, wrap(k * 160 - g.cam * 0.3, 700) - 80, 1 - k * 0.15);
+  for (let k = 0, n = Math.ceil(W / 150) + 2; k < n; k++) cloud(c, wrap(k * 150 + 30, n * 150) - 80, wrap(k * 160 - g.cam * 0.3, 700) - 80, 1 - (k % 4) * 0.15);
   ridge(c, '#8fa8c0', 520 - Math.max(-100, g.cam * 0.12) + 20, 150, 0, 160, 900);
   // Platforms.
   for (const pl of g.plats) {
@@ -99,5 +102,5 @@ function scene(c, g, level) {
   poly(c, '#c8412b', [[-5, -12], [11, -12], [8, -18], [-2, -18]]); poly(c, '#a8321f', [[-7, -12], [12, -12], [12, -10], [-7, -10]]);
   gem(c, '#1d2433', 6, -9, 1.4, 1.6, { sides: 6, depth: 0 }); beam(c, '#2a3a5c', -3, 8, -4, 13, 3.5, 3); beam(c, '#2a3a5c', 4, 8, 5, 13, 3.5, 3); c.restore();
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 8, W - 40, 6); c.fillStyle = '#f5c542'; c.fillRect(20, 8, (W - 40) * p, 6);
-  if (g.now < 5) words(c, 'Drag left and right to steer', 180, 480, 16, '#1d2433', '#ffffff');
+  if (g.now < 5) words(c, 'Drag left and right to steer', W / 2, 480, 16, '#1d2433', '#ffffff');
 }

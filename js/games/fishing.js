@@ -9,7 +9,7 @@ const FISH = [
 ];
 
 export default {
-  id: 'fishing', title: 'Deep Sea Haul', tag: 'Skill', color: '#1f5f9e', tapKey: false,
+  id: 'fishing', title: 'Deep Sea Haul', tag: 'Skill', color: '#1f5f9e', wide: true, tapKey: false,
   blurb: 'Fish from a little boat. Deeper water holds bigger fish, but the jellyfish and sharks are down there too.',
   how: 'Press and hold to lower the hook and slide to steer. Let go to reel up. Fish at the surface are yours.',
   keys: 'Space or down arrow to lower, left and right to steer. Release to reel in.',
@@ -22,10 +22,10 @@ export default {
   ],
   make(level, rand) {
     const spawn = (i, y0) => { const lo = FISH.filter(f => f.d[0] <= level.depthMax - 10), f = lo[Math.floor(rand() * lo.length)] ; const y = clamp(lerp(Math.min(f.d[0], level.depthMax - 20), Math.min(f.d[1], level.depthMax), rand()), SURFACE + 40, BOTTOM - 14) + (y0 ?? 0); return { k: f, x: rand() * W, y, dir: rand() < 0.5 ? -1 : 1, sp: 28 + rand() * 38, caught: false, ph: rand() * 6 }; };
-    const fish = Array.from({ length: level.fish }, spawn);
+    const wk = W / 360, fish = Array.from({ length: Math.round(level.fish * wk) }, spawn); // same crowding on a wider board
     return base({
-      level, fish, jellies: Array.from({ length: level.jelly }, () => ({ x: rand() * W, y: 200 + rand() * 230, ph: rand() * 6, dx: (rand() - 0.5) * 24 })),
-      sharks: Array.from({ length: level.sharks }, () => ({ x: rand() * W, y: 300 + rand() * 120, dir: rand() < 0.5 ? -1 : 1 })), hook: { x: 180, y: SURFACE + 10 }, hold: false, tx: 180, hooked: [], stun: 0, spawn, sold: 0, dive: 0,
+      level, fish, jellies: Array.from({ length: Math.round(level.jelly * wk) }, () => ({ x: rand() * W, y: 200 + rand() * 230, ph: rand() * 6, dx: (rand() - 0.5) * 24 })),
+      sharks: Array.from({ length: Math.round(level.sharks * wk) }, () => ({ x: rand() * W, y: 300 + rand() * 120, dir: rand() < 0.5 ? -1 : 1 })), hook: { x: W / 2, y: SURFACE + 10 }, hold: false, tx: W / 2, hooked: [], stun: 0, spawn, sold: 0, dive: 0,
       hud() { return `Hooked ${this.hooked.length}/${level.cap}`; },
       down(x) { this.hold = true; this.tx = x; }, move(x) { this.tx = x; }, up() { this.hold = false; }, hover(x) { if (!this.hold) this.tx = x; },
       key(code, on) { if (code === 'Space' || code === 'ArrowDown') this.hold = on; },
@@ -74,7 +74,7 @@ function scene(c, g, level) {
   c.fillStyle = `rgba(5,15,40,${0.45 * depthShade})`; c.fillRect(0, SURFACE, W, H);
   for (let i = 0; i < 6; i++) { const x = wrap(i * 70 + t * 10, 440) - 40; poly(c, '#7fc4ec', [[x, SURFACE + 2], [x + 30, SURFACE - 4], [x + 60, SURFACE + 2]]); }
   // Sea floor with weeds and rocks.
-  poly(c, '#6a5a4a', [[0, BOTTOM], [W, BOTTOM], [W, H], [0, H]]); for (let i = 0; i < 9; i++) { const x = i * 44 + 10; poly(c, shade('#6a5a4a', i % 2 ? 0.08 : -0.08), [[x, BOTTOM], [x + 30, BOTTOM - 10], [x + 44, BOTTOM]]); const sw = Math.sin(t * 1.5 + i) * 5; poly(c, '#3f8a55', [[x + 8, BOTTOM], [x + 12 + sw, BOTTOM - 40], [x + 16, BOTTOM]]); poly(c, '#4aa065', [[x + 18, BOTTOM], [x + 24 + sw, BOTTOM - 28], [x + 28, BOTTOM]]); }
+  poly(c, '#6a5a4a', [[0, BOTTOM], [W, BOTTOM], [W, H], [0, H]]); for (let i = 0, n = Math.ceil(W / 44); i < n; i++) { const x = i * 44 + 10; poly(c, shade('#6a5a4a', i % 2 ? 0.08 : -0.08), [[x, BOTTOM], [x + 30, BOTTOM - 10], [x + 44, BOTTOM]]); const sw = Math.sin(t * 1.5 + i) * 5; poly(c, '#3f8a55', [[x + 8, BOTTOM], [x + 12 + sw, BOTTOM - 40], [x + 16, BOTTOM]]); poly(c, '#4aa065', [[x + 18, BOTTOM], [x + 24 + sw, BOTTOM - 28], [x + 28, BOTTOM]]); }
   for (const j of g.jellies) { const pul = Math.sin(j.ph * 3) * 2; gem(c, '#f2a0e0', j.x, j.y, 14 + pul, 11 - pul * 0.4, { sides: 8, depth: 0.25 }); for (let i = -2; i <= 2; i++) beam(c, '#d98acb', j.x + i * 5, j.y + 6, j.x + i * 5 + Math.sin(j.ph * 2 + i) * 3, j.y + 24, 2, 1); }
   for (const f of g.fish) fishPic(c, f, t);
   for (const s of g.sharks) { c.save(); c.translate(s.x, s.y); c.scale(s.dir, 1); poly(c, '#6a7a8f', [[-30, 0], [-52, -16], [-48, 14]]); gem(c, '#8a9ab0', 0, 0, 34, 14, { sides: 10, depth: 0.3 }); poly(c, '#6a7a8f', [[-4, -12], [8, -30], [16, -10]]); poly(c, '#f4f2ea', [[8, 4], [28, 3], [14, 12]]); gem(c, '#1d2433', 22, -4, 2, 2, { sides: 6, depth: 0 }); c.restore(); }
@@ -85,6 +85,6 @@ function scene(c, g, level) {
   c.lineWidth = 3; c.strokeStyle = g.stun ? '#f5e642' : '#cfd5df'; c.beginPath(); c.arc(h.x, h.y + 6, 6, 0.3, Math.PI * 1.2); c.stroke();
   for (const f of g.hooked) fishPic(c, f, t);
   if (g.stun) words(c, 'ZAPPED', h.x, h.y - 16, 14, '#f5e642', '#1d1b16');
-  const dp = Math.round((h.y - SURFACE) / 4); words(c, `${dp} m`, 330, 130, 13, '#fffaf0', '#0f3a6a');
-  if (t < 6) words(c, 'Hold to lower the hook, release to reel in', 180, 60, 15, '#1d2433');
+  const dp = Math.round((h.y - SURFACE) / 4); words(c, `${dp} m`, W - 30, 130, 13, '#fffaf0', '#0f3a6a');
+  if (t < 6) words(c, 'Hold to lower the hook, release to reel in', W / 2, 60, 15, '#1d2433');
 }

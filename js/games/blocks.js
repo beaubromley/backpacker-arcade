@@ -2,7 +2,8 @@
 import { shade, poly, gem, beam, block, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, GOOD, BAD, GREAT } from '../kit.js';
 
-const BW = 40, BH = 18, TOP = 78, PAD_Y = 478, BR = 7;
+let BW = 40, PW0 = 72;
+const BH = 18, TOP = 78, PAD_Y = 478, BR = 7;
 const COLORS = { 1: ['#e8604c', '#f5c542', '#4aa0dc', '#7ac27a', '#b47ad9'], 2: ['#8f939b'], 3: ['#e0a526'] };
 const PATTERNS = [
   ['11111111', '11111111', '11111111', '11111111'],
@@ -14,16 +15,17 @@ const PATTERNS = [
 ];
 
 export default {
-  id: 'blocks', title: 'Block Bash', tag: 'Puzzle', color: '#4aa0dc', tapKey: false,
+  id: 'blocks', title: 'Block Bash', tag: 'Puzzle', color: '#4aa0dc', wide: true, tapKey: false,
   blurb: 'The classic brick breaker with power-ups: wide paddle, multi-ball, slow ball and extra lives.',
   how: 'Slide to move the paddle. Tap to launch the ball. Catch the falling power-ups.',
   keys: 'Move the mouse or use left and right arrows. Space launches.',
   levels: PATTERNS.map((rows, i) => ({ name: ['Warm Up', 'Checkerboard', 'Pyramid', 'The Fortress', 'Bulls-eye', 'Gold Rush'][i], rows, speed: 300 + i * 18, lives: 3, seconds: 150, stars: [[500, 800, 1000], [450, 700, 900], [500, 800, 1050], [700, 1100, 1450], [800, 1250, 1700], [1100, 1700, 2300]][i] })),
   make(level, rand) {
+    BW = (W - 40) / level.rows[0].length; PW0 = Math.round(72 * (1 + (W / 360 - 1) * 0.5)); // bricks and paddle grow with the board
     const bricks = [];
     level.rows.forEach((row, ri) => [...row].forEach((ch, ci) => { if (ch >= '1' && ch <= '3') bricks.push({ x: 20 + ci * BW + (ci === 0 ? 0 : 0), y: TOP + ri * (BH + 3), hp: Number(ch), hp0: Number(ch), col: Number(ch) === 1 ? COLORS[1][(ri + ci) % 5] : COLORS[ch][0] }); }));
     const g = base({
-      level, bricks, px: 180, pw: 72, wide: 0, slow: 0, lives: level.lives, balls: [], caps: [], tx: 180, serve: true,
+      level, bricks, px: W / 2, pw: PW0, wide: 0, slow: 0, lives: level.lives, balls: [], caps: [], tx: W / 2, serve: true,
       hud() { return `Lives ${this.lives}  Bricks ${this.bricks.filter(b => b.hp > 0).length}`; },
       down(x) { this.tx = x; this.launch(); }, move(x) { this.tx = x; }, hover(x) { this.tx = x; },
       key(code, on) { if (on && (code === 'Space' || code === 'ArrowUp')) this.launch(); },
@@ -33,7 +35,7 @@ export default {
       update(dt, t) {
         const k = this.keys, dir = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
         if (dir) this.tx = this.px + dir * 120;
-        this.px += clamp(this.tx - this.px, -620 * dt, 620 * dt); this.pw = 72 + (this.wide > 0 ? 36 : 0); this.px = clamp(this.px, this.pw / 2 + 4, W - this.pw / 2 - 4);
+        this.px += clamp(this.tx - this.px, -620 * dt, 620 * dt); this.pw = PW0 + (this.wide > 0 ? PW0 / 2 : 0); this.px = clamp(this.px, this.pw / 2 + 4, W - this.pw / 2 - 4);
         this.wide = Math.max(0, this.wide - dt); this.slow = Math.max(0, this.slow - dt);
         if (!this.balls.length) this.newBall();
         const sp = this.slow > 0 ? 0.7 : 1;
@@ -70,14 +72,14 @@ export default {
 };
 
 function scene(c, g, level) {
-  c.fillStyle = '#1d2740'; c.fillRect(0, 0, W, H); for (let i = 0; i < 8; i++) poly(c, i % 2 ? '#212c47' : '#26324f', [[i * 50 - 10, 0], [i * 50 + 30, 0], [i * 50 + 10, H]]);
-  poly(c, '#12182a', [[0, 0], [W, 0], [W, 38], [0, 38]]); words(c, level.name, 180, 26, 17, '#fffaf0');
+  c.fillStyle = '#1d2740'; c.fillRect(0, 0, W, H); for (let i = 0, n = Math.ceil(W / 50) + 1; i < n; i++) poly(c, i % 2 ? '#212c47' : '#26324f', [[i * 50 - 10, 0], [i * 50 + 30, 0], [i * 50 + 10, H]]);
+  poly(c, '#12182a', [[0, 0], [W, 0], [W, 38], [0, 38]]); words(c, level.name, W / 2, 26, 17, '#fffaf0');
   for (const b of g.bricks) if (b.hp > 0) { block(c, b.col, b.x, b.y + 3, BW - 3, BH - 3, 3); if (b.hp0 === 3 || (b.hp0 === 2 && b.hp === 1)) { c.globalAlpha = 0.5; poly(c, '#ffffff', [[b.x + 4, b.y + 4], [b.x + 14, b.y + 4], [b.x + 6, b.y + 9]]); c.globalAlpha = 1; } }
   for (const cp of g.caps) { const col = { W: '#4aa0dc', M: '#e0508a', S: '#7ac27a', L: '#e8412b' }[cp.k]; gem(c, col, cp.x, cp.y, 11, 9, { sides: 8, depth: 0.3 }); words(c, cp.k, cp.x, cp.y + 5, 12, '#ffffff'); }
   shadow(c, g.px + 2, PAD_Y + 12, g.pw / 2, 3, 0.3);
   poly(c, '#cfd5df', [[g.px - g.pw / 2, PAD_Y], [g.px + g.pw / 2, PAD_Y], [g.px + g.pw / 2 - 4, PAD_Y + 12], [g.px - g.pw / 2 + 4, PAD_Y + 12]]); poly(c, '#e8ecf4', [[g.px - g.pw / 2, PAD_Y], [g.px + g.pw / 2, PAD_Y], [g.px + g.pw / 2 - 2, PAD_Y + 4], [g.px - g.pw / 2 + 2, PAD_Y + 4]]);
   for (const s of [-1, 1]) gem(c, '#e8604c', g.px + s * (g.pw / 2 - 2), PAD_Y + 6, 7, 7, { sides: 6, depth: 0.25 });
   for (const b of g.balls) { shadow(c, b.x + 2, b.y + 5, BR, 2.4, 0.25); gem(c, '#fffaf0', b.x, b.y, BR, BR, { sides: 9, depth: 0.3 }); }
-  if (g.balls.some(b => b.stuck)) words(c, 'Tap to launch', 180, 400, 16, '#fffaf0');
-  if (g.wide > 0) words(c, 'WIDE', 40, 494, 11, '#4aa0dc'); if (g.slow > 0) words(c, 'SLOW', 330, 494, 11, '#7ac27a');
+  if (g.balls.some(b => b.stuck)) words(c, 'Tap to launch', W / 2, 400, 16, '#fffaf0');
+  if (g.wide > 0) words(c, 'WIDE', 40, 494, 11, '#4aa0dc'); if (g.slow > 0) words(c, 'SLOW', W - 30, 494, 11, '#7ac27a');
 }

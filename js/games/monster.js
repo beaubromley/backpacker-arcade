@@ -9,7 +9,7 @@ const CAR_COLORS = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f08
 const CROWD = ['#e8604c', '#f5c542', '#4fa3d9', '#7ac27a', '#b47ad9', '#f4f2ea'];
 
 export default {
-  id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, tapKey: false,
+  id: 'monster', title: 'Monster Smash', tag: 'Action', color: '#c8412b', deep: true, wide: true, tapKey: false,
   blurb: 'A 3D stadium and a monster truck. Crush cars, fly off ramps and land flips, barrel rolls and spins for the crowd.',
   how: 'Drag anywhere to steer (pull down to brake). HOP and NITRO are the big buttons; hop at the top of a ramp for extra air. In the air the stick flips and rolls you and SPIN turns you around. Chain tricks for combos up to x10, string landings into a streak, and watch out: a crooked landing bounces you around and you may end up upside down.',
   keys: 'Left and right to steer, down to brake, space for nitro, Z to hop. In the air: up dives forward, down tips back, left and right roll, X spins.',
@@ -78,8 +78,8 @@ export default {
       // A control stick wherever you touch: drag to steer, and drag down to brake. In the air the same stick flips and rolls.
       // While driving there are two big buttons, HOP and NITRO; in the air the lower one becomes SPIN.
       down(x, y, id) {
-        if (Math.hypot(x - 296, y - 436) < 64) { this.pad.add((this.grounded ? 'nitro:' : 'spin:') + id); return; }
-        if (this.grounded && Math.hypot(x - 296, y - 336) < 54) { this.hopWant = true; this.hopFlash = this.now; return; }
+        if (Math.hypot(x - (W - 64), y - 436) < 64) { this.pad.add((this.grounded ? 'nitro:' : 'spin:') + id); return; }
+        if (this.grounded && Math.hypot(x - (W - 64), y - 336) < 54) { this.hopWant = true; this.hopFlash = this.now; return; }
         if (this.stick) return;
         this.stick = { id, x0: x, y0: y, x, y };
       },
@@ -342,9 +342,9 @@ function hudCombo(c, g) {
   // The combo number grows with the combo and shakes at the top.
   if (g.combo > 1) {
     const left = clamp(1 - (t - g.comboAt) / 2.2, 0, 1), size = (18 + g.combo * 2.4) * bump, jig = g.combo >= 10 ? Math.sin(t * 40) * 1.5 : 0, y = 52 + size * 0.8;
-    words(c, g.combo >= 10 ? 'COMBO MAX' : 'COMBO', 180 + jig, 42, 11, col, '#1d1b16');
-    words(c, `x${g.combo}`, 180 + jig, y, size, col, '#1d1b16');
-    c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(145, y + 7, 70, 5); c.fillStyle = col; c.fillRect(145, y + 7, 70 * (g.grounded ? left : 1), 5);
+    words(c, g.combo >= 10 ? 'COMBO MAX' : 'COMBO', W / 2 + jig, 42, 11, col, '#1d1b16');
+    words(c, `x${g.combo}`, W / 2 + jig, y, size, col, '#1d1b16');
+    c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(W / 2 - 35, y + 7, 70, 5); c.fillStyle = col; c.fillRect(W / 2 - 35, y + 7, 70 * (g.grounded ? left : 1), 5);
   }
   if (g.streak >= 2) words(c, `STREAK ${g.streak}`, 62, 62, 12 + Math.min(6, g.streak), g.streak >= 5 ? '#ffd45c' : '#fffaf0', '#1d1b16');
   // Score popups drift up and fade, low on the left of the screen. Bigger points mean a bigger number.
@@ -418,17 +418,17 @@ function scene(c, g, level) {
   c.globalAlpha = 1;
   // HUD: nitro, speed and the on-screen buttons.
   c.fillStyle = 'rgba(29,27,22,.55)'; c.fillRect(20, 12, 120, 9); c.fillStyle = '#4aa0dc'; c.fillRect(20, 12, 120 * g.nitro / g.tank, 9); words(c, 'NITRO', 80, 36, 11, '#fffaf0', '#1d1b16');
-  words(c, `${Math.round(g.speedNow * 1.6)} km/h`, 300, 24, 15, '#fffaf0', '#1d1b16');
+  words(c, `${Math.round(g.speedNow * 1.6)} km/h`, W - 60, 24, 15, '#fffaf0', '#1d1b16');
   hudCombo(c, g);
   // Controls on screen: big buttons while driving, and the stick wherever it was touched.
   // Two big flat buttons on the right, away from the stick.
   const btn = (x, y, r, label, on) => { c.fillStyle = on ? 'rgba(255,212,92,.95)' : 'rgba(29,27,22,.55)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = on ? '#fffaf0' : 'rgba(255,250,240,.85)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); words(c, label, x, y + 7, r > 50 ? 20 : 18, on ? '#1d1b16' : '#fffaf0'); };
-  if (g.grounded) { btn(296, 336, 44, 'HOP', g.now - (g.hopFlash ?? -9) < 0.2); btn(296, 436, 54, 'NITRO', [...g.pad].some(n => n[0] === 'n')); } else btn(296, 436, 54, 'SPIN', [...g.pad].some(n => n[0] === 's'));
+  if (g.grounded) { btn(W - 64, 336, 44, 'HOP', g.now - (g.hopFlash ?? -9) < 0.2); btn(W - 64, 436, 54, 'NITRO', [...g.pad].some(n => n[0] === 'n')); } else btn(W - 64, 436, 54, 'SPIN', [...g.pad].some(n => n[0] === 's'));
   if (g.stick) {
     const s = g.stick, kx = clamp(s.x, s.x0 - 50, s.x0 + 50), ky = clamp(s.y, s.y0 - 50, s.y0 + 50);
     c.globalAlpha = 0.45; c.lineWidth = 4; c.strokeStyle = '#fffaf0'; c.beginPath(); c.arc(s.x0, s.y0, 50, 0, 7); c.stroke(); c.globalAlpha = 0.9; gem(c, '#fffaf0', kx, ky, 17, 17, { sides: 12, depth: 0.2 }); c.globalAlpha = 1;
     if (!g.grounded) { words(c, 'DIVE', s.x0, s.y0 - 62, 12, '#fffaf0', '#1d1b16'); words(c, 'TIP BACK', s.x0, s.y0 + 72, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 - 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); words(c, 'ROLL', s.x0 + 78, s.y0 + 4, 12, '#fffaf0', '#1d1b16'); }
-  } else if (g.now < 9) words(c, g.grounded ? 'Touch anywhere and drag to steer' : 'Touch and drag to flip and roll', 150, 330, 15, '#fffaf0', '#1d1b16');
-  if ([...g.pad].some(n => n[0] === 'n')) words(c, 'NITRO!', 180, 400, 22, '#ffd45c', '#1d1b16');
-  if (g.tumble?.phase === 'bounce') words(c, 'Steer to land on your wheels!', 180, 300, 15, '#ffd45c', '#1d1b16'); else if (!g.grounded && g.now > 1 && g.now < 45 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', 180, 300, 14, 'rgba(255,250,240,.92)', '#1d1b16');
+  } else if (g.now < 9) words(c, g.grounded ? 'Touch anywhere and drag to steer' : 'Touch and drag to flip and roll', W / 2 - 30, 330, 15, '#fffaf0', '#1d1b16');
+  if ([...g.pad].some(n => n[0] === 'n')) words(c, 'NITRO!', W / 2, 400, 22, '#ffd45c', '#1d1b16');
+  if (g.tumble?.phase === 'bounce') words(c, 'Steer to land on your wheels!', W / 2, 300, 15, '#ffd45c', '#1d1b16'); else if (!g.grounded && g.now > 1 && g.now < 45 && !g.stick) words(c, 'Drag anywhere: up dives, down tips back, sideways rolls', W / 2, 300, 14, 'rgba(255,250,240,.92)', '#1d1b16');
 }

@@ -3,7 +3,7 @@ import { shade, poly, gem, beam, shadow, words } from '../lowpoly.js';
 import { W, H, base, clamp, lerp, dist, GOOD, BAD, GREAT } from '../kit.js';
 
 // Bigger eats smaller, however slightly. Only dinos of exactly the same size (within TIE) are a tie, and they bounce off each other.
-const TIE = 0.75, DASH = 1.7, PAD = [82, 428, 56], SPRINT = [290, 436, 48];
+const TIE = 0.75, DASH = 1.7, PAD = [82, 428, 56], SPRINT = { get 0() { return W - 70; }, 1: 436, 2: 48 };
 const PALS = [['#43a65a', '#e8d28a'], ['#e8a02c', '#f4e3a8'], ['#4aa0dc', '#d5ecf8'], ['#b47ad9', '#ecd9f6'], ['#e8604c', '#f6d2c8'], ['#7ac27a', '#e0f2c8'], ['#5fb7b0', '#d0eeea']];
 const SKIN = { raptor: 0, stego: 1, trike: 2, rex: 3, spino: 4 };
 const kindFor = r => r < 14 ? 'raptor' : r < 26 ? 'stego' : r < 42 ? 'trike' : r < 62 ? 'rex' : 'spino';
@@ -12,7 +12,7 @@ const speedFor = r => Math.max(84, 116 - r * 0.3);
 const wrapA = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
 export default {
-  id: 'dinner', title: 'Dino Dinner', tag: 'Action', color: '#e8a02c', deep: true, tapKey: false,
+  id: 'dinner', title: 'Dino Dinner', tag: 'Action', color: '#e8a02c', deep: true, wide: true, tapKey: false,
   blurb: 'Eat smaller dinosaurs and you grow. Bump into a bigger one and you are lunch. Rule the valley.',
   how: 'Use the control pad on the left to steer and hold SPRINT on the right to run. The bigger dino eats the smaller one, so watch the sizes and bite with your mouth. Small dinos make you a little bigger; big ones make you much bigger.',
   keys: 'Arrow keys or WASD to steer, space to sprint. With a mouse, click and drag the pad.',
@@ -55,7 +55,7 @@ export default {
         const k = this.keys, kx = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0), ky = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
         // Steering: toward the finger (or the mouse), or the keys.
         let dx = 0, dy = 0, mag = 0;
-        const sc = this.cam.z, sx = 180, sy = 260;
+        const sc = this.cam.z, sx = W / 2, sy = 260;
         if (kx || ky) { dx = kx; dy = ky; mag = 1; }
         else if (this.stick) { const ox = this.stick.x - PAD[0], oy = this.stick.y - PAD[1], od = Math.hypot(ox, oy); if (od > 7) { dx = ox / od; dy = oy / od; mag = clamp((od - 7) / (PAD[2] - 12), 0.35, 1); } }
         else if (this.aim || this.mouse) { const tp = this.aim ?? this.mouse, ax = (tp.x - sx) / sc - (p.x - this.cam.x), ay = (tp.y - (this.touch ? 40 : 0) * 0 - sy) / sc - (p.y - this.cam.y), d = Math.hypot(ax, ay); if (d > 4) { dx = ax / d; dy = ay / d; mag = clamp(d / (p.r * 2.5), 0.25, 1); } }
@@ -113,7 +113,7 @@ export default {
         b.eatenBy = a; a.chomp = 1;
         // Small dinos are a snack and make you a little bigger. The nearer a dino is to your own size, the more it feeds you.
         const q = clamp(b.r / a.r, 0.1, 0.9); this.grow(a, b.area * (a.you ? 0.1 + 1.5 * q * q * q : 0.6));
-        if (a.you) { this.eaten++; const pts = Math.round(b.r * 7); this.points += pts; this.sfx('hit'); this.fx.burst(t, 180, 260, [b.pal[0], '#ffffff', '#f5c542'], { n: 10, speed: 140 }); if (b.r > a.r * 0.8) this.say('Big bite! +' + pts, GREAT); else this.say('Chomp! +' + pts, GOOD); }
+        if (a.you) { this.eaten++; const pts = Math.round(b.r * 7); this.points += pts; this.sfx('hit'); this.fx.burst(t, W / 2, 260, [b.pal[0], '#ffffff', '#f5c542'], { n: 10, speed: 140 }); if (b.r > a.r * 0.8) this.say('Big bite! +' + pts, GREAT); else this.say('Chomp! +' + pts, GOOD); }
         if (b.you) {
           this.lives--; this.flash = 0.5; this.sfx('crash'); this.fx.shake(t, 8); this.say('Gobbled!', BAD);
           if (this.lives <= 0) { this.end(false); this.outro = 1.2; } else { const r = Math.max(level.r0, b.r * 0.7); b.eatenBy = null; b.area = r * r; b.r = r; b.x = 150 + rand() * (WORLD - 300); b.y = 150 + rand() * (WORLD - 300); b.vx = b.vy = 0; this.safe = 2.5; }
@@ -158,10 +158,10 @@ function dino(c, d, t, you, chomp) {
 }
 
 function scene(c, g, level) {
-  const cam = g.cam, z = cam.z, sx = 180, sy = 260, t = g.now;
+  const cam = g.cam, z = cam.z, sx = W / 2, sy = 260, t = g.now;
   c.fillStyle = '#4a9a52'; c.fillRect(0, 0, W, H);
   c.save(); c.translate(sx, sy); c.scale(z, z); c.translate(-cam.x, -cam.y);
-  const vx0 = cam.x - 190 / z - 40, vx1 = cam.x + 190 / z + 40, vy0 = cam.y - 290 / z - 40, vy1 = cam.y + 290 / z + 40;
+  const vx0 = cam.x - (W / 2 + 10) / z - 40, vx1 = cam.x + (W / 2 + 10) / z + 40, vy0 = cam.y - 290 / z - 40, vy1 = cam.y + 290 / z + 40;
   // Ground: big soft tiles, a darker edge where the world ends, and props.
   const T = 120;
   for (let x = Math.floor(vx0 / T) * T; x < vx1; x += T) for (let y = Math.floor(vy0 / T) * T; y < vy1; y += T) {
@@ -196,6 +196,6 @@ function scene(c, g, level) {
   c.lineWidth = 5; c.strokeStyle = 'rgba(255,250,240,.35)'; c.beginPath(); c.arc(SPRINT[0], SPRINT[1], SPRINT[2], 0, 7); c.stroke();
   c.strokeStyle = g.stamina < 25 ? '#ff7a5a' : '#4aa0dc'; c.beginPath(); c.arc(SPRINT[0], SPRINT[1], SPRINT[2], -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.stamina / 100); c.stroke();
   words(c, 'SPRINT', SPRINT[0], SPRINT[1] + 6, 17, sprinting ? '#1d1b16' : '#fffaf0', sprinting ? '#fff2b0' : '#1d1b16');
-  if (t < 9) words(c, 'Steer with the pad, hold SPRINT to run', 180, 96, 13, '#fffaf0', '#1d1b16');
-  if (t < 7) words(c, 'Bigger dinos eat smaller ones', 180, 118, 15, '#fffaf0', '#1d1b16');
+  if (t < 9) words(c, 'Steer with the pad, hold SPRINT to run', W / 2, 96, 13, '#fffaf0', '#1d1b16');
+  if (t < 7) words(c, 'Bigger dinos eat smaller ones', W / 2, 118, 15, '#fffaf0', '#1d1b16');
 }

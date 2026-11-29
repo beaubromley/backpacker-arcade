@@ -12,7 +12,7 @@ const LINERS = ['#e0508a', '#3fa9d8', '#e8a02c', '#6d4fa3'];
 const KIND_NAME = { batter: 'BATTER', frost: 'FROST', sprinkles: 'SPRINKLES', topper: 'TOPPER' };
 
 export default {
-  id: 'cupcakes', title: 'Cupcake Cafe', tag: 'Skill', color: '#f7a8c4', deep: true,
+  id: 'cupcakes', title: 'Cupcake Cafe', tag: 'Skill', color: '#f7a8c4', deep: true, wide: true,
   blurb: 'Work the cupcake line. Liners ride the conveyor past the spouts: pour the batter, pipe the frosting, shake on sprinkles and drop the topper.',
   how: 'Each cupcake shows its order above it. Hold the spout with the right flavor while the cupcake is under it, and let go when it is full. Tap the topper as the cupcake passes. Holding a spout with nothing under it makes a mess. Use two fingers: the belt does not wait.',
   keys: 'Mouse or touch. On a keyboard, hold keys 1 to 8 for the spouts from left to right.',
@@ -47,7 +47,7 @@ export default {
         const m = this.calc() / 900;
         this.final = true; this.held.clear(); this.score = Math.round(this.calc() + 100 * (this.perfect / level.cups));
         this.say(m >= 0.85 ? 'Delicious!' : m >= 0.5 ? 'Tasty!' : 'Hmm...', m >= 0.5 ? '#1f7a4a' : '#c43d2b'); this.sfx(m >= 0.5 ? 'win' : 'buzz'); this.outro = 1.2;
-        if (m >= 0.85) this.fx.burst(this.now, 180, 200, ['#ff9ac9', '#ffe06a', '#7fd0ff', '#ffffff'], { n: 26, speed: 220 });
+        if (m >= 0.85) this.fx.burst(this.now, W / 2, 200, ['#ff9ac9', '#ffe06a', '#7fd0ff', '#ffffff'], { n: 26, speed: 220 });
       },
       say2(t) { if (this.now - this.hintAt > 1.8) { this.hintAt = this.now; this.hint = t; } },
       cupUnder(x) { let best = null, bd = REACH; for (const cp of this.cups) { const d = Math.abs(cp.x - x); if (d < bd) { bd = d; best = cp; } } return best; },
@@ -144,7 +144,7 @@ function ticket(c, cp, x, level) {
 function scene(c, g, level) {
   const t = g.now;
   c.fillStyle = gradient(c, 0, 420, '#fde3ec', '#f9c4d6'); c.fillRect(0, 0, W, H);
-  for (let i = 0; i < 7; i++) poly(c, i % 2 ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.04)', [[i * 60 - 20, 0], [i * 60 + 24, 0], [i * 60 - 6, 330]]);
+  for (let i = 0, n = Math.ceil(W / 60) + 1; i < n; i++) poly(c, i % 2 ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.04)', [[i * 60 - 20, 0], [i * 60 + 24, 0], [i * 60 - 6, 330]]);
   poly(c, '#fff7ee', [[0, 400], [W, 400], [W, H], [0, H]]); poly(c, '#f3d5bf', [[0, 400], [W, 400], [W, 408], [0, 408]]);
   // The rail the spouts hang from, and the belt.
   poly(c, '#8a93a3', [[0, RAIL_Y], [W, RAIL_Y], [W, RAIL_Y + 8], [0, RAIL_Y + 8]]); poly(c, '#b6bdca', [[0, RAIL_Y], [W, RAIL_Y], [W, RAIL_Y + 3], [0, RAIL_Y + 3]]);
@@ -175,7 +175,7 @@ function scene(c, g, level) {
     const light = ['#fffaf0', '#ffe27a', '#f1d9a0', '#a9dcc0', '#8fd6b0', '#f7a8c4', '#f2a0b8'].includes(s.col) && s.kind !== 'topper';
     words(c, s.name.length > 6 && span < 46 ? s.name.slice(0, 5) : s.name, s.x, y1 - 14, span < 46 ? 8 : 10, light ? '#1d1b16' : '#ffffff');
   }
-  words(c, `${level.who}: ${level.name}`, 180, 24, 17, '#fffaf0', '#8a2f5a');
-  words(c, `Served ${g.served} of ${level.cups}`, 180, 52, 13, '#fffaf0', '#8a2f5a');
-  if (!g.final) { if (t - g.hintAt < 1.8) words(c, g.hint, 180, 120, 14, '#fffaf0', '#8a2f5a'); else if (t < 7) { c.globalAlpha = clamp(7 - t, 0, 1); words(c, 'Hold the right spout while a cupcake is under it', 180, 120, 13, '#fffaf0', '#8a2f5a'); c.globalAlpha = 1; } }
+  words(c, `${level.who}: ${level.name}`, W / 2, 24, 17, '#fffaf0', '#8a2f5a');
+  words(c, `Served ${g.served} of ${level.cups}`, W / 2, 52, 13, '#fffaf0', '#8a2f5a');
+  if (!g.final) { if (t - g.hintAt < 1.8) words(c, g.hint, W / 2, 120, 14, '#fffaf0', '#8a2f5a'); else if (t < 7) { c.globalAlpha = clamp(7 - t, 0, 1); words(c, 'Hold the right spout while a cupcake is under it', W / 2, 120, 13, '#fffaf0', '#8a2f5a'); c.globalAlpha = 1; } }
 }

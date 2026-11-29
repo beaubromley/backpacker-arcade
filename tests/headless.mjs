@@ -1,5 +1,6 @@
 // Plays every level of every game with scripted and random input on a fake canvas, and checks nothing throws or goes NaN.
 import './stub.mjs';
+import { pathToFileURL } from 'node:url';
 import { GAMES, ORDER } from '../js/games/index.js';
 import { random, W, H, setWidth } from '../js/kit.js';
 import { STEP, prep } from '../js/engine.js';
@@ -32,7 +33,7 @@ export function simulate(def, index, { seconds = 30, seed = 1, bot, up = {}, wid
   return { g, t };
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let fails = 0;
   for (const id of ORDER) {
     const def = GAMES[id];
