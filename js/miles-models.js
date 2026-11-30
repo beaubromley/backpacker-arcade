@@ -1,6 +1,6 @@
 // The things you ride in Miles, and Miles himself. Each model is a list of convex parts in local coordinates
 // (x right, y up, z forward), flat-shaded and moved into the world each frame. Parts are drawn far to near.
-import { cam, solid, drawSolid, strut } from './mini3d.js';
+import { cam, solid, drawSolid, strut, hex, LIGHT, fillView, toView } from './mini3d.js';
 import { xform } from './mesh.js';
 
 const boxF = (x0, y0, z0, x1, y1, z1) => {
@@ -51,7 +51,9 @@ const SK2 = '#c98d62', TAN = '#e8b088';
 const HOOD = '#2a6f86', HOOD2 = '#1f5568', HOODL = '#3f8aa3', DRAW = '#eef0f2', JEAN = '#4f7fb0', JEAN2 = '#3f6a98', FRAY = '#a9c4e0', STITCH = '#c9d9ec', BLOND = '#e6bf5e', BLOND2 = '#f6dc8c', BLOND3 = '#c99f45', CANVAS = '#d0262c', CANVAS2 = '#a81c22', RUBBER = '#f4f1e6', BLACKSTRIPE = '#22262e', LACE = '#ffffff', BRACE = '#e8a02c', BRACE2 = '#35a7b5';
 
 // Rounded shapes, so Miles is not a stack of boxes. An ellipsoid (centre, three radii) and a frustum with an oval cross-section.
+export const DETAIL = { v: 1.5 };
 const SP = (cx, cy, cz, rx, ry, rz, color, seg = 8, ring = 5) => {
+  seg = Math.max(5, Math.round(seg * DETAIL.v)); ring = Math.max(3, Math.round(ring * DETAIL.v));
   const P = [], f = [];
   for (let j = 0; j <= ring; j++) { const v = Math.PI * j / ring, y = Math.cos(v), r = Math.sin(v), row = []; for (let i = 0; i < seg; i++) { const u = 2 * Math.PI * i / seg; row.push([cx + Math.cos(u) * r * rx, cy + y * ry, cz + Math.sin(u) * r * rz]); } P.push(row); }
   for (let i = 0; i < seg; i++) { const k = (i + 1) % seg; f.push([P[0][0], P[1][k], P[1][i]]); f.push([P[ring - 1][i], P[ring - 1][k], P[ring][0]]); }
@@ -59,6 +61,7 @@ const SP = (cx, cy, cz, rx, ry, rz, color, seg = 8, ring = 5) => {
   return { color, f };
 };
 const CF = (cx, y0, cz, rx0, rz0, rx1, rz1, h, sides, color, a0 = 0) => {
+  sides = Math.max(6, Math.round(sides * DETAIL.v));
   const lo = [], hi = [], f = [];
   for (let i = 0; i < sides; i++) { const a = a0 + i * 2 * Math.PI / sides, c = Math.cos(a), s = Math.sin(a); lo.push([cx + c * rx0, y0, cz + s * rz0]); hi.push([cx + c * rx1, y0 + h, cz + s * rz1]); }
   for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; f.push([lo[i], lo[j], hi[j], hi[i]]); }
@@ -265,13 +268,25 @@ export function vehicleParts(type, a = {}) {
 }
 
 // Move a model's parts into the world and draw them. `shadow` is drawn by the caller.
+const RGB = new Map(), L3 = LIGHT;
 export function drawParts(c, parts, pose) {
-  const out = [];
+  const out = [], v0 = [0, 0, 0];
   for (const p of parts) {
     const faces = p.f.map(face => face.map(v => xform(v, pose)));
     let cx = 0, cy = 0, cz = 0, n = 0; for (const f of faces) for (const v of f) { cx += v[0]; cy += v[1]; cz += v[2]; n++; } cx /= n; cy /= n; cz /= n;
-    out.push({ s: solid(faces, p.color, 0.2), d: (cx - cam.x) ** 2 + (cy - cam.y) ** 2 + (cz - cam.z) ** 2 + (p.bias ?? 0) });
+    out.push({ faces, cx, cy, cz, rgb: RGB.get(p.color) ?? (RGB.set(p.color, hex(p.color)), RGB.get(p.color)), d: (cx - cam.x) ** 2 + (cy - cam.y) ** 2 + (cz - cam.z) ** 2 + (p.bias ?? 0) });
   }
   out.sort((a, b) => b.d - a.d);
-  for (const o of out) drawSolid(c, o.s);
+  for (const o of out) {
+    const dist = Math.sqrt(o.d), base = o.rgb;
+    for (const f of o.faces) {
+      const a = f[0], b = f[1], d = f[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2];
+      let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      if (nx * (a[0] - o.cx) + ny * (a[1] - o.cy) + nz * (a[2] - o.cz) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      if (nx * (cam.x - a[0]) + ny * (cam.y - a[1]) + nz * (cam.z - a[2]) <= 0) continue;
+      const lit = 0.72 + 0.5 * Math.max(0, nx * L3[0] + ny * L3[1] + nz * L3[2]);
+      fillView(c, f.map(v => toView(v[0], v[1], v[2], [0, 0, 0])), `rgb(${Math.min(255, base[0] * lit) | 0},${Math.min(255, base[1] * lit) | 0},${Math.min(255, base[2] * lit) | 0})`, true);
+    }
+  }
+  void v0;
 }
