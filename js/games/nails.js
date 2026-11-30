@@ -8,6 +8,31 @@ const GX = 16, GY = 22, BRUSH = 14;
 const COLORS = ['#e0508a', '#6d4fa3', '#2fa3b5', '#e8a02c', '#c8412b', '#3fae5a', '#f4efe3', '#2a2f3d'];
 const COLOR_NAME = { '#e0508a': 'Pink', '#6d4fa3': 'Purple', '#2fa3b5': 'Teal', '#e8a02c': 'Gold', '#c8412b': 'Red', '#3fae5a': 'Green', '#f4efe3': 'White', '#2a2f3d': 'Black' };
 const GEMS = ['#7fd0ff', '#ff9ac9', '#ffe06a'];
+const STICKERS = ['heart', 'star', 'moon', 'flower'], STICKER_COL = { heart: '#ff5a8a', star: '#ffd23c', moon: '#8fb8ff', flower: '#ff9ad0' };
+const PATTERNS = [['stripes', 'Stripes'], ['dots', 'Polka dots'], ['tip', 'French tip'], ['checks', 'Checks']];
+// A sticker: a flat shape with a white edge, centered on (x, y), about r wide.
+function drawSticker(c, kind, x, y, r) {
+  const path = () => {
+    c.beginPath();
+    if (kind === 'heart') { c.moveTo(x, y + r * 0.9); c.bezierCurveTo(x - r * 1.6, y - r * 0.1, x - r * 0.8, y - r * 1.25, x, y - r * 0.45); c.bezierCurveTo(x + r * 0.8, y - r * 1.25, x + r * 1.6, y - r * 0.1, x, y + r * 0.9); }
+    else if (kind === 'star') { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, d = k % 2 ? r * 0.45 : r * 1.1; c[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * d, y + Math.sin(a) * d); } c.closePath(); }
+    else if (kind === 'moon') { c.arc(x, y, r, 0, 7); }
+    else { for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; c.moveTo(x + Math.cos(a) * r * 0.6 + r * 0.5, y + Math.sin(a) * r * 0.6); c.arc(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.5, 0, 7); } }
+  };
+  c.save(); c.lineJoin = 'round'; path(); c.lineWidth = Math.max(2, r * 0.4); c.strokeStyle = '#ffffff'; c.stroke(); c.fillStyle = kind === 'moon' ? '#ffffff' : STICKER_COL[kind]; path(); c.fill();
+  if (kind === 'moon') { c.save(); c.beginPath(); c.arc(x, y, r * 0.88, 0, 7); c.clip(); c.beginPath(); c.rect(x - 2 * r, y - 2 * r, 4 * r, 4 * r); c.arc(x + r * 0.45, y - r * 0.1, r * 0.8, 0, 7); c.fillStyle = STICKER_COL.moon; c.fill('evenodd'); c.restore(); }
+  if (kind === 'flower') { c.beginPath(); c.arc(x, y, r * 0.3, 0, 7); c.fillStyle = '#ffd23c'; c.fill(); }
+  c.restore();
+}
+// A pattern laid over a nail (local space, half width hw, half length hl), clipped by the caller.
+function drawPattern(c, kind, hw, hl, col) {
+  c.save(); c.fillStyle = col; c.strokeStyle = col;
+  if (kind === 'stripes') { c.lineWidth = hw * 0.22; for (let k = -6; k <= 6; k++) { const x0 = k * hw * 0.5; c.beginPath(); c.moveTo(x0 - hl * 0.5, -hl * 1.1); c.lineTo(x0 + hl * 0.5, hl * 1.1); c.stroke(); } }
+  else if (kind === 'dots') { for (let r = 0, y = -hl; y < hl + 4; y += hw * 0.55, r++) for (let x = -hw - (r % 2) * hw * 0.28; x < hw + 4; x += hw * 0.56) { c.beginPath(); c.arc(x, y, hw * 0.14, 0, 7); c.fill(); } }
+  else if (kind === 'tip') { c.beginPath(); c.moveTo(-hw * 1.3, -hl * 1.2); c.lineTo(hw * 1.3, -hl * 1.2); c.lineTo(hw * 1.3, -hl * 0.6); c.quadraticCurveTo(0, -hl * 0.2, -hw * 1.3, -hl * 0.6); c.closePath(); c.fill(); }
+  else { const q = hw * 0.5; for (let r = -6; r < 6; r++) for (let k = -3; k < 3; k++) if ((r + k) % 2 === 0) c.fillRect(k * q, r * q, q, q); }
+  c.restore();
+}
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 // The hand: back of a hand, fingers up. Each finger is given by its tip point, its lean (degrees) and its width.
@@ -38,8 +63,8 @@ function nailLocal(f, rough) {
 
 export default {
   id: 'nails', title: 'Polish Parlor', tag: 'Skill', color: '#e0508a', deep: true,
-  blurb: 'Give a manicure one nail at a time: file the edge, brush on the polish, dry it under the lamp, and place gems any way you like.',
-  how: 'The camera zooms in on one nail at a time and each step is its own move. FILE: swipe across the rough tip. POLISH: tap the bottle named on the card, then drag down the nail in strokes. LAMP: hold the lamp and let go in the green. GEMS: use the - and + buttons to pick a size, then drag a gem onto the nail and drop it where you like.',
+  blurb: 'Give a manicure one nail at a time: file the edge, brush on the polish, dry it under the lamp, and place gems, stickers and patterns.',
+  how: 'The camera zooms in on one nail at a time and each step is its own move. FILE: swipe across the rough tip. POLISH: tap the bottle named on the card, then drag down the nail in strokes. LAMP: hold the lamp and let go in the green. GEMS: use the - and + buttons to pick a size, then drag a gem onto the nail and drop it where you like. PATTERN: tap the pattern named on the card. STICKERS: pick a size, then drag a sticker onto the nail.',
   keys: 'Mouse or touch. Everything is dragging, holding or tapping on the screen.',
   levels: [
     { name: 'First Manicure', who: 'Maya', skin: '#e8b58e', jobs: { shape: 1, color: '#e0508a' }, par: 100, stars: [400, 650, 830] },
@@ -47,23 +72,26 @@ export default {
     { name: 'Sparkle Time', who: 'Lily', skin: '#f0c9a5', jobs: { shape: 1, color: '#2fa3b5', gems: 1 }, par: 130, stars: [420, 670, 854] },
     { name: 'Rainbow Fingers', who: 'Ava', skin: '#d99d73', jobs: { color: ['#e0508a', '#e8a02c', '#3fae5a', '#2fa3b5', '#6d4fa3'] }, par: 130, stars: [430, 680, 866] },
     { name: 'Grand Gala', who: 'Priya', skin: '#8f5f44', jobs: { shape: 1, color: '#f4efe3', gems: 2 }, par: 150, stars: [440, 690, 878] },
+    { name: 'Sticker Shop', who: 'Nia', skin: '#b9825a', jobs: { color: '#e8a02c', stickers: 1 }, par: 120, stars: [420, 670, 854] },
+    { name: 'Pattern Party', who: 'Hana', skin: '#f0c9a5', jobs: { shape: 1, color: '#6d4fa3', pattern: 1 }, par: 140, stars: [430, 680, 866] },
+    { name: 'Nail Art Showcase', who: 'Camila', skin: '#d99d73', jobs: { shape: 1, color: ['#e0508a', '#2fa3b5', '#e8a02c', '#3fae5a', '#c8412b'], pattern: 1, stickers: 2 }, par: 190, stars: [450, 700, 890] },
   ],
   make(level, rand) {
     const jobs = Object.keys(level.jobs), target = i => Array.isArray(level.jobs.color) ? level.jobs.color[i] : level.jobs.color;
     // The steps every nail goes through, in order. Polish is always followed by the lamp.
-    const steps = []; if (level.jobs.shape) steps.push('shape'); if (level.jobs.color) steps.push('color', 'dry'); if (level.jobs.gems) steps.push('gems');
+    const steps = []; if (level.jobs.shape) steps.push('shape'); if (level.jobs.color) steps.push('color', 'dry'); if (level.jobs.pattern) steps.push('pattern'); if (level.jobs.gems) steps.push('gems'); if (level.jobs.stickers) steps.push('stickers');
     const scored = jobs.concat(level.jobs.color ? ['dry'] : []);
     // Four bottles to choose from for each nail: the right one and three others, shuffled.
     const opts = FING.map((_, i) => { if (!level.jobs.color) return []; const pool = COLORS.filter(c => c !== target(i)), list = [target(i)]; while (list.length < 4) list.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]); for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; } return list; });
-    const rough = FING.map(() => level.jobs.shape ? 0.8 + rand() * 0.2 : 0), cells = FING.map(() => new Array(GX * GY).fill(null)), strokes = FING.map(() => []), shine = FING.map(() => 0), gems = FING.map(() => []), dryQ = FING.map(() => 0);
-    const need = typeof level.jobs.gems === 'number' ? level.jobs.gems : 0, ZOOM = 2.3, LAMP_T = 2.2;
+    const rough = FING.map(() => level.jobs.shape ? 0.8 + rand() * 0.2 : 0), cells = FING.map(() => new Array(GX * GY).fill(null)), strokes = FING.map(() => []), shine = FING.map(() => 0), gems = FING.map(() => []), stk = FING.map(() => []), pat = FING.map(() => null), dryQ = FING.map(() => 0);
+    const need = typeof level.jobs.gems === 'number' ? level.jobs.gems : 0, needS = typeof level.jobs.stickers === 'number' ? level.jobs.stickers : 0, ptarget = i => PATTERNS[(i + (level.seed ?? 0)) % PATTERNS.length], plist = i => PATTERNS.map((_, q) => PATTERNS[(q + i) % PATTERNS.length]), ZOOM = 2.3, LAMP_T = 2.2;
     const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
     // Which cells of a nail are really nail (the corners of the grid are skin). Cells live in the nail's own leaning space.
     const cellPos = (i, k) => { const f = FING[i], cx = k % GX, cy = Math.floor(k / GX); return toWorld(f, -f.hw + (cx + 0.5) * (2 * f.hw / GX), -f.hl + (cy + 0.5) * (2 * f.hl / GY)); };
     const live = FING.map((_, i) => Array.from({ length: GX * GY }, (_, k) => k).filter(k => inNail(i, ...cellPos(i, k))));
     const cover = i => live[i].filter(k => cells[i][k] === target(i)).length / live[i].length;
     const g = base({
-      level, jobs, steps, scored, opts, rough, cells, strokes, shine, gems, dryQ, live, cellPos, target, need, LAMP_T,
+      level, jobs, steps, scored, opts, rough, cells, strokes, shine, gems, stk, pat, ptarget, plist, needS, dryQ, live, cellPos, target, need, LAMP_T,
       cur: 0, stepI: 0, view: { x: 180, y: 250, z: 1 }, pos: { x: 180, y: 300 }, using: false, dragged: false, last: null, colorPick: null, lamp: { on: false, t: 0 }, heldGem: null, gemSize: 6, spots: [], doneAt: -9,
       smudges: [], smudgeN: 0, smudgeAt: -9, final: false, tick: 0, snipAt: -9, hint: '', hintAt: -9,
       measureNail(i) { return cover(i); },
@@ -74,6 +102,8 @@ export default {
           case 'color': return clamp(avg(FING.map((_, i) => cover(i))) * 1.04, 0, 1);
           case 'dry': return avg(dryQ);
           case 'gems': return avg(FING.map((_, i) => Math.min(1, gems[i].length / Math.max(1, need))));
+          case 'pattern': return avg(pat.map(p => p ? 1 : 0));
+          case 'stickers': return avg(FING.map((_, i) => Math.min(1, stk[i].length / Math.max(1, needS))));
           case 'shine': return clamp(avg(FING.map((_, i) => shine[i] * (level.jobs.color ? cover(i) : 1))) * 1.05, 0, 1);
         }
       },
@@ -119,10 +149,14 @@ export default {
           if (!this.colorPick) { this.say2('Tap a bottle first'); return; }
         } else if (s === 'dry') {
           if (Math.hypot(x - 180, y - 486) < 40) { this.lamp.on = true; this.lamp.t = 0; this.sfx('click'); } return;
-        } else if (s === 'gems') {
+        } else if (s === 'pattern') {
+          if (y >= BAR_Y - 52) { const k = Math.floor((x - 6) / 87), kind = plist(this.cur)[clamp(k, 0, 3)];
+            if (kind[0] === ptarget(this.cur)[0]) { pat[this.cur] = kind[0]; this.sfx('ding'); this.fx.burst(this.now, 180, 250, ['#ffffff', '#ffe06a', '#ff9ac9'], { n: 10, speed: 120 }); this.advance(); } else { this.say2('Not that one: read the card'); this.sfx('hit'); } }
+          return;
+        } else if (s === 'gems' || s === 'stickers') {
           if (Math.hypot(x - 30, y - 486) < 24) { this.gemSize = Math.max(3, this.gemSize - 1); this.sfx('click'); return; }
           if (Math.hypot(x - 330, y - 486) < 24) { this.gemSize = Math.min(11, this.gemSize + 1); this.sfx('click'); return; }
-          for (let k = 0; k < 3; k++) if (Math.hypot(x - (90 + 90 * k), y - 486) < 28) { this.heldGem = { col: GEMS[(k + this.cur) % 3] }; this.place(x, y); this.sfx('click'); return; }
+          for (let k = 0; k < 3; k++) if (Math.hypot(x - (90 + 90 * k), y - 486) < 28) { this.heldGem = s === 'stickers' ? { kind: STICKERS[(k + this.cur) % 4] } : { col: GEMS[(k + this.cur) % 3] }; this.place(x, y); this.sfx('click'); return; }
           return;
         }
         this.using = true; this.dragged = false; this.place(x, y); this.last = { ...this.pos }; this.stroke(this.pos.x, this.pos.y, 0, true);
@@ -138,8 +172,8 @@ export default {
         if (this.heldGem) {
           const [wx, wy] = this.toW(this.pos.x, this.pos.y);
           if (inNail(this.cur, wx, wy)) {
-            gems[this.cur].push({ x: wx, y: wy, r: this.gemSize, col: this.heldGem.col }); this.sfx('ding'); this.fx.burst(this.now, this.pos.x, this.pos.y, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 });
-            this.heldGem = null; if (gems[this.cur].length >= need) this.advance(); return;
+            (this.heldGem.kind ? stk : gems)[this.cur].push({ x: wx, y: wy, r: this.gemSize, col: this.heldGem.col, kind: this.heldGem.kind }); this.sfx('ding'); this.fx.burst(this.now, this.pos.x, this.pos.y, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 });
+            const was = this.heldGem; this.heldGem = null; if (was.kind ? stk[this.cur].length >= needS : gems[this.cur].length >= need) this.advance(); return;
           }
           this.heldGem = null; this.say2('Drop it on the nail'); return;
         }
@@ -254,11 +288,13 @@ function scene(c, g, level) {
     { let last = null, open = false;
       for (const q of g.strokes[i]) { if (q.col !== last) { if (open) c.fill(); c.fillStyle = q.col; last = q.col; c.beginPath(); open = true; } c.moveTo(q.x + q.r, q.y); c.arc(q.x, q.y, q.r, 0, 7); }
       if (open) c.fill(); }
+    if (g.pat[i]) drawPattern(c, g.pat[i], f.hw, f.hl, g.target(i) === '#f4efe3' || !level.jobs.color ? '#e0508a' : '#fffaf0');
     c.globalAlpha = 0.16; poly(c, '#ffffff', [[-f.hw, -f.hl], [-f.hw * 0.25, -f.hl], [-f.hw * 0.7, f.hl], [-f.hw, f.hl]]); c.globalAlpha = 1;
     if (g.shine[i] > 0.02) { c.globalAlpha = Math.min(0.85, g.shine[i] * 0.8); poly(c, '#ffffff', [[-f.hw * 0.7, -f.hl * 0.8], [-f.hw * 0.3, -f.hl * 0.85], [-f.hw * 0.5, f.hl * 0.6], [-f.hw * 0.72, f.hl * 0.6]]); gem(c, '#ffffff', f.hw * 0.4, -f.hl * 0.3, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1; }
     c.restore();
     c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.lineWidth = 1.8; c.strokeStyle = 'rgba(120,55,55,.8)'; c.stroke();
     c.restore();
+    for (const gm of g.stk[i]) drawSticker(c, gm.kind, gm.x, gm.y, gm.r * 1.15);
     for (const gm of g.gems[i]) { gem(c, gm.col, gm.x, gm.y, gm.r, gm.r, { sides: 6, depth: 0.4 }); star4(c, gm.x - gm.r / 3, gm.y - gm.r / 3, gm.r / 3); }
   }
   for (const s of g.smudges) { c.globalAlpha = 0.8; gem(c, s.col, s.x, s.y, s.r, s.r * 0.8, { sides: 7, depth: 0 }); } c.globalAlpha = 1;
@@ -277,8 +313,8 @@ function scene(c, g, level) {
   }
   const s = g.stepName();
   if (!g.final && s) {
-    const col = s === 'color' ? g.target(g.cur) : '#e0508a', TOOLOF = { shape: 'file', color: 'polish', gems: 'gem', shine: 'topcoat' };
-    const TXT = { shape: ['FILE THE EDGE', 'Swipe back and forth across the rough tip'], color: [`BRUSH ON ${(COLOR_NAME[col] ?? '').toUpperCase()}`, g.colorPick ? 'Drag down the nail in strokes. Stay off the skin' : 'Tap the bottle named here, then brush it on'], dry: ['DRY UNDER THE LAMP', 'Hold the lamp, let go while the bar is green'], gems: ['PLACE THE GEMS', 'Drag a gem onto each glowing spot'], shine: ['BUFF TO A SHINE', 'Rub back and forth over the nail'] };
+    const col = s === 'color' ? g.target(g.cur) : '#e0508a', TOOLOF = { shape: 'file', color: 'polish', gems: 'gem', stickers: 'gem', pattern: 'gem', shine: 'topcoat' };
+    const TXT = { shape: ['FILE THE EDGE', 'Swipe back and forth across the rough tip'], color: [`BRUSH ON ${(COLOR_NAME[col] ?? '').toUpperCase()}`, g.colorPick ? 'Drag down the nail in strokes. Stay off the skin' : 'Tap the bottle named here, then brush it on'], dry: ['DRY UNDER THE LAMP', 'Hold the lamp, let go while the bar is green'], gems: ['PLACE THE GEMS', 'Pick a size, drag a gem onto the nail'], stickers: ['PLACE STICKERS', 'Pick a size, drag a sticker onto the nail'], pattern: [`ADD ${(g.ptarget(g.cur)[1]).toUpperCase()}`, 'Tap the pattern named here'], shine: ['BUFF TO A SHINE', 'Rub back and forth over the nail'] };
     poly(c, 'rgba(80,30,60,.85)', [[16, 80], [344, 80], [344, 122], [16, 122]]);
     if (s === 'dry') gem(c, '#8f6bff', 42, 101, 14, 11, { sides: 10, depth: 0.3 }); else { c.save(); c.translate(42, 118); c.scale(0.3, 0.3); drawTool(c, TOOLOF[s], 0, false, col); c.restore(); }
     words(c, TXT[s][0], 205, 98, 16, '#fffaf0'); words(c, TXT[s][1], 205, 114, 10, '#f6dce8');
@@ -294,8 +330,9 @@ function scene(c, g, level) {
       gem(c, g.lamp.on ? '#c9a8ff' : '#8f6bff', 180, 488, 28, 24, { sides: 14, depth: 0.3 }); words(c, 'LAMP', 180, 492, 12, '#fffaf0', '#2a1a4a');
       if (g.lamp.on) { c.globalAlpha = 0.2 + 0.1 * Math.sin(t * 20); poly(c, '#c9a8ff', [[120, 140], [240, 140], [290, 400], [70, 400]]); c.globalAlpha = 1; }
     }
-    if (s === 'gems') { words(c, 'Pick a size, drag a gem onto the nail', 180, 442, 12, '#f6dce8'); const ts = 8 + g.gemSize * 1.4; for (let k = 0; k < 3; k++) gem(c, GEMS[(k + g.cur) % 3], 90 + 90 * k, 486, ts, ts, { sides: 6, depth: 0.4 });
-      for (const [bx, lab] of [[30, '-'], [330, '+']]) { gem(c, 'rgba(255,255,255,.9)', bx, 486, 20, 20, { sides: 14, depth: 0.2 }); words(c, lab, bx, 494, 24, '#8a2f5a'); } }
+    if (s === 'pattern') g.plist(g.cur).forEach(([kind], k) => { const x = 6 + k * 87, y0 = BAR_Y - 46; poly(c, '#1d1b16', [[x, y0], [x + 81, y0], [x + 81, H - 6], [x, H - 6]]); c.save(); c.beginPath(); c.rect(x + 3, y0 + 3, 75, H - 9 - y0 - 3); c.clip(); c.translate(x + 40, (y0 + H - 6) / 2); c.fillStyle = g.target(g.cur) === '#f4efe3' || !level.jobs.color ? '#e0508a' : g.target(g.cur); c.fillRect(-40, -40, 80, 80); drawPattern(c, kind, 22, 26, level.jobs.color && g.target(g.cur) !== '#f4efe3' ? '#fffaf0' : '#ffffff'); c.restore(); });
+    if (s === 'gems' || s === 'stickers') { words(c, s === 'gems' ? 'Pick a size, drag a gem onto the nail' : 'Pick a size, drag a sticker onto the nail', 180, 442, 12, '#f6dce8'); const ts = 8 + g.gemSize * 1.4; for (let k = 0; k < 3; k++) { if (s === 'gems') gem(c, GEMS[(k + g.cur) % 3], 90 + 90 * k, 486, ts, ts, { sides: 6, depth: 0.4 }); else drawSticker(c, STICKERS[(k + g.cur) % 4], 90 + 90 * k, 486, ts * 0.9); }
+      for (const [bx, lab] of [[30, '-'], [330, '+']]) { c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(bx, 486, 20, 0, 7); c.fill(); words(c, lab, bx, 495, 28, '#8a2f5a'); } }
     if (s === 'shape') words(c, 'Swipe the file across the tip', 180, 480, 13, '#f6dce8');
     if (g.ready()) { const a = 0.85 + 0.15 * Math.sin(t * 6); c.globalAlpha = a; poly(c, '#1f7a4a', [[235, 380], [345, 380], [345, 412], [235, 412]]); c.strokeStyle = '#fffaf0'; c.lineWidth = 2.5; c.strokeRect(235, 380, 110, 32); c.globalAlpha = 1; words(c, 'NEXT >', 290, 402, 16, '#ffffff'); }
     // The tool in your hand.
@@ -303,7 +340,7 @@ function scene(c, g, level) {
       const { x, y } = g.pos;
       c.save(); c.translate(x, y); drawTool(c, TOOLOF[s], t, g.using, g.colorPick ?? '#e0508a'); c.restore();
     }
-    if (g.heldGem) { const hs = g.gemSize * g.view.z; gem(c, g.heldGem.col, g.pos.x, g.pos.y, hs, hs, { sides: 6, depth: 0.4 }); }
+    if (g.heldGem) { const hs = g.gemSize * g.view.z; if (g.heldGem.kind) drawSticker(c, g.heldGem.kind, g.pos.x, g.pos.y, hs * 1.15); else gem(c, g.heldGem.col, g.pos.x, g.pos.y, hs, hs, { sides: 6, depth: 0.4 }); }
     if (t - g.hintAt < 1.6) words(c, g.hint, 180, 150, 15, '#fffaf0', '#8a2f5a');
   }
 }

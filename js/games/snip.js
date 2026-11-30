@@ -136,7 +136,7 @@ export default {
           case 'dye': return clamp(1 - avg(col.map(c => Math.hypot(c[0] - target[0], c[1] - target[1], c[2] - target[2]))) / 200, 0, 1);
           case 'cut': { let n = 0, good = 0; S.forEach((st, i) => { if (st.kind !== 'head' || (buzz && st.buzzy)) return; n++; if (Math.abs(len[i] - want[i]) <= level.tol) good++; }); return good / n; }
           case 'beard': { let n = 0, good = 0; S.forEach((st, i) => { if (st.kind !== 'beard' || (buzz && st.buzzy)) return; n++; if (Math.abs(len[i] - want[i]) <= level.tol + 10) good++; }); return n ? good / n : 1; }
-          case 'shave': { let n = 0, good = 0; S.forEach((st, i) => { if (!st.buzzy || st.kind === 'ear') return; n++; if (len[i] <= 8) good++; }); return n ? good / n : 1; }
+          case 'shave': { let n = 0, good = 0; S.forEach((st, i) => { if (!st.buzzy || st.kind === 'ear') return; n++; if (len[i] <= 1) good++; }); return n ? good / n : 1; }
           case 'ears': { let n = 0, good = 0; S.forEach((st, i) => { if (st.kind !== 'ear') return; n++; if (len[i] <= 8) good++; }); return n ? good / n : 1; }
           case 'nose': { let n = 0, good = 0; S.forEach((st, i) => { if (st.kind !== 'nose') return; n++; if (len[i] <= 22) good++; }); return n ? good / n : 1; }
           case 'brows': { let n = 0, good = 0; S.forEach((st, i) => { if (st.kind !== 'brow') return; n++; if (Math.abs(len[i] - want[i]) <= level.tol) good++; }); return n ? good / n : 1; }
@@ -216,8 +216,8 @@ export default {
           if (tool === 'scissors') {
             if (tangle[i] > 0.45 && this.near(i, px, py, R, 4)) { this.say2('brush'); continue; }
             for (let j = 4; j <= top; j++) { const p = this.pt(i, j); if (Math.hypot(p[0] - px, p[1] - py) < R) { this.trim(i, j * STEP); cut = true; break; } }
-          } else if (st.buzzy) { // clippers and the razor only reach hair near the skin: clippers leave stubble, the razor shaves it smooth
-            const floor = tool === 'razor' ? 4 : BUZZ_LEN;
+          } else if (st.buzzy) { // clippers and the razor only reach hair near the skin: clippers leave stubble, the razor takes it all the way off
+            const floor = tool === 'razor' ? 0 : BUZZ_LEN;
             for (let j = 1; j <= Math.min(top, 18); j++) { const p = this.pt(i, j); if (Math.hypot(p[0] - px, p[1] - py) < R) { if (len[i] > floor) { this.trim(i, floor); cut = true; } break; } }
           }
         }
@@ -501,7 +501,7 @@ function scene(c, g, level) {
   for (let i = 0; i < g.S.length; i++) { const k = g.S[i].kind; if (!FEAT_WIDTH[k]) continue; c.strokeStyle = rgbStr(g.col[i], 1 - 0.3 * g.wet[i] + ((i * 7) % 5 - 2) * 0.05); strand(c, g, i, t, FEAT_WIDTH[k]); }
   // Hair: smooth strokes, darker and shinier when wet, with a soft highlight.
   if (g.jobs.includes('buzz') && !g.done.buzz) { c.globalAlpha = 0.4 + 0.2 * Math.sin(t * 5); c.strokeStyle = '#ffd45c'; g.S.forEach((st, i) => { if (st.buzzy && g.len[i] > BUZZ_LEN + 6) { const top = Math.min(18, Math.floor(g.len[i] / STEP)); c.beginPath(); for (let j = 0; j <= top; j++) { const p = bent(st, j, 0, 0, 0, i); j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); } c.lineWidth = 16; c.stroke(); } }); c.globalAlpha = 1; }
-  if (g.jobs.includes('shave') && !g.done.shave) { c.globalAlpha = 0.45 + 0.25 * Math.sin(t * 6); c.strokeStyle = '#7fe0ff'; g.S.forEach((st, i) => { if (st.buzzy && st.kind !== 'ear' && g.len[i] > 8) { const top = Math.min(18, Math.floor(g.len[i] / STEP)); c.beginPath(); for (let j = 0; j <= top; j++) { const p = bent(st, j, 0, 0, 0, i); j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); } c.lineWidth = 14; c.stroke(); } }); c.globalAlpha = 1; }
+  if (g.jobs.includes('shave') && !g.done.shave) { c.globalAlpha = 0.45 + 0.25 * Math.sin(t * 6); c.strokeStyle = '#7fe0ff'; g.S.forEach((st, i) => { if (st.buzzy && st.kind !== 'ear' && g.len[i] > 1) { const top = Math.min(18, Math.floor(g.len[i] / STEP)); c.beginPath(); for (let j = 0; j <= top; j++) { const p = bent(st, j, 0, 0, 0, i); j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); } c.lineWidth = 14; c.stroke(); } }); c.globalAlpha = 1; }
   for (let i = 0; i < g.S.length; i++) { if (g.S[i].kind !== 'head') continue; c.strokeStyle = rgbStr(g.col[i], 1 - 0.3 * g.wet[i] + ((i * 7) % 5 - 2) * 0.04); strand(c, g, i, t, 9); }
   c.globalAlpha = 0.28 + 0.3 * g.wet[0]; c.strokeStyle = '#ffffff';
   for (let i = 0; i < g.S.length; i++) { if (g.S[i].kind !== 'head' || g.foam[i] < 0.05) continue; c.globalAlpha = Math.min(0.9, g.foam[i] * 0.95); c.strokeStyle = '#f6fbff'; strand(c, g, i, t, 11); }
