@@ -63,7 +63,7 @@ function sideCards(c, def, level, game, t, limit, off, bw, cw) {
   c.restore();
 }
 
-export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
+export function runGame({ def, index, up = {}, extra, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
   const level = def.levels[index];
   // The screen's shape: a landscape iPad is wide. Wide games stretch their board to it; every other game stays a portrait board
   // drawn in the middle, with its edges stretched out to the sides so there are no blank bars.
@@ -74,7 +74,7 @@ export function runGame({ def, index, up = {}, seed = Math.floor(Math.random() *
   const canvas = el('canvas', { className: 'board', width: cw * scale, height: H * scale, ariaLabel: def.title, tabIndex: 0 });
   const c = canvas.getContext('2d');
   c.scale(scale, scale);
-  const game = prep(def.make(level, random(seed), up));
+  const game = prep(def.make(level, random(seed), up, extra));
   window.arcadeDebug?.(game);
   const score = el('b', {}, '0'), mid = el('b', {}, ''), clock = el('b', {}, '');
   const resume = el('button', { className: 'big', onclick: () => setPaused(false) }, 'Resume');

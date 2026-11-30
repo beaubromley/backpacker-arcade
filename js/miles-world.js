@@ -41,6 +41,17 @@ const LM_FOR = { meadow: ['farm', 'windmill', 'tent'], plains: ['farm', 'windmil
 export const LM_NAME = { farm: 'a farm', windmill: 'a windmill', tent: 'a campsite', tower: 'a lookout tower', hut: 'a village hut', ruin: 'ancient ruins', pyramid: 'a pyramid', igloo: 'an igloo', lighthouse: 'a lighthouse', cabin: 'home' };
 const LM = 640;
 
+// The parking lot at home: one bay for every vehicle in the game. Ground vehicles in two rows south of the cabin, boats at the dock,
+// aircraft beside the runway. Each bay is labelled with a ? until Miles has driven that vehicle.
+export const BAY_ORDER = ['skate', 'scooter', 'bike', 'moto', 'sedan', 'sports', 'van', 'pickup', 'jeep', 'monster', 'tractor', 'bus', 'snow', 'boat', 'jetski', 'biplane', 'plane', 'airliner'];
+export const BAYS = BAY_ORDER.map((type, k) => {
+  if (k < 7) return { type, kind: 'ground', x: -72 + 24 * k, z: 92, yaw: 0 };
+  if (k < 13) return { type, kind: 'ground', x: -60 + 24 * (k - 7), z: 126, yaw: 0 };
+  if (type === 'boat') return { type, kind: 'water', x: -170, z: 112, yaw: -Math.PI / 2 };
+  if (type === 'jetski') return { type, kind: 'water', x: -170, z: 148, yaw: -Math.PI / 2 };
+  return { type, kind: 'air', x: type === 'biplane' ? 190 : type === 'plane' ? 232 : 210, z: type === 'airliner' ? -250 : -30, yaw: 0 };
+});
+
 export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   const S = seed * 131 + 17;
   const home = { x: 0, z: 0 }, POND = { x: -250, z: 130, r: 95 }, RUN = { x: 210, z0: -520, z1: 520, w: 40 };
@@ -62,6 +73,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     if (wd > 0.01) h += wd * 26 * (0.5 + 0.5 * Math.sin((x * 0.8 + z * 0.35) / 85 + 6 * fbm(x / 400, z / 400, S + 9, 2)));
     const flat = 4 + hills * 14; h = flat + (h - flat) * hb;
     const pd = Math.hypot(x - POND.x, z - POND.z) / POND.r; if (pd < 1.25) h += (-14 - h) * (1 - sm(0.7, 1.25, pd));
+    { const q = (1 - sm(104, 128, Math.abs(x))) * (1 - sm(52, 70, Math.abs(z - 112))); h += (4.5 - h) * q; }
     if (opts.runway) { const q = (1 - sm(RUN.w, RUN.w + 70, Math.abs(x - RUN.x))) * (1 - sm(RUN.z1, RUN.z1 + 80, Math.abs(z))); h += (6 - h) * q; }
     return h;
   };
@@ -110,7 +122,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
 
   // ---- Scenery.
   const cells = new Map();
-  const homeSpot = (x, z) => Math.hypot(x - home.x, z - home.z) < 70 || (opts.runway && Math.abs(x - RUN.x) < RUN.w + 25 && Math.abs(z) < RUN.z1 + 40) || Math.hypot(x - POND.x, z - POND.z) < POND.r + 25 || (opts.hangar && Math.hypot(x - (RUN.x - 70), z + 470) < 50);
+  const homeSpot = (x, z) => Math.hypot(x - home.x, z - home.z) < 70 || (Math.abs(x) < 118 && z > 60 && z < 168) || (opts.runway && Math.abs(x - RUN.x) < RUN.w + 25 && Math.abs(z) < RUN.z1 + 40) || Math.hypot(x - POND.x, z - POND.z) < POND.r + 25 || (opts.hangar && Math.hypot(x - (RUN.x - 70), z + 470) < 50);
   function gen(i, j) {
     const out = [], x0 = i * CELL, z0 = j * CELL, cx = x0 + CELL / 2, cz = z0 + CELL / 2;
     const r = k => ih(i, j, S + 100 + k * 7);
@@ -127,6 +139,13 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
       for (let z = Math.max(z0, -480); z < z0 + CELL && z < 480; z += CELL / 2) if (Math.abs(((z % 80) + 80) % 80 - 20) < 24) out.push({ t: 'decal', x: RUN.x, z: z + 6, y: 6.3, pts: [[-1.2, -6], [1.2, -6], [1.2, 6], [-1.2, 6]], col: '#f4f1e6', cr: 0, ch: 0, H: 0 });
     }
     if (opts.runway && Math.floor(RUN.x / CELL) === i && (j === Math.floor(-505 / CELL) || j === Math.floor(505 / CELL))) for (let k = -3; k <= 3; k++) out.push({ t: 'decal', x: RUN.x + k * 5, z: j === Math.floor(-505 / CELL) ? -503 : 503, y: 6.3, pts: [[-1, -7], [1, -7], [1, 7], [-1, 7]], col: '#f4f1e6', cr: 0, ch: 0, H: 0 });
+    for (const b of BAYS) {
+      if (Math.floor(b.x / CELL) !== i || Math.floor(b.z / CELL) !== j || b.kind === 'water') continue;
+      const y = height(b.x, b.z) + 0.3, d = (pts, col) => out.push({ t: 'decal', x: b.x, z: b.z, y, pts, col, cr: 0, ch: 0, H: 0 }), air = b.kind === 'air', hw = air ? 14 : 10.5, hl = air ? 16 : 13;
+      if (!air) d([[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]], '#5d636d');
+      const line = [['#f4f1e6', [[-hw, -hl], [-hw + 0.7, -hl], [-hw + 0.7, hl], [-hw, hl]]], ['#f4f1e6', [[hw - 0.7, -hl], [hw, -hl], [hw, hl], [hw - 0.7, hl]]], ['#f4f1e6', [[-hw, -hl], [hw, -hl], [hw, -hl + 0.7], [-hw, -hl + 0.7]]]];
+      for (const [col, pts] of line) d(pts, air ? '#f2c230' : col);
+    }
     if (opts.dock && Math.floor((POND.x + POND.r - 8) / CELL) === i && Math.floor(POND.z / CELL) === j) out.push({ t: 'dock', x: POND.x + POND.r - 6, z: POND.z, y: 0.6, s: 1, v: 0, cr: 0, ch: 0, H: 2 });
     const lm = landmarkIn(Math.floor(cx / LM), Math.floor(cz / LM));
     if (lm && Math.floor(lm.x / CELL) === i && Math.floor(lm.z / CELL) === j) out.push({ t: lm.type, x: lm.x, z: lm.z, y: lm.y, s: 1, v: ih(i, j, S + 5), yaw: lm.yaw, cr: lm.type === 'pyramid' ? 60 : lm.type === 'lighthouse' ? 8 : 18, ch: lm.type === 'tent' ? 6 : 20, H: lm.type === 'pyramid' ? 90 : 40, lm: lm.type });

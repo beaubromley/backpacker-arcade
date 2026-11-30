@@ -13,8 +13,13 @@ let layer = null, running = null, filter = 'All';
 const defs = ORDER.map(id => GAMES[id]);
 const stars3 = (n, size = 16) => el('span', { className: 'stars' }, [0, 1, 2].map(i => star(i < n, size)));
 const topBest = def => Math.max(0, ...def.levels.map((_, i) => store.best(def.id, i)));
-const earned = def => store.gameStars(def.id, def.levels.length);
-const totalOf = def => def.levels.length * 3;
+// Games with one endless level (Miles) keep a running total of miles and a list of the vehicles found.
+const miTotal = id => store.total(id) / 5280;
+const fmtMi = m => m < 10 ? m.toFixed(2) : m.toFixed(1);
+const foundSet = id => new Set(store.kv(id).discovered ?? []);
+const secrets = def => def.upgrades.filter(u => u.hidden);
+const earned = def => def.single ? 0 : store.gameStars(def.id, def.levels.length);
+const totalOf = def => def.single ? 0 : def.levels.length * 3;
 const later = (fn, i) => setTimeout(fn, 40 + i * 25); // spread out the card pictures so the page stays responsive
 
 function stopAll() {
@@ -43,11 +48,7 @@ function openShop() {
     body.replaceChildren(...defs.filter(d => d.upgrades).map(d => {
       const have = store.upgrades(d.id);
       return el('section', {}, el('h3', {}, d.title, el('a', { href: `#/g/${d.id}`, onclick: () => close() }, 'Play')),
-        el('div', { className: 'shop' }, ...d.upgrades.map(u => {
-          const lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl), lock = !maxed && needMiles(u, d.id);
-          return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc), lock && el('small', { className: 'lock' }, `Needs ${lock.m} mi travelled (you have ${lock.got.toFixed(1)})`), el('span', { className: 'pips' }, Array.from({ length: u.max }, (_, k) => el('i', { className: k < lvl ? 'on' : '' }))),
-            el('button', { disabled: maxed || !!lock || store.gems() < cost, onclick: () => { if (store.buy(d.id, u.id, cost)) { play('coin'); fill(); } } }, maxed ? 'Maxed' : lock ? 'Locked' : [el('i', { className: 'gemicon' }), String(cost)]));
-        })));
+        el('div', { className: 'shop' }, ...d.upgrades.map(u => upRow(d, u, have, fill))));
     }));
   }
   const modal = el('div', { id: 'shopmodal', className: 'modal', onclick: e => { if (e.target === modal) close(); } },
@@ -65,6 +66,16 @@ function footer() {
 const needMiles = (u, id) => { const m = u.req?.miles ?? 0, got = store.total(id) / 5280; return m > got ? { m, got } : null; };
 const milesNote = (defn) => defn.upgrades.some(u => u.req?.miles) ? el('p', { className: 'note' }, `Travelled so far: ${(store.total(defn.id) / 5280).toFixed(1)} mi. Some upgrades need a distance as well as gems.`) : null;
 
+// One row of the shop. A vehicle nobody has driven yet shows as a mystery until it has been found out in the world.
+function upRow(def, u, have, after) {
+  const id = def.id, lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl), pips = Array.from({ length: u.max }, (_, k) => el('i', { className: k < lvl ? 'on' : '' }));
+  if (u.hidden && !maxed && !foundSet(id).has(u.id)) return el('div', { className: 'upgrade secret' }, el('b', {}, '? ? ?'), el('small', {}, 'A mystery vehicle. Drive it out in the world to find out what it is.'), el('span', { className: 'pips' }, pips), el('button', { disabled: true }, 'Not found'));
+  const lock = !maxed && needMiles(u, id);
+  return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc), lock && el('small', { className: 'lock' }, `Needs ${lock.m} mi travelled (you have ${lock.got.toFixed(1)})`),
+    el('span', { className: 'pips' }, pips),
+    el('button', { disabled: maxed || !!lock || store.gems() < cost, onclick: () => { if (store.buy(id, u.id, cost)) { play('coin'); after(); } } }, maxed ? (u.hidden ? 'Parked at home' : 'Maxed') : lock ? 'Locked' : [el('i', { className: 'gemicon' }), String(cost)]));
+}
+
 // ---- Home
 function card(def, i, wide) {
   const thumb = el('canvas', { width: 360, height: 520, ariaHidden: 'true' });
@@ -73,7 +84,7 @@ function card(def, i, wide) {
   return el('a', { className: 'card', href: `#/g/${def.id}`, style: `--c:${def.color}` },
     thumb, el('span', { className: 'tag' }, def.tag), def.upgrades && el('span', { className: 'badge' }, 'Upgrades'),
     el('div', { className: 'info' }, el('h3', {}, def.title), el('p', { className: 'blurb' }, def.blurb),
-      el('div', { className: 'meta' }, el('span', {}, `${got}/${total} stars`), el('span', {}, bestScore ? `Best ${bestScore}` : `${def.levels.length} levels`))));
+      def.single ? el('div', { className: 'meta' }, el('span', {}, `${fmtMi(miTotal(def.id))} mi total`), el('span', {}, `${foundSet(def.id).size}/${secrets(def).length} vehicles`)) : el('div', { className: 'meta' }, el('span', {}, `${got}/${total} stars`), el('span', {}, bestScore ? `Best ${bestScore}` : `${def.levels.length} levels`))));
 }
 function home() {
   stopAll(); document.title = NAME;
@@ -96,7 +107,7 @@ function gamePage(id) {
   const target = next === -1 ? 0 : next;
   const levelBox = el('div', { className: 'levels' });
   const shopBox = el('div', { className: 'shop' });
-  const playBtn = el('button', { className: 'big go', onclick: () => startLevel(id, target) }, store.stars(id, 0) || store.best(id, 0) ? `Play level ${target + 1}: ${def.levels[target].name}` : `Play level 1: ${def.levels[0].name}`);
+  const playBtn = def.single ? el('button', { className: 'big go', onclick: () => startLevel(id, 0) }, 'Go for a drive') : el('button', { className: 'big go', onclick: () => startLevel(id, target) }, store.stars(id, 0) || store.best(id, 0) ? `Play level ${target + 1}: ${def.levels[target].name}` : `Play level 1: ${def.levels[0].name}`);
   function levels() {
     levelBox.replaceChildren(...def.levels.map((lv, i) => {
       const open = store.unlocked(id, i);
@@ -107,22 +118,16 @@ function gamePage(id) {
   }
   function shop() {
     const have = store.upgrades(id);
-    shopBox.replaceChildren(...[milesNote(def)].filter(Boolean), ...def.upgrades.map(u => {
-      const lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl), lock = !maxed && needMiles(u, id);
-      return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc), lock && el('small', { className: 'lock' }, `Needs ${lock.m} mi travelled (you have ${lock.got.toFixed(1)})`),
-        el('span', { className: 'pips' }, Array.from({ length: u.max }, (_, k) => el('i', { className: k < lvl ? 'on' : '' }))),
-        el('button', { disabled: maxed || !!lock || store.gems() < cost, onclick: () => { if (store.buy(id, u.id, cost)) { play('coin'); shop(); document.getElementById('gemcount').textContent = store.gems(); } } },
-          maxed ? 'Maxed' : lock ? 'Locked' : [el('i', { className: 'gemicon' }), String(cost)]));
-    }));
+    shopBox.replaceChildren(...[milesNote(def)].filter(Boolean), ...def.upgrades.map(u => upRow(def, u, have, () => { shop(); document.getElementById('gemcount').textContent = store.gems(); })));
   }
-  levels(); def.upgrades && shop();
+  def.single || levels(); def.upgrades && shop();
   app.replaceChildren(el('div', { className: 'wrap' }, header('Pick a level and go.'),
     el('a', { className: 'home', href: '#/', style: 'margin-top:10px' }, '← All games'),
     el('div', { className: 'gamehead' }, el('div', { className: 'text' },
       el('h1', {}, def.title), el('p', { className: 'blurb' }, def.blurb), el('p', { className: 'how' }, def.how), el('p', { className: 'keys' }, def.keys ?? ''), playBtn)),
-    el('h2', { className: 'section' }, 'Levels', el('small', {}, `${earned(def)} of ${totalOf(def)} stars`)),
-    levelBox,
-    def.upgrades && el('h2', { className: 'section' }, 'Upgrades', el('small', {}, 'Earn gems by playing. They carry over to every game.')),
+    def.single ? el('div', { className: 'tally' }, el('p', { className: 'bigmi' }, `${fmtMi(miTotal(id))} miles`), el('p', { className: 'note' }, `travelled in total, across every trip. ${foundSet(id).size} of ${secrets(def).length} vehicles found.`)) : el('h2', { className: 'section' }, 'Levels', el('small', {}, `${earned(def)} of ${totalOf(def)} stars`)),
+    def.single ? null : levelBox,
+    def.upgrades && el('h2', { className: 'section' }, def.single ? 'The garage' : 'Upgrades', el('small', {}, def.single ? 'Every vehicle has a bay at home. Drive one to find out what it is, then buy it with gems and it waits there for you.' : 'Earn gems by playing. They carry over to every game.')),
     def.upgrades && shopBox,
     def.sync && syncBox(),
     footer()));
@@ -143,10 +148,10 @@ function startLevel(id, index) {
   stopAll();
   const def = GAMES[id], level = def.levels[index];
   document.body.classList.add('playing');
-  running = runGame({ def, index, up: store.upgrades(id), onEnd: r => results(id, index, r), onQuit: () => gamePage(id) });
+  running = runGame({ def, index, up: store.upgrades(id), extra: { kv: () => store.kv(id), setKv: o => store.setKv(id, o), addFeet: n => store.addTotal(id, n), total: () => store.total(id) }, onEnd: r => results(id, index, r), onQuit: () => gamePage(id) });
   layer = el('div', { className: 'arcade' }, running.node);
   document.body.append(layer);
-  count(`Level ${index + 1}: ${level.name}`, def.how, () => running.start());
+  count(def.single ? def.title : `Level ${index + 1}: ${level.name}`, def.how, () => running.start());
 }
 // A run that just reaches the third star pays about 40 gems on level 1 (more on later levels); a bare start pays only a few.
 const gemsFor = (score, level, index, got) => score > 0 ? Math.round(Math.min(1.6, score / level.stars[2]) * 30 * (1 + 0.12 * index) + got * 3.3) : 0;
@@ -155,13 +160,14 @@ function results(id, index, r) {
   const def = GAMES[id], level = def.levels[index];
   // A failed song earns nothing: no stars, no best score and no gems.
   const got = r.failed ? 0 : level.stars.filter(s => r.score >= s).length;
-  const record = r.failed ? false : store.record(id, index, r.score, got);
+  const record = r.failed ? false : store.record(id, index, r.score, got, !!def.single);
   // Gems pay the same in every game: it is about how close you got to the top star, with a little more on later levels.
   r.gems = r.failed ? 0 : gemsFor(r.score, level, index, got);
   if (r.gems) store.addGems(r.gems);
   play(got ? 'win' : 'lose');
   stopAll();
   document.title = `${def.title} | ${NAME}`;
+  if (def.single) return singleResults(id, def, level, r);
   const nextStar = level.stars.find(s => r.score < s);
   const hasNext = index + 1 < def.levels.length;
   const canNext = hasNext && store.unlocked(id, index + 1);
@@ -185,6 +191,23 @@ function results(id, index, r) {
     !canNext && hasNext && el('p', { className: 'note' }, 'Earn at least one star to unlock the next level.'));
   document.body.append(layer);
   if (bits) layer.append(bits);
+}
+
+// A trip in an endless game: no stars, just the distance, the running total and a little gem money.
+function singleResults(id, def, level, r) {
+  r.gems = gemsFor(r.score, level, 0, 0); if (r.gems) store.addGems(r.gems);
+  store.record(id, 0, r.score, 0, true);
+  const ft = r.score, fmt = f => f < 5280 ? `${Math.round(f).toLocaleString('en-US')} ft` : `${(f / 5280).toFixed(2)} mi`;
+  play('win'); stopAll(); document.title = `${def.title} | ${NAME}`;
+  layer = el('div', { className: 'result', role: 'dialog', ariaLabel: 'Trip over' },
+    el('h1', {}, def.title), el('p', { className: 'lv' }, 'Trip over'),
+    el('p', { className: 'final' }, fmt(ft)), el('p', { className: 'msg' }, 'travelled this trip'),
+    el('p', { className: 'note' }, `Total so far: ${fmtMi(miTotal(id))} miles. Vehicles found: ${foundSet(id).size} of ${secrets(def).length}.`),
+    r.summary && el('p', { className: 'note' }, r.summary),
+    r.gems > 0 && el('span', { className: 'pill earn' }, el('i', { className: 'gemicon' }), `+${r.gems} gems`),
+    el('button', { className: 'big go', onclick: () => startLevel(id, 0) }, 'Go again'),
+    el('button', { className: 'big alt', onclick: () => { location.hash = `#/g/${id}`; gamePage(id); } }, 'The garage'));
+  document.body.append(layer);
 }
 
 // ---- Routing

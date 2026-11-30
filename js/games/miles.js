@@ -3,7 +3,7 @@
 import { shade, poly, words } from '../lowpoly.js';
 import { W, H, base, clamp } from '../kit.js';
 import { cam, setCam, project, hex, mix } from '../mini3d.js';
-import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC } from '../miles-world.js';
+import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC, BAYS } from '../miles-world.js';
 import { boyParts, vehicleParts, drawParts } from '../miles-models.js';
 
 const STICK = 46, TAU = Math.PI * 2;
@@ -47,38 +47,39 @@ export default {
   blurb: 'Miles has nowhere to be. Run, skate, bike, drive, boat, jet ski and fly across an endless world of deserts, forests, jungles and snow, and see how far you get.',
   how: 'Drag anywhere like a joystick to run. Hold SPRINT to go faster until Miles runs out of breath. Tap the round button to get on or off a vehicle (or to jump). In a vehicle, steer with the stick and hold GAS to go and BRAKE to stop. In a plane, hold THROTTLE and it takes off by itself; then the stick climbs, dives and turns, and the throttle and brake set your speed. Hold END TRIP when you are done. The score is how far you travelled.',
   keys: 'Arrow keys or WASD to run and steer. X to sprint or hold the gas, Z to brake, Space, Enter or F to get on and off (or jump).',
+  // One endless level: Miles keeps a running total of miles and the vehicles he has found, saved between trips.
+  single: true,
   levels: [
     { name: 'Home Sweet Home', start: { t: 0.5, w: 0.5 }, seed: 3, stars: [5280, 21120, 52800] },
-    { name: 'Desert Cabin', start: { t: 0.93, w: 0.1 }, seed: 8, stars: [5280, 21120, 52800] },
-    { name: 'Snowed In', start: { t: 0.08, w: 0.5 }, seed: 14, stars: [5280, 21120, 52800] },
   ],
   upgrades: [
     { id: 'shoes', name: 'Running shoes', desc: 'Miles runs faster on foot.', max: 4, cost: l => [20, 40, 70, 110][l] },
-    ...Object.entries(VEH).map(([id, P]) => ({ id, name: `${P.name} at ${P.kind === 'water' ? 'the pond' : P.kind === 'air' ? 'the runway' : 'home'}`, desc: P.desc, max: 1, cost: () => P.home, req: { miles: P.miles } })),
+    ...Object.entries(VEH).map(([id, P]) => ({ id, name: P.name, desc: P.desc, max: 1, cost: () => P.home, req: { miles: P.miles }, hidden: true })),
   ],
-  make(level, rand, up = {}) {
-    const has = k => Object.keys(VEH).some(t => VEH[t].kind === k && up[t]);
-    const w = createWorld(level.seed, level.start, { runway: has('air'), hangar: has('air'), dock: has('water') });
+  make(level, rand, up = {}, extra) {
+    const mem = { discovered: [] }, saved = () => extra?.kv?.() ?? mem;
+    const disc = new Set(saved().discovered ?? []);
+    const w = createWorld(level.seed, level.start, { runway: true, hangar: true, dock: true });
     const shoes = up.shoes ?? 0, runMax = 17 * (1 + 0.09 * shoes), runSpr = 31 * (1 + 0.09 * shoes);
     const gnd = (x, z) => Math.max(w.height(x, z), -0.8);
     const mkVeh = (id, type, x, z, yaw, color) => ({ id, type, x, z, yaw, color, y: VEH[type].kind === 'water' ? 0 : gnd(x, z), pitch: 0, roll: 0, spin: 0 });
     const veh = [];
     // Starter finds a few hundred feet from home, and whatever has been unlocked waits at home.
     veh.push(mkVeh('s1', 'bike', 150, 300, 0.7, '#2f7fd6'), mkVeh('s2', 'jeep', -190, -430, 2.2, '#d0432b'));
-    let gi = 0, wi = 0;
-    for (const type of Object.keys(VEH)) {
-      if (!up[type]) continue; const P = VEH[type], col = ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0'][(gi + wi) % 5];
-      if (P.kind === 'ground') { const a = 0.35 + gi++ * 0.55; veh.push(mkVeh('u_' + type, type, Math.cos(a) * 66, Math.sin(a) * 66, Math.PI / 2 - a, col)); }
-      else if (P.kind === 'water') { const th = 0.2 + wi++ * 1.3; veh.push(mkVeh('u_' + type, type, w.POND.x + Math.cos(th) * 54, w.POND.z + Math.sin(th) * 54, th + Math.PI / 2, col)); }
-      else veh.push(mkVeh('u_' + type, type, HOME_AIR[type][0], HOME_AIR[type][1], 0, col));
-    }
+    // Whatever has been bought is parked in its own bay at home.
+    const cols = ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0'];
+    BAYS.forEach((bay, k) => { if (up[bay.type]) veh.push(mkVeh('u_' + bay.type, bay.type, bay.x, bay.z, bay.yaw, cols[k % 5])); });
     const g = base({
-      level, w, veh, gen: new Set(), taken: new Set(), parts: [],
+      level, w, veh, disc, extra, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
       stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
       pendB: null, pendAt: 0, announced: null, seen: 0, tick: 0, fogTint: hex('#bfe3f7'), snowAmt: 0, shakeAt: -9, thudAt: -9, swim: false, final: false,
-      hud() { return this.mode === 'foot' ? 'On foot' : VEH[this.mode].name; },
-      lock() { if (!this.final) this.final = true; this.score = Math.floor(this.dist); },
+      owned: new Set(BAYS.filter(b => up[b.type]).map(b => b.type)),
+      hud() { const tot = ((extra?.total?.() ?? 0) + (this.dist - this.fed)) / 5280; return `${this.mode === 'foot' ? 'On foot' : VEH[this.mode].name} \u00b7 ${tot < 10 ? tot.toFixed(2) : tot.toFixed(1)} mi total`; },
+      lock() { if (!this.final) this.final = true; this.score = Math.floor(this.dist); this.feed(true); },
+      // Everything travelled is added to the running total as it goes, so nothing is lost if a trip is cut short.
+      feed(force) { const d = this.dist - this.fed; if (d > 0 && (force || d > 60)) { this.fed = this.dist; extra?.addFeet?.(d); } },
+      discover(type) { if (this.disc.has(type)) return; this.disc.add(type); const k = { ...saved(), discovered: [...this.disc] }; extra?.setKv?.(k); mem.discovered = k.discovered; this.toast(`New vehicle found: ${VEH[type].name}! (${this.disc.size} of ${BAYS.length})`, '#ffe9a0'); this.sfx('win'); },
       summary() { return `${fmt(this.dist)} travelled · ${this.vis.size} biome${this.vis.size === 1 ? '' : 's'} · ${this.found.size} discover${this.found.size === 1 ? 'y' : 'ies'} · ${this.usedV.size} vehicle type${this.usedV.size === 1 ? '' : 's'} · farthest from home ${fmt(this.far)}`; },
       toast(text, color = '#ffffff') { this.banner = { text, color }; this.bannerAt = this.now; },
       near() { // the vehicle Miles could get on
@@ -111,7 +112,7 @@ export default {
           const v = this.near();
           if (v) {
             this.veh.splice(this.veh.indexOf(v), 1); this.cur = v; this.mode = v.type; this.x = v.x; this.z = v.z; this.yaw = v.yaw; this.vx = this.vz = 0; this.along = 0; this.vy = 0; this.grounded = true; this.onGround = true;
-            this.y = v.y; this.spin = 0; this.sfx('click'); this.usedV.add(v.type); this.toast(`${VEH[v.type].name}! ${air(v.type) ? 'Hold THROTTLE and it takes off by itself' : 'Hold GAS to go'}`, '#ffe9a0');
+            this.y = v.y; this.spin = 0; this.sfx('click'); this.usedV.add(v.type); this.toast(`${VEH[v.type].name}! ${air(v.type) ? 'Hold THROTTLE and it takes off by itself' : 'Hold GAS to go'}`, '#ffe9a0'); this.discover(v.type);
           } else if (this.grounded && !this.swim) { this.vy = 24; this.grounded = false; this.sfx('click'); }
           return;
         }
@@ -293,7 +294,7 @@ export default {
         this.tick++;
         this.weather(dt, t); if (this.tick % 60 === 0) this.shoreBoats(t);
         const d = Math.hypot(this.x - this.lx, this.z - this.lz); if (d < 600) this.dist += d; this.lx = this.x; this.lz = this.z;
-        this.far = Math.max(this.far, Math.hypot(this.x, this.z)); this.score = Math.floor(this.dist);
+        this.far = Math.max(this.far, Math.hypot(this.x, this.z)); this.score = Math.floor(this.dist); this.feed(false);
         this.tod += dt / 720;
         if (this.tick % 15 === 0) {
           const h = w.height(this.x, this.z), b = w.biomeAt(this.x, this.z, h); this.curB = b;
@@ -393,6 +394,7 @@ function scene(c, g) {
   }
   ents.push({ x: g.x, z: g.z, r: g.mode === 'foot' ? 4 : VEH[g.mode].rad + 4, draw(cc) { drawMiles(cc, g); } });
   drawLand(c, w, t, ents);
+  baySigns(c, g, w);
   // Dust, spray and splashes.
   for (const p of g.parts) { const q = project(p.x, p.y, p.z); if (!q || q[2] > 600) continue; const u = (t - p.t) / p.life; c.globalAlpha = 0.5 * (1 - u) * clamp((q[2] - 8) / 22, 0, 1); c.fillStyle = p.col; c.beginPath(); c.arc(q[0], q[1], clamp(p.s * 0.5 * 330 / q[2] * (0.5 + u), 0.6, 9), 0, 7); c.fill(); } c.globalAlpha = 1;
   // Weather on the lens.
@@ -411,6 +413,20 @@ function scene(c, g) {
   if (sk.dark > 0.01) { c.fillStyle = `rgba(6,10,40,${sk.dark})`; c.fillRect(0, 0, W, H); }
   if (g.snowAmt > 0.03) { c.fillStyle = '#ffffff'; for (let i = 0; i < 110 + Math.round(g.wx * 140); i++) { const x = ((hash(i, 1) * W + Math.sin(t * 0.8 + i) * 18 + t * (12 + g.wx * 90)) % W + W) % W, y = ((hash(i, 2) * H + t * (60 + hash(i, 3) * 60)) % H + H) % H; c.globalAlpha = g.snowAmt * 0.85; c.fillRect(x, y, 2, 2); } c.globalAlpha = 1; }
   hud(c, g);
+}
+
+// The signs over the parking bays at home: a ? until that vehicle has been driven, then its name; green once it is parked there.
+function baySigns(c, g, w) {
+  for (const b of BAYS) {
+    const d = Math.hypot(b.x - cam.x, b.z - cam.z); if (d > 300) continue;
+    const gy = Math.max(w.height(b.x, b.z), 0), top = project(b.x, gy + (b.kind === 'air' ? 17 : 13), b.z), foot = project(b.x, gy + 0.5, b.z); if (!top || !foot || top[2] < 6) continue;
+    const k = clamp(190 / top[2], 0.4, 1.9), known = g.disc.has(b.type), own = g.owned.has(b.type), name = VEH[b.type].name;
+    c.strokeStyle = 'rgba(60,50,40,.8)'; c.lineWidth = Math.max(1, 1.6 * k); c.beginPath(); c.moveTo(foot[0], foot[1]); c.lineTo(top[0], top[1] + 8 * k); c.stroke();
+    const bw = (known ? Math.max(30, name.length * 4.6) : 20) * k, bh = 16 * k;
+    poly(c, own ? '#2f7a4a' : known ? '#f2c230' : '#39414f', [[top[0] - bw / 2, top[1] - bh / 2], [top[0] + bw / 2, top[1] - bh / 2], [top[0] + bw / 2, top[1] + bh / 2], [top[0] - bw / 2, top[1] + bh / 2]]);
+    c.strokeStyle = '#fffaf0'; c.lineWidth = Math.max(0.8, 1.2 * k); c.strokeRect(top[0] - bw / 2, top[1] - bh / 2, bw, bh);
+    words(c, known ? name : '?', top[0], top[1] + 4.2 * k, known ? 8.5 * k : 13 * k, own ? '#ffffff' : known ? '#2a1a14' : '#ffffff');
+  }
 }
 
 function blob(c, x, y, z, rx, a = 0.28) { const p = project(x, y + 0.2, z); if (!p) return; c.fillStyle = `rgba(20,16,10,${a})`; c.beginPath(); c.ellipse(p[0], p[1], Math.max(1, rx * 330 / p[2]), Math.max(0.6, rx * 330 / p[2] * 0.3), 0, 0, 7); c.fill(); }
