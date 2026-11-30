@@ -323,9 +323,13 @@ export default {
           for (const o of w.solidsNear(cx, cz, 30, this.solids2)) { const canopy = o.t === 'oak' || o.t === 'jtree' || o.t === 'pine' || o.t === 'spine' || o.t === 'acacia' ? o.H * 0.42 : 0; if (cy < o.y + o.H + 2 && Math.hypot(cx - o.x, cz - o.z) < Math.max(o.cr + 3, canopy)) { hit = true; break; } }
           if (!hit) break; D *= 0.78; cx = this.x - Math.sin(this.camYaw) * D; cz = this.z - Math.cos(this.camYaw) * D;
         }
-        const floor = Math.max(w.height(cx, cz), 0) + 5; if (cy < floor) cy = floor;
+        // Stay well above the ground at the camera, and above any rise between the camera and Miles, so nothing covers him or the screen.
+        const look = this.y + (m === 'foot' ? 4 : plane ? 6 : 5);
+        let floor = Math.max(w.height(cx, cz), 0) + 13;
+        for (const u of [0.12, 0.28, 0.45, 0.62, 0.8]) { const hgt = Math.max(w.height(cx + (this.x - cx) * u, cz + (this.z - cz) * u), 0) + 3; floor = Math.max(floor, (hgt - look * u) / (1 - u)); }
+        if (cy < floor) cy = floor;
         this.cy = this.cy === undefined || snap ? cy : this.cy + (cy - this.cy) * Math.min(1, 7 * dt);
-        const look = this.y + (m === 'foot' ? 4 : plane ? 6 : 5), pitch = -Math.atan2(this.cy - look, this.camD) * (plane ? 0.8 : 1);
+        const pitch = -Math.atan2(this.cy - look, this.camD) * (plane ? 0.8 : 1);
         setCam(cx, Math.max(this.cy, floor), cz, this.camYaw, pitch);
         cam.far = 4600 - 2300 * this.wx; cam.near = 900 - 650 * this.wx;
       },
