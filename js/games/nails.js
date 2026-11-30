@@ -4,7 +4,7 @@ import { shade, poly, gem, beam, gradient, words, shadow } from '../lowpoly.js';
 import { W, H, base, clamp, BAD, GREAT } from '../kit.js';
 
 const BAR_Y = 474;
-const GX = 6, GY = 8;
+const GX = 16, GY = 22, BRUSH = 14;
 const COLORS = ['#e0508a', '#6d4fa3', '#2fa3b5', '#e8a02c', '#c8412b', '#3fae5a', '#f4efe3', '#2a2f3d'];
 const COLOR_NAME = { '#e0508a': 'Pink', '#6d4fa3': 'Purple', '#2fa3b5': 'Teal', '#e8a02c': 'Gold', '#c8412b': 'Red', '#3fae5a': 'Green', '#f4efe3': 'White', '#2a2f3d': 'Black' };
 const GEMS = ['#7fd0ff', '#ff9ac9', '#ffe06a'];
@@ -55,7 +55,7 @@ export default {
     const scored = jobs.concat(level.jobs.color ? ['dry'] : []);
     // Four bottles to choose from for each nail: the right one and three others, shuffled.
     const opts = FING.map((_, i) => { if (!level.jobs.color) return []; const pool = COLORS.filter(c => c !== target(i)), list = [target(i)]; while (list.length < 4) list.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]); for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; } return list; });
-    const rough = FING.map(() => level.jobs.shape ? 0.8 + rand() * 0.2 : 0), cells = FING.map(() => new Array(GX * GY).fill(null)), shine = FING.map(() => 0), gems = FING.map(() => []), dryQ = FING.map(() => 0);
+    const rough = FING.map(() => level.jobs.shape ? 0.8 + rand() * 0.2 : 0), cells = FING.map(() => new Array(GX * GY).fill(null)), strokes = FING.map(() => []), shine = FING.map(() => 0), gems = FING.map(() => []), dryQ = FING.map(() => 0);
     const need = typeof level.jobs.gems === 'number' ? level.jobs.gems : 0, ZOOM = 2.3, LAMP_T = 2.2;
     const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
     // Which cells of a nail are really nail (the corners of the grid are skin). Cells live in the nail's own leaning space.
@@ -63,7 +63,7 @@ export default {
     const live = FING.map((_, i) => Array.from({ length: GX * GY }, (_, k) => k).filter(k => inNail(i, ...cellPos(i, k))));
     const cover = i => live[i].filter(k => cells[i][k] === target(i)).length / live[i].length;
     const g = base({
-      level, jobs, steps, scored, opts, rough, cells, shine, gems, dryQ, live, cellPos, target, need, LAMP_T,
+      level, jobs, steps, scored, opts, rough, cells, strokes, shine, gems, dryQ, live, cellPos, target, need, LAMP_T,
       cur: 0, stepI: 0, view: { x: 180, y: 250, z: 1 }, pos: { x: 180, y: 300 }, using: false, dragged: false, last: null, colorPick: null, lamp: { on: false, t: 0 }, heldGem: null, gemSize: 6, spots: [], doneAt: -9,
       smudges: [], smudgeN: 0, smudgeAt: -9, final: false, tick: 0, snipAt: -9, hint: '', hintAt: -9,
       measureNail(i) { return cover(i); },
@@ -142,16 +142,10 @@ export default {
         }
         if (this.lamp.on) return this.releaseLamp();
         if (this.using && steps[this.stepI] === 'color' && !this.dragged) this.say2('Drag to brush the polish on');
-        // Lift your finger once most of the nail is covered and a single bare dot with polish all around it fills in. Bare dots
-        // that sit together (or away from the polish) are real gaps and still have to be brushed.
-        if (this.using && steps[this.stepI] === 'color' && this.colorPick && cover(this.cur) >= 0.6) {
-          const cs = cells[this.cur], liveSet = new Set(live[this.cur]), fill = [];
-          for (const k of live[this.cur]) if (!cs[k]) {
-            const x = k % GX, y = Math.floor(k / GX); let bare = 0, paint = 0;
-            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy, q = ny * GX + nx; if ((dx || dy) && nx >= 0 && nx < GX && ny >= 0 && ny < GY && liveSet.has(q)) { if (cs[q]) paint++; else bare++; } }
-            if (!bare && paint) fill.push(k);
-          }
-          for (const k of fill) cs[k] = this.colorPick;
+        // Lift your finger once only specks are left and they fill in. Anything bigger has to be brushed.
+        if (this.using && steps[this.stepI] === 'color' && this.colorPick && cover(this.cur) >= 0.95) for (const k of live[this.cur]) if (!cells[this.cur][k]) {
+          const f = FING[this.cur]; cells[this.cur][k] = this.colorPick;
+          strokes[this.cur].push({ x: -f.hw + (k % GX + 0.5) * 2 * f.hw / GX, y: -f.hl + (Math.floor(k / GX) + 0.5) * 2 * f.hl / GY, col: this.colorPick, r: 4 });
         }
         this.using = false;
       },
@@ -169,7 +163,8 @@ export default {
         if (s === 'shape') {
           if (rough[i] > 0 && Math.abs(lx) < f.hw + 14 && ly > -f.hl - 14 && ly < -f.hl + f.hw * 1.8) { rough[i] = Math.max(0, rough[i] - moved * 0.012); if (moved > 1.5 && this.now - this.snipAt > 0.09) { this.snipAt = this.now; this.sfx('brush'); } }
         } else if (s === 'color') {
-          const col = this.colorPick, Rw = 14 / V.z, RB = fresh ? 0 : Rw; let painted = 0;
+          const col = this.colorPick, Rw = BRUSH / V.z, RB = fresh ? 0 : Rw; let painted = 0;
+          if (!fresh) { const sl = strokes[i], q = sl[sl.length - 1]; if (!q || q.col !== col || Math.hypot(q.x - lx, q.y - ly) > 0.7) sl.push({ x: lx, y: ly, col, r: Rw }); }
           for (const k of live[i]) { const [cx, cy] = cellPos(i, k); if (Math.hypot(cx - wx, cy - wy) < RB) { if (cells[i][k] !== col) painted++; cells[i][k] = col; } }
           if (!inNail(i, wx, wy) && nearNail(i, wx, wy, Rw + 3) && this.now - this.smudgeAt > 0.35) { this.smudgeAt = this.now; this.smudgeN++; this.smudges.push({ x: wx, y: wy, col, r: 4 + rand() * 3 }); this.say('Smudge!', BAD); this.sfx('hit'); }
           if (painted && this.now - this.snipAt > 0.1) { this.snipAt = this.now; this.sfx('dye'); }
@@ -186,7 +181,7 @@ export default {
         if (!this.final && !this.busy()) {
           const s = steps[this.stepI], i = this.cur;
           if (s === 'shape' && rough[i] < 0.06) { rough[i] = 0; this.advance(); }
-          else if (s === 'color' && cover(i) >= 0.97) this.advance();
+          else if (s === 'color' && cover(i) >= 0.98) this.advance();
           else if (s === 'shine' && shine[i] >= 0.9) this.advance();
         }
         if (!this.final && this.tick % 6 === 0) this.score = this.calc();
@@ -259,8 +254,9 @@ function scene(c, g, level) {
     c.save(); c.translate(f.cx, f.cy); c.rotate(f.a);
     c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
     c.fillStyle = '#fde6e0'; c.fill(); c.save(); c.clip();
-    { const bw = 2 * f.hw / GX, bh = 2 * f.hl / GY, rr = Math.max(bw, bh) * 0.8; let last = null;
-      for (const k of g.live[i]) { const col = g.cells[i][k]; if (!col) continue; const cx = k % GX, cy = Math.floor(k / GX); if (col !== last) { c.fillStyle = col; last = col; } c.beginPath(); c.arc(-f.hw + (cx + 0.5) * bw, -f.hl + (cy + 0.5) * bh, rr, 0, 7); c.fill(); } }
+    { let last = null, open = false;
+      for (const q of g.strokes[i]) { if (q.col !== last) { if (open) c.fill(); c.fillStyle = q.col; last = q.col; c.beginPath(); open = true; } c.moveTo(q.x + q.r, q.y); c.arc(q.x, q.y, q.r, 0, 7); }
+      if (open) c.fill(); }
     c.globalAlpha = 0.16; poly(c, '#ffffff', [[-f.hw, -f.hl], [-f.hw * 0.25, -f.hl], [-f.hw * 0.7, f.hl], [-f.hw, f.hl]]); c.globalAlpha = 1;
     if (g.shine[i] > 0.02) { c.globalAlpha = Math.min(0.85, g.shine[i] * 0.8); poly(c, '#ffffff', [[-f.hw * 0.7, -f.hl * 0.8], [-f.hw * 0.3, -f.hl * 0.85], [-f.hw * 0.5, f.hl * 0.6], [-f.hw * 0.72, f.hl * 0.6]]); gem(c, '#ffffff', f.hw * 0.4, -f.hl * 0.3, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1; }
     c.restore();
@@ -289,7 +285,7 @@ function scene(c, g, level) {
     poly(c, 'rgba(80,30,60,.85)', [[16, 80], [344, 80], [344, 122], [16, 122]]);
     if (s === 'dry') gem(c, '#8f6bff', 42, 101, 14, 11, { sides: 10, depth: 0.3 }); else { c.save(); c.translate(42, 118); c.scale(0.3, 0.3); drawTool(c, TOOLOF[s], 0, false, col); c.restore(); }
     words(c, TXT[s][0], 205, 98, 16, '#fffaf0'); words(c, TXT[s][1], 205, 114, 10, '#f6dce8');
-    const prog = s === 'shape' ? 1 - g.rough[g.cur] : s === 'color' ? g.measureNail(g.cur) / 0.97 : s === 'shine' ? g.shine[g.cur] / 0.9 : null;
+    const prog = s === 'shape' ? 1 - g.rough[g.cur] : s === 'color' ? g.measureNail(g.cur) / 0.98 : s === 'shine' ? g.shine[g.cur] / 0.9 : null;
     if (prog !== null) { c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(16, 126, 328, 5); c.fillStyle = '#ffd45c'; c.fillRect(16, 126, 328 * clamp(prog, 0, 1), 5); }
     // The controls for this step sit along the bottom.
     poly(c, 'rgba(60,20,45,.92)', [[0, BAR_Y - 52], [W, BAR_Y - 52], [W, H], [0, H]]);
