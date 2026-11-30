@@ -213,7 +213,7 @@ export function drawParts(c, parts, pose) {
   const out = [];
   for (const p of parts) {
     const faces = p.f.map(face => face.map(v => xform(v, pose)));
-    let cx = 0, cy = 0, cz = 0, n = 0; for (const v of faces[0]) { cx += v[0]; cy += v[1]; cz += v[2]; n++; } cx /= n; cy /= n; cz /= n;
+    let cx = 0, cy = 0, cz = 0, n = 0; for (const f of faces) for (const v of f) { cx += v[0]; cy += v[1]; cz += v[2]; n++; } cx /= n; cy /= n; cz /= n;
     out.push({ s: solid(faces, p.color, 0.2), d: (cx - cam.x) ** 2 + (cy - cam.y) ** 2 + (cz - cam.z) ** 2 + (p.bias ?? 0) });
   }
   out.sort((a, b) => b.d - a.d);
