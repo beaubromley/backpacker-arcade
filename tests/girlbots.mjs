@@ -15,6 +15,20 @@ const pickSw = (g, col) => { const k = (g.swatches ?? g.sw[g.tool]).indexOf(col)
 function nailBot(g, lv) {
   g.touch = false;
   const scr = pts => pts.map(([x, y]) => g.toS(x, y));
+  if (lv.free) {
+    // Freestyle: pick each nail, file it, paint it, add a pattern, a gem and a sticker, then tap DONE.
+    const tab = k => { g.down(16 + k * 66 + 30, 148); g.up(); tick(g, 0.05); };
+    for (let n = 0; n < 5; n++) {
+      g.down(180 + (n - 2) * 46, 56); g.up(); tick(g, 1.2);
+      tab(0); drag(g, scr([[0, 0]].map(() => { const top = g.live[n].map(k => g.cellPos(n, k)).reduce((a, b) => (b[1] < a[1] ? b : a)); return [top[0] - 20, top[1] + 2]; }).concat([[0, 0]].map(() => { const top = g.live[n].map(k => g.cellPos(n, k)).reduce((a, b) => (b[1] < a[1] ? b : a)); return [top[0] + 20, top[1] + 2]; }))));
+      tab(1); g.down(6 + (n % 8) * 43.5 + 20, 480); g.up(); drag(g, scr(rows(g, n)), 0.004);
+      tab(2); g.down(50 + (n % 4) * 87, 480); g.up();
+      tab(3); g.down(90, 486); g.pos.x = 180; g.pos.y = 250; g.move(180, 250); g.pos.x = 180; g.pos.y = 250; g.up();
+      tab(4); g.down(180 - 84, 486); g.pos.x = 180; g.pos.y = 280; g.move(180, 280); g.pos.x = 180; g.pos.y = 280; g.up();
+    }
+    g.down(290, 396); g.up();
+    return;
+  }
   for (let n = 0; n < 5 && !g.finished; n++) {
     tick(g, 1.2); // the camera settles on the nail
     let guard = 0;

@@ -33,6 +33,7 @@ function drawPattern(c, kind, hw, hl, col) {
   else { const q = hw * 0.5; for (let r = -6; r < 6; r++) for (let k = -3; k < 3; k++) if ((r + k) % 2 === 0) c.fillRect(k * q, r * q, q, q); }
   c.restore();
 }
+const FREE_TOOLS = [['shape', 'FILE'], ['color', 'POLISH'], ['pattern', 'PATTERN'], ['gems', 'GEMS'], ['stickers', 'STICKERS']];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 // The hand: back of a hand, fingers up. Each finger is given by its tip point, its lean (degrees) and its width.
@@ -75,15 +76,16 @@ export default {
     { name: 'Sticker Shop', who: 'Nia', skin: '#b9825a', jobs: { color: '#e8a02c', stickers: 1 }, par: 120, stars: [420, 670, 854] },
     { name: 'Pattern Party', who: 'Hana', skin: '#f0c9a5', jobs: { shape: 1, color: '#6d4fa3', pattern: 1 }, par: 140, stars: [430, 680, 866] },
     { name: 'Nail Art Showcase', who: 'Camila', skin: '#d99d73', jobs: { shape: 1, color: ['#e0508a', '#2fa3b5', '#e8a02c', '#3fae5a', '#c8412b'], pattern: 1, stickers: 2 }, par: 190, stars: [450, 700, 890] },
+    { name: 'Freestyle', who: 'Kai', free: true, skin: '#e8b58e', jobs: {}, par: 300, stars: [300, 500, 680] },
   ],
   make(level, rand) {
-    const jobs = Object.keys(level.jobs), target = i => Array.isArray(level.jobs.color) ? level.jobs.color[i] : level.jobs.color;
+    const free = Boolean(level.free), jobs = Object.keys(level.jobs), target = i => Array.isArray(level.jobs.color) ? level.jobs.color[i] : level.jobs.color;
     // The steps every nail goes through, in order. Polish is always followed by the lamp.
     const steps = []; if (level.jobs.shape) steps.push('shape'); if (level.jobs.color) steps.push('color', 'dry'); if (level.jobs.pattern) steps.push('pattern'); if (level.jobs.gems) steps.push('gems'); if (level.jobs.stickers) steps.push('stickers');
     const scored = jobs.concat(level.jobs.color ? ['dry'] : []);
     // Four bottles to choose from for each nail: the right one and three others, shuffled.
     const opts = FING.map((_, i) => { if (!level.jobs.color) return []; const pool = COLORS.filter(c => c !== target(i)), list = [target(i)]; while (list.length < 4) list.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]); for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; } return list; });
-    const rough = FING.map(() => level.jobs.shape ? 0.8 + rand() * 0.2 : 0), cells = FING.map(() => new Array(GX * GY).fill(null)), strokes = FING.map(() => []), shine = FING.map(() => 0), gems = FING.map(() => []), stk = FING.map(() => []), pat = FING.map(() => null), dryQ = FING.map(() => 0);
+    const rough = FING.map(() => level.jobs.shape || free ? 0.8 + rand() * 0.2 : 0), cells = FING.map(() => new Array(GX * GY).fill(null)), strokes = FING.map(() => []), shine = FING.map(() => 0), gems = FING.map(() => []), stk = FING.map(() => []), pat = FING.map(() => null), dryQ = FING.map(() => 0);
     const need = typeof level.jobs.gems === 'number' ? level.jobs.gems : 0, needS = typeof level.jobs.stickers === 'number' ? level.jobs.stickers : 0, ptarget = i => PATTERNS[(i + (level.seed ?? 0)) % PATTERNS.length], plist = i => PATTERNS.map((_, q) => PATTERNS[(q + i) % PATTERNS.length]), ZOOM = 2.3, LAMP_T = 2.2;
     const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
     // Which cells of a nail are really nail (the corners of the grid are skin). Cells live in the nail's own leaning space.
@@ -91,11 +93,15 @@ export default {
     const live = FING.map((_, i) => Array.from({ length: GX * GY }, (_, k) => k).filter(k => inNail(i, ...cellPos(i, k))));
     const cover = i => live[i].filter(k => cells[i][k] === target(i)).length / live[i].length;
     const g = base({
-      level, jobs, steps, scored, opts, rough, cells, strokes, shine, gems, stk, pat, ptarget, plist, needS, dryQ, live, cellPos, target, need, LAMP_T,
-      cur: 0, stepI: 0, view: { x: 180, y: 250, z: 1 }, pos: { x: 180, y: 300 }, using: false, dragged: false, last: null, colorPick: null, lamp: { on: false, t: 0 }, heldGem: null, gemSize: 6, spots: [], doneAt: -9,
+      level, jobs, steps, free, scored, opts, rough, cells, strokes, shine, gems, stk, pat, ptarget, plist, needS, dryQ, live, cellPos, target, need, LAMP_T,
+      cur: 0, stepI: 0, view: { x: 180, y: 250, z: 1 }, pos: { x: 180, y: 300 }, using: false, dragged: false, last: null, colorPick: free ? COLORS[0] : null, lamp: { on: false, t: 0 }, heldGem: null, heldId: null, pinch: null, tool: 'color', gemSize: 6, spots: [], doneAt: -9,
       smudges: [], smudgeN: 0, smudgeAt: -9, final: false, tick: 0, snipAt: -9, hint: '', hintAt: -9,
       measureNail(i) { return cover(i); },
-      stepName() { return this.cur >= FING.length ? null : steps[this.stepI]; },
+      stepName() { return free ? this.tool : this.cur >= FING.length ? null : steps[this.stepI]; },
+      lastCol(i) { const sl = strokes[i]; return sl.length ? sl[sl.length - 1].col : null; },
+      accent(i) { const col = free ? this.lastCol(i) : level.jobs.color ? target(i) : null; return !col || col === '#f4efe3' ? '#e0508a' : '#fffaf0'; },
+      // Freestyle has no order card: style points for polish, filing, patterns, gems and stickers on each nail.
+      freeNail(i) { return clamp(live[i].filter(k => cells[i][k]).length / live[i].length * 0.45 + (1 - rough[i]) * 0.1 + (pat[i] ? 0.15 : 0) + Math.min(1, (gems[i].length + stk[i].length) / 3) * 0.3, 0, 1); },
       measure(job) {
         switch (job) {
           case 'shape': return clamp(1 - avg(rough) * 1.05, 0, 1);
@@ -107,8 +113,8 @@ export default {
           case 'shine': return clamp(avg(FING.map((_, i) => shine[i] * (level.jobs.color ? cover(i) : 1))) * 1.05, 0, 1);
         }
       },
-      calc() { let s = 0; for (const j of scored) s += this.measure(j); return Math.max(0, Math.round(900 * s / scored.length - this.smudgeN * 30)); },
-      hud() { return `Nail ${Math.min(FING.length, this.cur + 1)}/${FING.length}`; },
+      calc() { if (free) return Math.max(0, Math.round(900 * avg(FING.map((_, i) => this.freeNail(i))) - this.smudgeN * 15)); let s = 0; for (const j of scored) s += this.measure(j); return Math.max(0, Math.round(900 * s / scored.length - this.smudgeN * 30)); },
+      hud() { if (free) return `Style ${Math.round(this.score)}`; return `Nail ${Math.min(FING.length, this.cur + 1)}/${FING.length}`; },
       lock() {
         const left = Math.max(0, (level.par - this.now) / level.par), m = this.calc() / 900;
         this.final = true; this.using = false; this.heldGem = null; this.lamp.on = false; this.score = Math.round(this.calc() + 100 * left * clamp(m, 0, 1));
@@ -119,13 +125,14 @@ export default {
       toW(x, y) { const V = this.view; return [V.x + (x - 180) / V.z, V.y + (y - 250) / V.z]; },
       toS(x, y) { const V = this.view; return [180 + (x - V.x) * V.z, 250 + (y - V.y) * V.z]; },
       // The NEXT button shows once most of the job is done; you decide when to move on.
-      ready() { const s = steps[this.stepI]; return !this.busy() && ((s === 'shape' && rough[this.cur] < 0.15) || (s === 'color' && cover(this.cur) >= 0.85)); },
+      ready() { if (free) return false; const s = steps[this.stepI]; return !this.busy() && ((s === 'shape' && rough[this.cur] < 0.15) || (s === 'color' && cover(this.cur) >= 0.85)); },
       busy() { return this.final || this.finished || this.cur >= FING.length || this.now - this.doneAt < 0.6; },
       place(x, y) { this.pos.x = clamp(x, 0, W); this.pos.y = clamp(y - (this.touch ? 44 : 0), 0, H - 12); },
       hover(x, y) { if (!this.finished) this.place(x, y); },
       say2(t) { if (this.now - this.hintAt > 1.6) { this.hintAt = this.now; this.hint = t; } },
       // A step is finished: on to the next one, and after the last one, on to the next nail.
       advance() {
+        if (free) return;
         this.using = false; this.dragged = false; this.stepI++;
         if (this.stepI >= steps.length) {
           const f = FING[this.cur], [sx, sy] = this.toS(f.cx, f.cy);
@@ -136,49 +143,60 @@ export default {
         this.enter();
       },
       enter() {
-        if (steps[this.stepI] === 'gems') {
+        if (!free && steps[this.stepI] === 'gems') {
           this.spots = [];
         }
       },
-      down(x, y) {
+      down(x, y, id) {
         if (this.busy()) return;
-        const s = steps[this.stepI];
+        // A second finger while a gem or sticker is held: pinch to resize it.
+        if (this.heldGem && this.pinch === null && id !== this.heldId) { const a = this.heldRaw, d0 = Math.max(30, Math.hypot(x - a.x, y - a.y)); this.pinch = { id, x, y, d0, s0: this.gemSize }; return; }
+        const s = this.stepName();
+        if (free) {
+          if (x > 235 && x < 345 && y > 378 && y < 414) { this.sfx('ding'); this.end(true); return; }
+          if (y > 132 && y < 164) { const k = Math.floor((x - 16) / 66); if (k >= 0 && k < FREE_TOOLS.length) { this.tool = FREE_TOOLS[k][0]; this.heldGem = null; this.sfx('click'); } return; }
+          if (y > 36 && y < 76) { const k = Math.round((x - 180) / 46) + 2; if (k >= 0 && k < FING.length && Math.abs(x - (180 + (k - 2) * 46)) < 22) { this.cur = k; this.heldGem = null; this.sfx('click'); } return; }
+        }
         if (this.ready() && x > 235 && x < 345 && y > 378 && y < 414) { if (s === 'shape') rough[this.cur] = 0; this.sfx('click'); this.advance(); return; }
         if (s === 'color') {
-          if (y >= BAR_Y - 52) { const k = Math.floor((x - 6) / 87), col = opts[this.cur][clamp(k, 0, 3)]; this.colorPick = col; this.sfx('click'); return; }
+          if (y >= BAR_Y - 52) { if (free) { this.colorPick = COLORS[clamp(Math.floor((x - 6) / 43.5), 0, 7)]; } else { const k = Math.floor((x - 6) / 87); this.colorPick = opts[this.cur][clamp(k, 0, 3)]; } this.sfx('click'); return; }
           if (!this.colorPick) { this.say2('Tap a bottle first'); return; }
         } else if (s === 'dry') {
           if (Math.hypot(x - 180, y - 486) < 40) { this.lamp.on = true; this.lamp.t = 0; this.sfx('click'); } return;
         } else if (s === 'pattern') {
           if (y >= BAR_Y - 52) { const k = Math.floor((x - 6) / 87), kind = plist(this.cur)[clamp(k, 0, 3)];
-            if (kind[0] === ptarget(this.cur)[0]) { pat[this.cur] = kind[0]; this.sfx('ding'); this.fx.burst(this.now, 180, 250, ['#ffffff', '#ffe06a', '#ff9ac9'], { n: 10, speed: 120 }); this.advance(); } else { this.say2('Not that one: read the card'); this.sfx('hit'); } }
+            if (free) { pat[this.cur] = kind[0]; this.sfx('ding'); this.fx.burst(this.now, 180, 250, ['#ffffff', '#ffe06a', '#ff9ac9'], { n: 8, speed: 100 }); } else if (kind[0] === ptarget(this.cur)[0]) { pat[this.cur] = kind[0]; this.sfx('ding'); this.fx.burst(this.now, 180, 250, ['#ffffff', '#ffe06a', '#ff9ac9'], { n: 10, speed: 120 }); this.advance(); } else { this.say2('Not that one: read the card'); this.sfx('hit'); } }
           return;
         } else if (s === 'gems' || s === 'stickers') {
           if (Math.hypot(x - 30, y - 486) < 24) { this.gemSize = Math.max(3, this.gemSize - 1); this.sfx('click'); return; }
-          if (Math.hypot(x - 330, y - 486) < 24) { this.gemSize = Math.min(11, this.gemSize + 1); this.sfx('click'); return; }
-          for (let k = 0; k < 3; k++) if (Math.hypot(x - (90 + 90 * k), y - 486) < 28) { this.heldGem = s === 'stickers' ? { kind: STICKERS[(k + this.cur) % 4] } : { col: GEMS[(k + this.cur) % 3] }; this.place(x, y); this.sfx('click'); return; }
+          if (Math.hypot(x - 330, y - 486) < 24) { this.gemSize = Math.min(14, this.gemSize + 1); this.sfx('click'); return; }
+          const nK = free && s === 'stickers' ? 4 : 3, at = k => free && s === 'stickers' ? 180 + (k - 1.5) * 56 : 90 + 90 * k;
+          for (let k = 0; k < nK; k++) if (Math.hypot(x - at(k), y - 486) < 28) { this.heldGem = s === 'stickers' ? { kind: STICKERS[(k + (free ? 0 : this.cur)) % 4] } : { col: GEMS[(k + this.cur) % 3] }; this.heldId = id; this.heldRaw = { x, y }; this.pinch = null; this.place(x, y); this.sfx('click'); return; }
           return;
         }
         this.using = true; this.dragged = false; this.place(x, y); this.last = { ...this.pos }; this.stroke(this.pos.x, this.pos.y, 0, true);
       },
-      move(x, y) {
-        if (this.heldGem) return this.place(x, y);
+      move(x, y, id) {
+        if (this.pinch && id === this.pinch.id) { const a = this.heldRaw, d = Math.hypot(x - a.x, y - a.y); this.pinch.x = x; this.pinch.y = y; this.gemSize = clamp(Math.round(this.pinch.s0 * d / this.pinch.d0 * 2) / 2, 3, 14); return; }
+        if (this.heldGem) { if (id === this.heldId) { this.heldRaw = { x, y }; if (this.pinch) { const d = Math.hypot(x - this.pinch.x, y - this.pinch.y); this.gemSize = clamp(Math.round(this.pinch.s0 * d / this.pinch.d0 * 2) / 2, 3, 14); } } return this.place(x, y); }
         if (!this.using) return this.place(x, y);
         this.place(x, y); const a = this.last, b = this.pos, d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(d / 3)); if (d > 1) this.dragged = true;
         for (let k = 1; k <= n; k++) this.stroke(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, d / n, false);
         this.last = { ...b };
       },
-      up() {
+      up(x, y, from, id) {
+        if (this.pinch && id === this.pinch.id) { this.pinch = null; return; }
         if (this.heldGem) {
+          this.pinch = null;
           const [wx, wy] = this.toW(this.pos.x, this.pos.y);
           if (inNail(this.cur, wx, wy)) {
             (this.heldGem.kind ? stk : gems)[this.cur].push({ x: wx, y: wy, r: this.gemSize, col: this.heldGem.col, kind: this.heldGem.kind }); this.sfx('ding'); this.fx.burst(this.now, this.pos.x, this.pos.y, ['#ffffff', '#ffe06a'], { n: 6, speed: 90 });
-            const was = this.heldGem; this.heldGem = null; if (was.kind ? stk[this.cur].length >= needS : gems[this.cur].length >= need) this.advance(); return;
+            const was = this.heldGem; this.heldGem = null; if (free) return; if (was.kind ? stk[this.cur].length >= needS : gems[this.cur].length >= need) this.advance(); return;
           }
           this.heldGem = null; this.say2('Drop it on the nail'); return;
         }
         if (this.lamp.on) return this.releaseLamp();
-        if (this.using && steps[this.stepI] === 'color' && !this.dragged) this.say2('Drag to brush the polish on');
+        if (this.using && this.stepName() === 'color' && !this.dragged) this.say2('Drag to brush the polish on');
         this.using = false;
       },
       // Let go of the lamp: the green zone is a perfect dry, early leaves it wet, late overheats it.
@@ -191,14 +209,14 @@ export default {
         this.advance();
       },
       stroke(sx, sy, moved, fresh) {
-        const s = steps[this.stepI], i = this.cur, f = FING[i], V = this.view, [wx, wy] = this.toW(sx, sy), [lx, ly] = toLocal(f, wx, wy);
+        const s = this.stepName(), i = this.cur, f = FING[i], V = this.view, [wx, wy] = this.toW(sx, sy), [lx, ly] = toLocal(f, wx, wy);
         if (s === 'shape') {
           if (rough[i] > 0 && Math.abs(lx) < f.hw + 14 && ly > -f.hl - 14 && ly < -f.hl + f.hw * 1.8) { rough[i] = Math.max(0, rough[i] - moved * 0.012); if (moved > 1.5 && this.now - this.snipAt > 0.09) { this.snipAt = this.now; this.sfx('brush'); } }
         } else if (s === 'color') {
           const col = this.colorPick, Rw = BRUSH / V.z, RB = fresh ? 0 : Rw; let painted = 0;
           if (!fresh) { const sl = strokes[i], q = sl[sl.length - 1]; if (!q || q.col !== col || Math.hypot(q.x - lx, q.y - ly) > 0.7) sl.push({ x: lx, y: ly, col, r: Rw }); }
           for (const k of live[i]) { const [cx, cy] = cellPos(i, k); if (Math.hypot(cx - wx, cy - wy) < RB) { if (cells[i][k] !== col) painted++; cells[i][k] = col; } }
-          if (!inNail(i, wx, wy) && nearNail(i, wx, wy, Rw + 3) && this.now - this.smudgeAt > 0.35) { this.smudgeAt = this.now; this.smudgeN++; this.smudges.push({ x: wx, y: wy, col, r: 4 + rand() * 3 }); this.say('Smudge!', BAD); this.sfx('hit'); }
+          if (!free && !inNail(i, wx, wy) && nearNail(i, wx, wy, Rw + 3) && this.now - this.smudgeAt > 0.35) { this.smudgeAt = this.now; this.smudgeN++; this.smudges.push({ x: wx, y: wy, col, r: 4 + rand() * 3 }); this.say('Smudge!', BAD); this.sfx('hit'); }
           if (painted && this.now - this.snipAt > 0.1) { this.snipAt = this.now; this.sfx('dye'); }
         } else if (s === 'shine') {
           if (Math.abs(lx) < f.hw + 4 && Math.abs(ly) < f.hl + 6) shine[i] = Math.min(1, shine[i] + moved * 0.006);
@@ -211,7 +229,7 @@ export default {
         else { const f = FING[this.cur]; V.x += (f.cx - V.x) * k; V.y += (f.cy - V.y) * k; V.z += (ZOOM - V.z) * k; }
         if (this.lamp.on) { this.lamp.t += dt; if (this.lamp.t >= LAMP_T) this.releaseLamp(); }
         if (!this.final && !this.busy()) {
-          const s = steps[this.stepI], i = this.cur;
+          const s = this.stepName(), i = this.cur;
           if (false) { /* shape and polish end with the NEXT button */ }
           else if (s === 'shine' && shine[i] >= 0.9) this.advance();
         }
@@ -288,7 +306,7 @@ function scene(c, g, level) {
     { let last = null, open = false;
       for (const q of g.strokes[i]) { if (q.col !== last) { if (open) c.fill(); c.fillStyle = q.col; last = q.col; c.beginPath(); open = true; } c.moveTo(q.x + q.r, q.y); c.arc(q.x, q.y, q.r, 0, 7); }
       if (open) c.fill(); }
-    if (g.pat[i]) drawPattern(c, g.pat[i], f.hw, f.hl, g.target(i) === '#f4efe3' || !level.jobs.color ? '#e0508a' : '#fffaf0');
+    if (g.pat[i]) drawPattern(c, g.pat[i], f.hw, f.hl, g.accent(i));
     c.globalAlpha = 0.16; poly(c, '#ffffff', [[-f.hw, -f.hl], [-f.hw * 0.25, -f.hl], [-f.hw * 0.7, f.hl], [-f.hw, f.hl]]); c.globalAlpha = 1;
     if (g.shine[i] > 0.02) { c.globalAlpha = Math.min(0.85, g.shine[i] * 0.8); poly(c, '#ffffff', [[-f.hw * 0.7, -f.hl * 0.8], [-f.hw * 0.3, -f.hl * 0.85], [-f.hw * 0.5, f.hl * 0.6], [-f.hw * 0.72, f.hl * 0.6]]); gem(c, '#ffffff', f.hw * 0.4, -f.hl * 0.3, 3, 3, { sides: 6, depth: 0 }); c.globalAlpha = 1; }
     c.restore();
@@ -306,20 +324,25 @@ function scene(c, g, level) {
   // Header: the customer, the five nails and what to do now.
   words(c, `${level.who}: ${level.name}`, 180, 24, 17, '#fffaf0', '#8a2f5a');
   for (let k = 0; k < FING.length; k++) {
-    const x = 180 + (k - 2) * 46, y = 56, done = k < g.cur || g.final;
-    gem(c, done ? (level.jobs.color ? g.target(k) : '#ffd1c8') : '#fde6e0', x, y, 11, 14, { sides: 10, depth: 0.25 });
+    const x = 180 + (k - 2) * 46, y = 56, done = !g.free && (k < g.cur || g.final);
+    gem(c, g.free ? (g.lastCol(k) ?? '#fde6e0') : done ? (level.jobs.color ? g.target(k) : '#ffd1c8') : '#fde6e0', x, y, 11, 14, { sides: 10, depth: 0.25 });
     if (k === g.cur && !g.final) { c.strokeStyle = '#ffd45c'; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y, 15, 19, 0, 0, 7); c.stroke(); }
     if (done) { c.strokeStyle = '#ffffff'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 4, y); c.lineTo(x - 1, y + 4); c.lineTo(x + 5, y - 4); c.stroke(); }
   }
   const s = g.stepName();
   if (!g.final && s) {
-    const col = s === 'color' ? g.target(g.cur) : '#e0508a', TOOLOF = { shape: 'file', color: 'polish', gems: 'gem', stickers: 'gem', pattern: 'gem', shine: 'topcoat' };
+    const col = s === 'color' ? (g.free ? g.colorPick : g.target(g.cur)) : '#e0508a', TOOLOF = { shape: 'file', color: 'polish', gems: 'gem', stickers: 'gem', pattern: 'gem', shine: 'topcoat' };
     const TXT = { shape: ['FILE THE EDGE', 'Swipe back and forth across the rough tip'], color: [`BRUSH ON ${(COLOR_NAME[col] ?? '').toUpperCase()}`, g.colorPick ? 'Drag down the nail in strokes. Stay off the skin' : 'Tap the bottle named here, then brush it on'], dry: ['DRY UNDER THE LAMP', 'Hold the lamp, let go while the bar is green'], gems: ['PLACE THE GEMS', 'Pick a size, drag a gem onto the nail'], stickers: ['PLACE STICKERS', 'Pick a size, drag a sticker onto the nail'], pattern: [`ADD ${(g.ptarget(g.cur)[1]).toUpperCase()}`, 'Tap the pattern named here'], shine: ['BUFF TO A SHINE', 'Rub back and forth over the nail'] };
+    if (g.free) { TXT.color = ['PICK A COLOR, THEN PAINT', 'Choose any polish below and brush it on']; TXT.pattern = ['PICK A PATTERN', 'Tap one below to lay it over the polish']; TXT.gems = ['PLACE GEMS', 'Drag one on, pinch with a second finger to resize']; TXT.stickers = ['PLACE STICKERS', 'Drag one on, pinch with a second finger to resize']; }
     poly(c, 'rgba(80,30,60,.85)', [[16, 80], [344, 80], [344, 122], [16, 122]]);
     if (s === 'dry') gem(c, '#8f6bff', 42, 101, 14, 11, { sides: 10, depth: 0.3 }); else { c.save(); c.translate(42, 118); c.scale(0.3, 0.3); drawTool(c, TOOLOF[s], 0, false, col); c.restore(); }
     words(c, TXT[s][0], 205, 98, 16, '#fffaf0'); words(c, TXT[s][1], 205, 114, 10, '#f6dce8');
-    const prog = s === 'shape' ? 1 - g.rough[g.cur] : s === 'color' ? g.measureNail(g.cur) / 0.98 : s === 'shine' ? g.shine[g.cur] / 0.9 : null;
+    const prog = g.free ? null : s === 'shape' ? 1 - g.rough[g.cur] : s === 'color' ? g.measureNail(g.cur) / 0.98 : s === 'shine' ? g.shine[g.cur] / 0.9 : null;
     if (prog !== null) { c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(16, 126, 328, 5); c.fillStyle = '#ffd45c'; c.fillRect(16, 126, 328 * clamp(prog, 0, 1), 5); }
+    if (g.free) {
+      FREE_TOOLS.forEach(([id, label], k) => { const x0 = 16 + k * 66, on = id === s; poly(c, on ? '#ffd45c' : 'rgba(80,30,60,.78)', [[x0, 134], [x0 + 62, 134], [x0 + 62, 160], [x0, 160]]); words(c, label, x0 + 31, 152, 10, on ? '#3a1a2a' : '#fffaf0'); });
+      poly(c, '#1f7a4a', [[235, 380], [345, 380], [345, 412], [235, 412]]); c.strokeStyle = '#fffaf0'; c.lineWidth = 2.5; c.strokeRect(235, 380, 110, 32); words(c, 'DONE', 290, 402, 16, '#ffffff');
+    }
     // The controls for this step sit along the bottom.
     poly(c, 'rgba(60,20,45,.92)', [[0, BAR_Y - 52], [W, BAR_Y - 52], [W, H], [0, H]]);
     if (s === 'color') g.opts[g.cur].forEach((oc, k) => { const x = 6 + k * 87, sel = oc === g.colorPick; poly(c, sel ? '#ffffff' : '#1d1b16', [[x, BAR_Y - 46], [x + 81, BAR_Y - 46], [x + 81, H - 6], [x, H - 6]]); poly(c, oc, [[x + 3, BAR_Y - 43], [x + 78, BAR_Y - 43], [x + 78, H - 9], [x + 3, H - 9]]); words(c, COLOR_NAME[oc], x + 40, BAR_Y - 6, 15, oc === '#f4efe3' ? '#5a4a52' : '#fffaf0', oc === '#f4efe3' ? '#ffffff' : '#1d1b16'); });
@@ -330,8 +353,9 @@ function scene(c, g, level) {
       gem(c, g.lamp.on ? '#c9a8ff' : '#8f6bff', 180, 488, 28, 24, { sides: 14, depth: 0.3 }); words(c, 'LAMP', 180, 492, 12, '#fffaf0', '#2a1a4a');
       if (g.lamp.on) { c.globalAlpha = 0.2 + 0.1 * Math.sin(t * 20); poly(c, '#c9a8ff', [[120, 140], [240, 140], [290, 400], [70, 400]]); c.globalAlpha = 1; }
     }
-    if (s === 'pattern') g.plist(g.cur).forEach(([kind], k) => { const x = 6 + k * 87, y0 = BAR_Y - 46; poly(c, '#1d1b16', [[x, y0], [x + 81, y0], [x + 81, H - 6], [x, H - 6]]); c.save(); c.beginPath(); c.rect(x + 3, y0 + 3, 75, H - 9 - y0 - 3); c.clip(); c.translate(x + 40, (y0 + H - 6) / 2); c.fillStyle = g.target(g.cur) === '#f4efe3' || !level.jobs.color ? '#e0508a' : g.target(g.cur); c.fillRect(-40, -40, 80, 80); drawPattern(c, kind, 22, 26, level.jobs.color && g.target(g.cur) !== '#f4efe3' ? '#fffaf0' : '#ffffff'); c.restore(); });
-    if (s === 'gems' || s === 'stickers') { words(c, s === 'gems' ? 'Pick a size, drag a gem onto the nail' : 'Pick a size, drag a sticker onto the nail', 180, 442, 12, '#f6dce8'); const ts = 8 + g.gemSize * 1.4; for (let k = 0; k < 3; k++) { if (s === 'gems') gem(c, GEMS[(k + g.cur) % 3], 90 + 90 * k, 486, ts, ts, { sides: 6, depth: 0.4 }); else drawSticker(c, STICKERS[(k + g.cur) % 4], 90 + 90 * k, 486, ts * 0.9); }
+    if (g.free && s === 'color') COLORS.forEach((oc, k) => { const x = 6 + k * 43.5, sel = oc === g.colorPick; poly(c, sel ? '#ffffff' : '#1d1b16', [[x, BAR_Y - 46], [x + 40, BAR_Y - 46], [x + 40, H - 6], [x, H - 6]]); poly(c, oc, [[x + 3, BAR_Y - 43], [x + 37, BAR_Y - 43], [x + 37, H - 9], [x + 3, H - 9]]); });
+    if (s === 'pattern') g.plist(g.cur).forEach(([kind], k) => { const x = 6 + k * 87, y0 = BAR_Y - 46; poly(c, '#1d1b16', [[x, y0], [x + 81, y0], [x + 81, H - 6], [x, H - 6]]); c.save(); c.beginPath(); c.rect(x + 3, y0 + 3, 75, H - 9 - y0 - 3); c.clip(); c.translate(x + 40, (y0 + H - 6) / 2); c.fillStyle = g.free ? (g.lastCol(g.cur) ?? '#fde6e0') : g.target(g.cur) === '#f4efe3' || !level.jobs.color ? '#e0508a' : g.target(g.cur); c.fillRect(-40, -40, 80, 80); drawPattern(c, kind, 22, 26, g.free ? g.accent(g.cur) : level.jobs.color && g.target(g.cur) !== '#f4efe3' ? '#fffaf0' : '#ffffff'); c.restore(); });
+    if (s === 'gems' || s === 'stickers') { words(c, (s === 'gems' ? 'Drag a gem on. ' : 'Drag a sticker on. ') + 'Pinch with a 2nd finger, or use - and +', 180, 442, 12, '#f6dce8'); const ts = Math.min(24, 8 + g.gemSize * 1.4), fs = g.free && s === 'stickers'; for (let k = 0; k < (fs ? 4 : 3); k++) { if (s === 'gems') gem(c, GEMS[(k + g.cur) % 3], 90 + 90 * k, 486, ts, ts, { sides: 6, depth: 0.4 }); else drawSticker(c, STICKERS[(k + (g.free ? 0 : g.cur)) % 4], fs ? 180 + (k - 1.5) * 56 : 90 + 90 * k, 486, ts * 0.9); }
       for (const [bx, lab] of [[30, '-'], [330, '+']]) { c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(bx, 486, 20, 0, 7); c.fill(); words(c, lab, bx, 495, 28, '#8a2f5a'); } }
     if (s === 'shape') words(c, 'Swipe the file across the tip', 180, 480, 13, '#f6dce8');
     if (g.ready()) { const a = 0.85 + 0.15 * Math.sin(t * 6); c.globalAlpha = a; poly(c, '#1f7a4a', [[235, 380], [345, 380], [345, 412], [235, 412]]); c.strokeStyle = '#fffaf0'; c.lineWidth = 2.5; c.strokeRect(235, 380, 110, 32); c.globalAlpha = 1; words(c, 'NEXT >', 290, 402, 16, '#ffffff'); }
