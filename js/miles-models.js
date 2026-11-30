@@ -74,6 +74,7 @@ const chain = (parts, ops, k, dy) => {
     let x = v[0], y = v[1], z = v[2];
     for (const [ax, p1, p2, c, s] of o) {
       if (ax === 'x') { const yy = y - p1, zz = z - p2; y = p1 + yy * c - zz * s; z = p2 + yy * s + zz * c; }
+      else if (ax === 'z') { const xx = x - p1, yy = y - p2; x = p1 + xx * c - yy * s; y = p2 + xx * s + yy * c; }
       else { const xx = x - p1, zz = z - p2; x = p1 + xx * c + zz * s; z = p2 - xx * s + zz * c; }
     }
     return [x * k, y * k + dy, z * k];
@@ -143,13 +144,16 @@ export function boyParts(a = {}) {
   for (const sd of [-1, 1]) {
     const phi = ph + (sd > 0 ? 0 : Math.PI), swing = Math.sin(phi), A = T.arms[sd > 0 ? 1 : 0], L = T.legs[sd > 0 ? 1 : 0];
     // arms
-    let b1 = still ? Math.sin(t * 2.2 + sd) * 0.06 : swing * (0.35 + 0.95 * sp + 0.3 * spr), b2 = -(0.18 + 0.5 * sp + 0.85 * Math.min(1, sp) * (0.6 + 0.4 * spr));
+    let b1 = still ? -0.06 + Math.sin(t * 2.2 + sd) * 0.04 : swing * (0.35 + 0.95 * sp + 0.3 * spr), b2 = -(0.18 + 0.5 * sp + 0.85 * Math.min(1, sp) * (0.6 + 0.4 * spr));
     if (a.reach) { b1 = -1.1; b2 = a.crouch ? -0.1 : -0.25; } else if (sit) { b1 = -0.9; b2 = -0.5; }
     if (a.air) { b1 = -2.5 + sd * 0.3; b2 = -0.3; }
     if (a.swim) { b1 = -1.6 + Math.sin(ph + (sd > 0 ? 0 : Math.PI)) * 1.5; b2 = -0.5; }
     if (a.wave && sd > 0) { b1 = -2.7; b2 = -0.5 + Math.sin(t * 9) * 0.5; }
-    const sy = H + 1.7, ey = sy - 1.9;
-    ps.push(...chain(A.shoulder, body, k, dy), ...chain(A.upper, [['x', sy, 0, b1], ...body], k, dy), ...chain(A.lower, [['x', ey, 0, b2], ['x', sy, 0, b1], ...body], k, dy));
+    const sy = H + 1.7, ey = sy - 1.9, sx = sd * 1.48;
+    // Relaxed arms hang a little away from the body with a soft bend at the elbow; the swing takes over as he speeds up.
+    const free = !(a.reach || sit || a.air || a.swim || a.wave), abd = free ? sd * (0.13 + 0.04 * Math.min(1, sp)) : 0;
+    if (free && sp < 0.5) b2 = Math.min(b2, -0.34 + sp * 0.3);
+    ps.push(...chain(A.shoulder, body, k, dy), ...chain(A.upper, [['x', sy, 0, b1], ['z', sx, sy, abd], ...body], k, dy), ...chain(A.lower, [['x', ey, 0, b2], ['x', sy, 0, b1], ['z', sx, sy, abd], ...body], k, dy));
     // legs
     if (!a.nolegs && !a.swim) {
       let a1 = -Math.sin(phi) * (0.2 + 0.85 * Math.min(1.2, sp) + 0.3 * spr), a2 = (0.12 + 0.95 * Math.min(1.2, sp)) * (0.5 - 0.5 * Math.sin(phi + 0.6)) * 1.5;
