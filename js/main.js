@@ -44,9 +44,9 @@ function openShop() {
       const have = store.upgrades(d.id);
       return el('section', {}, el('h3', {}, d.title, el('a', { href: `#/g/${d.id}`, onclick: () => close() }, 'Play')),
         el('div', { className: 'shop' }, ...d.upgrades.map(u => {
-          const lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl);
-          return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc), el('span', { className: 'pips' }, Array.from({ length: u.max }, (_, k) => el('i', { className: k < lvl ? 'on' : '' }))),
-            el('button', { disabled: maxed || store.gems() < cost, onclick: () => { if (store.buy(d.id, u.id, cost)) { play('coin'); fill(); } } }, maxed ? 'Maxed' : [el('i', { className: 'gemicon' }), String(cost)]));
+          const lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl), lock = !maxed && needMiles(u, d.id);
+          return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc), lock && el('small', { className: 'lock' }, `Needs ${lock.m} mi travelled (you have ${lock.got.toFixed(1)})`), el('span', { className: 'pips' }, Array.from({ length: u.max }, (_, k) => el('i', { className: k < lvl ? 'on' : '' }))),
+            el('button', { disabled: maxed || !!lock || store.gems() < cost, onclick: () => { if (store.buy(d.id, u.id, cost)) { play('coin'); fill(); } } }, maxed ? 'Maxed' : lock ? 'Locked' : [el('i', { className: 'gemicon' }), String(cost)]));
         })));
     }));
   }
@@ -60,6 +60,10 @@ function footer() {
   return el('footer', {}, el('span', {}, 'Scores, stars and upgrades are saved on this device only. Pack light, play hard.'),
     el('button', { onclick: () => { if (confirm('Erase all saved scores, stars, gems and upgrades on this device?')) { store.reset(); route(); } } }, 'Reset progress'));
 }
+
+// An upgrade can ask for a distance milestone as well as gems: u.req = { miles: 3 }.
+const needMiles = (u, id) => { const m = u.req?.miles ?? 0, got = store.total(id) / 5280; return m > got ? { m, got } : null; };
+const milesNote = (defn) => defn.upgrades.some(u => u.req?.miles) ? el('p', { className: 'note' }, `Travelled so far: ${(store.total(defn.id) / 5280).toFixed(1)} mi. Some upgrades need a distance as well as gems.`) : null;
 
 // ---- Home
 function card(def, i, wide) {
@@ -103,12 +107,12 @@ function gamePage(id) {
   }
   function shop() {
     const have = store.upgrades(id);
-    shopBox.replaceChildren(...def.upgrades.map(u => {
-      const lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl);
-      return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc),
+    shopBox.replaceChildren(...[milesNote(def)].filter(Boolean), ...def.upgrades.map(u => {
+      const lvl = have[u.id] ?? 0, maxed = lvl >= u.max, cost = u.cost(lvl), lock = !maxed && needMiles(u, id);
+      return el('div', { className: 'upgrade' }, el('b', {}, u.name), el('small', {}, u.desc), lock && el('small', { className: 'lock' }, `Needs ${lock.m} mi travelled (you have ${lock.got.toFixed(1)})`),
         el('span', { className: 'pips' }, Array.from({ length: u.max }, (_, k) => el('i', { className: k < lvl ? 'on' : '' }))),
-        el('button', { disabled: maxed || store.gems() < cost, onclick: () => { if (store.buy(id, u.id, cost)) { play('coin'); shop(); document.getElementById('gemcount').textContent = store.gems(); } } },
-          maxed ? 'Maxed' : [el('i', { className: 'gemicon' }), String(cost)]));
+        el('button', { disabled: maxed || !!lock || store.gems() < cost, onclick: () => { if (store.buy(id, u.id, cost)) { play('coin'); shop(); document.getElementById('gemcount').textContent = store.gems(); } } },
+          maxed ? 'Maxed' : lock ? 'Locked' : [el('i', { className: 'gemicon' }), String(cost)]));
     }));
   }
   levels(); def.upgrades && shop();

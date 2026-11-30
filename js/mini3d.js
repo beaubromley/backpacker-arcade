@@ -40,6 +40,7 @@ export function fillView(c, vs, style, seam = false) {
     i ? c.lineTo(x, y) : c.moveTo(x, y);
   }
   if (maxx < -90 || minx > W + 90 || maxy < -90 || miny > 620) return;
+  if (maxx - minx > 9000 || maxy - miny > 9000) return;
   c.fillStyle = style; c.fill(); if (seam) { c.strokeStyle = style; c.lineWidth = 1; c.stroke(); }
 }
 export const project = (x, y, z) => { toView(x, y, z); return tmp[2] < NEAR ? null : [W / 2 + F * tmp[0] / tmp[2], CY - F * tmp[1] / tmp[2], tmp[2]]; };

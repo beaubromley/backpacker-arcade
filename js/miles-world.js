@@ -4,6 +4,8 @@
 import { cam, toView, fillView, fogged, hex, mix, drawSolid, solid, box, cyl, strut, project, NEAR } from './mini3d.js';
 
 export const SEA = 0, CELL = 48, VC = 700;
+// Three crossing swells; the game scales them by depth and by the storm.
+export const waveH = (x, z, t) => 0.55 * Math.sin(0.045 * x + 0.032 * z + 1.4 * t) + 0.35 * Math.sin(-0.03 * x + 0.06 * z + 1.9 * t + 1.3) + 0.2 * Math.sin(0.11 * x - 0.09 * z + 2.7 * t);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -201,6 +203,22 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
 
   const w = { seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
   w.groundAt = (x, z) => Math.max(0, height(x, z));
+  w.storm = 0;
+  // How high the water stands at a point (relative to the calm surface). Shallow water and lakes are calmer than the open ocean.
+  w.waveAt = (x, z, t) => { const h = height(x, z); if (h >= 0) return 0; const d = -h; return waveH(x, z, t) * (0.55 + 0.45 * sm(8, 40, d)) * (0.7 + 2.4 * w.storm) * sm(0, 5, d); };
+  // The nearest bit of shoreline around a point: a spot in the water just off the beach, and the way out to sea.
+  w.shoreSpot = (x, z, reach = 320) => {
+    let best = null;
+    for (let k = 0; k < 16; k++) {
+      const a = k * Math.PI / 8 + 0.2, dx = Math.cos(a), dz = Math.sin(a); let prev = height(x, z);
+      for (let d = 24; d <= reach; d += 24) {
+        const h = height(x + dx * d, z + dz * d);
+        if (prev >= 0 && h < -2.5) { for (let e = 0; e < 5; e++) { const px = x + dx * (d + 24 * e), pz = z + dz * (d + 24 * e); if (height(px, pz) < -4 && (!best || d < best.d)) { best = { d, x: px, z: pz, yaw: Math.atan2(dx, dz) }; break; } } break; }
+        prev = h;
+      }
+    }
+    return best;
+  };
   return w;
 }
 
@@ -292,6 +310,7 @@ function buildLow(o) {
 }
 const DEC = (c, o, w) => { c.fillStyle = o.col; c.beginPath(); let ok = true; const pts = []; for (const [px, pz] of o.pts) { const p = toView(o.x + px, o.y, o.z + pz, [0, 0, 0]); if (p[2] < NEAR) { ok = false; break; } pts.push(p); } if (!ok) return; fillView(c, pts, o.col); };
 export function drawObject(c, o, dist) {
+  if (dist < 9 && !o.lm && o.t !== 'cabin' && o.t !== 'hangar' && o.t !== 'dock' && o.t !== 'decal') return; // too close to the camera to draw sensibly
   if (o.t === 'decal') { if (dist < 520) DEC(c, o); return; }
   const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock';
   const full = big ? 1500 : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 340 : o.t === 'rock' || o.t === 'cactus' ? 300 : o.t === 'bush' ? 220 : o.t === 'flower' || o.t === 'tuft' ? 170 : 0;
@@ -340,7 +359,7 @@ export function drawLand(c, w, t, ents) {
   const getV = (k, i, j) => {
     const key = vkey(k, i, j); let v = vcache.get(key);
     if (!v) { const s = STEPS[k], x = i * s, z = j * s, h = w.height(x, z); v = { x, z, h, y: h < 0 ? 0 : h, vv: [0, 0, 0], f: 0 }; vcache.set(key, v); if (vcache.size > 90000) vcache.clear(); }
-    if (v.f !== frame) { toView(v.x, v.y, v.z, v.vv); v.f = frame; }
+    if (v.f !== frame) { if (v.h < 0) { const d = -v.h; v.y = waveH(v.x, v.z, t) * (0.55 + 0.45 * sm(8, 40, d)) * (0.7 + 2.4 * w.storm) * sm(0, 5, d) * (k >= 3 ? 0.15 : k === 2 ? 0.4 : 1); } toView(v.x, v.y, v.z, v.vv); v.f = frame; }
     return v;
   };
   const wave = (x, z) => 1 + 0.05 * Math.sin(t * 1.7 + x * 0.045 + z * 0.037) + 0.03 * Math.sin(t * 2.6 - x * 0.03 + z * 0.06);
@@ -363,11 +382,11 @@ export function drawLand(c, w, t, ents) {
         ci2 = { sa: lk(a, b, cc), sb: lk(d, cc, b), ca: w.groundColor(x0 + s * 0.3, z0 + s * 0.3, ta, sl), cb: w.groundColor(x0 + s * 0.7, z0 + s * 0.7, tb, sl), wa: (a.h < 0) + (b.h < 0) + (cc.h < 0), wb: (d.h < 0) + (b.h < 0) + (cc.h < 0), ice: tt < 0.22, hm, mixed: Math.min(a.h, b.h, cc.h, d.h) < 0 && Math.max(a.h, b.h, cc.h, d.h) > 0 };
         ccache.set(ckey, ci2); if (ccache.size > 70000) ccache.clear();
       }
-      const wv = wave(mx, mz);
+      const wvh = waveH(mx, mz, t), wv = 1 + 0.07 * wvh * (1 + w.storm * 1.5), crest = w.storm * 0.22 * sm(0.45, 1.0, wvh);
       const waterCol = depth => { let col = depth < 0 ? WATER_SHALLOW : mixc(WATER_SHALLOW, WATER_MID, sm(0, 12, depth)); col = mixc(col, WATER_DEEP, sm(14, 70, depth)); if (ci2.ice) col = mixc(col, ICE, 0.85); return col; };
-      if (ci2.wa === 3 && ci2.wb === 3) { const col = waterCol(-ci2.hm); fillView(c, [a.vv, b.vv, d.vv, cc.vv], fogged([col[0] * wv, col[1] * wv, col[2] * wv], dist), true); }
+      if (ci2.wa === 3 && ci2.wb === 3) { const col = waterCol(-ci2.hm); fillView(c, [a.vv, b.vv, d.vv, cc.vv], fogged([Math.min(255, col[0] * wv + crest * 255), Math.min(255, col[1] * wv + crest * 255), Math.min(255, col[2] * wv + crest * 255)], dist), true); }
       else {
-        const foam = ci2.mixed ? 0.1 : 0;
+        const foam = (ci2.mixed ? 0.1 : 0) + crest;
         if (ci2.wa >= 2) { const col = waterCol(2); fillView(c, [a.vv, b.vv, cc.vv], fogged([Math.min(255, col[0] * wv + foam * 255), Math.min(255, col[1] * wv + foam * 255), Math.min(255, col[2] * wv + foam * 255)], dist), true); }
         else fillView(c, [a.vv, b.vv, cc.vv], fogged([ci2.ca[0] * ci2.sa, ci2.ca[1] * ci2.sa, ci2.ca[2] * ci2.sa], dist), true);
         if (ci2.wb >= 2) { const col = waterCol(2); fillView(c, [d.vv, cc.vv, b.vv], fogged([Math.min(255, col[0] * wv + foam * 255), Math.min(255, col[1] * wv + foam * 255), Math.min(255, col[2] * wv + foam * 255)], dist), true); }

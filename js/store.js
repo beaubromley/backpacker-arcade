@@ -1,7 +1,7 @@
 // Everything saved on this device: best scores and stars per level, gems and upgrades, settings.
 // Storage can be blocked (private windows, embedded pages), so every touch is guarded and it falls back to memory.
 const KEY = 'backpacker-arcade:v1';
-const fresh = () => ({ scores: {}, gems: 0, up: {}, sound: true, plays: {} });
+const fresh = () => ({ scores: {}, gems: 0, up: {}, sound: true, plays: {}, tot: {} });
 let data = (() => { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return fresh(); } })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} };
 
@@ -12,11 +12,14 @@ export const gameStars = (id, count) => Array.from({ length: count }, (_, i) => 
 const OPEN = typeof location !== 'undefined' && /[?&]unlock/.test(location.search);
 export const unlocked = (id, i) => OPEN || i === 0 || stars(id, i - 1) >= 1;
 export const plays = id => data.plays[id] ?? 0;
+// Everything scored in a game added together. For Miles that is the total feet travelled across every trip.
+export const total = id => data.tot?.[id] ?? 0;
 export function record(id, i, score, earned) {
   const row = (data.scores[id] ??= {}), old = row[i] ?? { best: 0, stars: 0 };
   const isBest = score > old.best;
   row[i] = { best: Math.max(old.best, score), stars: Math.max(old.stars, earned) };
   data.plays[id] = (data.plays[id] ?? 0) + 1;
+  data.tot[id] = (data.tot[id] ?? 0) + Math.max(0, score);
   save();
   return isBest;
 }

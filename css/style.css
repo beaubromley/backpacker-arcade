@@ -209,3 +209,5 @@ canvas.board { border: 4px solid var(--bark); box-shadow: 0 0 0 2px #d9c79a, 0 8
 .shopbody section { margin-top: 12px; }
 .shopbody h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 6px; font: 800 20px var(--display); text-transform: uppercase; }
 .shopbody h3 a { font: 700 14px sans-serif; text-transform: none; }
+
+.upgrade small.lock { color: #9a3b2b; font-weight: 700; }

@@ -27,7 +27,7 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Snip Shop | Skill | A salon with scissors, clippers, brush, dryer, curlers, sprayer and dye |
 | Polish Parlor | Skill | A nail salon, one nail at a time: file, brush on polish, hold the lamp, drag gems, buff to a shine |
 | Cupcake Cafe | Skill | A cupcake line: hold the right spout as each cupcake passes under it, two thumbs at once |
-| Miles | Explore, upgrades | An endless 3D world with nowhere to be: a boy on foot finds skateboards, bikes, cars, trucks, a monster truck, boats, jet skis and planes, and the score is how far you travel (feet, then miles). Nine biomes, a day and night sky, landmarks to discover |
+| Miles | Explore, upgrades | An endless 3D world with nowhere to be: a boy on foot finds skateboards, bikes, cars, trucks, a monster truck, boats, jet skis and planes, and the score is how far you travel (feet, then miles). Nine biomes, a day and night sky, waves, rain, thunderstorms, blizzards and sandstorms, landmarks to discover. Vehicles unlock for gems once Miles has travelled far enough in total |
 | Bullseye | Skill | Archery with wind, sway and a breath meter |
 | Claw Grab | Skill | A claw machine where big prizes slip |
 | Deep Sea Haul | Skill | Fish from a boat, avoid jellyfish and sharks |
