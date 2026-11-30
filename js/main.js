@@ -220,3 +220,27 @@ addEventListener('hashchange', route);
 route();
 // Works offline once it has been opened. (Skipped on file:// and local test servers that block it.)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !/[?&]nosw/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// Pull to refresh: drag down from the top of a page and let go to reload (and pick up a new version of the site).
+(() => {
+  const ind = el('div', { className: 'ptr', ariaHidden: 'true' }, el('span', {}, '\u2193'), el('b', {}, 'Pull to refresh'));
+  document.body.append(ind);
+  let y0 = null, pull = 0, busy = false;
+  const LIMIT = 80, can = () => !busy && !document.body.classList.contains('playing') && !document.getElementById('shopmodal') && scrollY <= 0;
+  const draw = (d, label) => { ind.style.transform = `translate(-50%, ${Math.min(d, 110) - 56}px)`; ind.style.opacity = String(Math.min(1, d / 50)); ind.classList.toggle('ready', d >= LIMIT); ind.querySelector('b').textContent = label ?? (d >= LIMIT ? 'Release to refresh' : 'Pull to refresh'); };
+  addEventListener('touchstart', e => { y0 = can() && e.touches.length === 1 ? e.touches[0].clientY : null; pull = 0; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || scrollY > 0) { if (pull) draw(0); pull = 0; return; }
+    pull = dy * 0.55; ind.style.transition = 'none'; draw(pull);
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return; const go = pull >= LIMIT; y0 = null; ind.style.transition = '';
+    if (!go) { draw(0); pull = 0; return; }
+    busy = true; ind.classList.add('spin'); draw(LIMIT, 'Refreshing...');
+    const reload = () => location.reload();
+    try { navigator.serviceWorker?.getRegistration().then(r => r ? r.update().catch(() => {}).finally(reload) : reload(), reload); setTimeout(reload, 2500); } catch { reload(); }
+  };
+  addEventListener('touchend', end, { passive: true }); addEventListener('touchcancel', end, { passive: true });
+})();
