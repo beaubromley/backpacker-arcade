@@ -70,7 +70,7 @@ export default {
     const cols = ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0'];
     BAYS.forEach((bay, k) => { if (up[bay.type]) veh.push(mkVeh('u_' + bay.type, bay.type, bay.x, bay.z, bay.yaw, cols[k % 5])); });
     const g = base({
-      level, w, veh, disc, extra, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
+      level, w, veh, disc, extra, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
       stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
       pendB: null, pendAt: 0, announced: null, seen: 0, tick: 0, fogTint: hex('#bfe3f7'), snowAmt: 0, shakeAt: -9, thudAt: -9, swim: false, final: false,
@@ -300,6 +300,15 @@ export default {
           const h = w.height(this.x, this.z), b = w.biomeAt(this.x, this.z, h); this.curB = b;
           if (b !== this.announced) { if (b !== this.pendB) { this.pendB = b; this.pendAt = t; } else if (t - this.pendAt > 1.1) { this.announced = b; if (!this.vis.has(b)) { this.vis.add(b); if (this.vis.size > 1) this.toast(`Entering: ${BIOME_NAME[b]}`, '#ffffff'); } else if (this.seen++ > 0) this.toast(BIOME_NAME[b], '#ffffff'); } } else this.pendB = null;
           for (const l of w.landmarksNear(this.x, this.z, 260)) if (!l.found && Math.hypot(l.x - this.x, l.z - this.z) < 120) { l.found = true; this.found.add(l.key); this.toast(`Discovered ${LM_NAME[l.type]}!`, '#ffe9a0'); this.sfx('ding'); }
+          // On foot with nothing to ride nearby for a while: a common vehicle turns up a few hundred feet ahead.
+          if (this.mode === 'foot' && !this.swim && t - this.helpAt > 14 && t > 8 && !this.veh.some(v => VEH[v.type].kind !== 'water' && Math.hypot(v.x - this.x, v.z - this.z) < 520)) {
+            this.helpAt = t;
+            for (let n = 0; n < 14; n++) {
+              const a = this.yaw + (hash(n, Math.floor(t)) - 0.5) * 2.2, d = 240 + hash(n + 40, Math.floor(t)) * 200, x = this.x + Math.sin(a) * d, z = this.z + Math.cos(a) * d, type = w.helpType(x, z, hash(n + 80, Math.floor(t * 7)));
+              if (!type || Math.hypot(x, z) < 200) continue;
+              this.veh.push({ id: `help${Math.round(t)}_${n}`, type, x, z, yaw: hash(n, 5) * TAU, color: ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0'][n % 5], y: gnd(x, z), pitch: 0, roll: 0, spin: 0 }); break;
+            }
+          }
           // Vehicles lying around in new places.
           const I0 = Math.floor((this.x - 1700) / VC), I1 = Math.floor((this.x + 1700) / VC), J0 = Math.floor((this.z - 1700) / VC), J1 = Math.floor((this.z + 1700) / VC);
           for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const key = I * 7919 + J; if (this.gen.has(key)) continue; this.gen.add(key); for (const s of w.spawnsIn(I, J)) if (!this.taken.has(s.id)) { this.taken.add(s.id); this.veh.push({ ...s, y: VEH[s.type].kind === 'water' ? 0 : gnd(s.x, s.z), pitch: 0, roll: 0, spin: 0 }); } }

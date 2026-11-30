@@ -204,7 +204,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   const flat = (x, z, r, tol) => { const hs = [height(x, z), height(x + r, z), height(x - r, z), height(x, z + r), height(x, z - r), height(x + r * 0.7, z + r * 0.7), height(x - r * 0.7, z - r * 0.7)]; return Math.max(...hs) - Math.min(...hs) < tol; };
   const spawnsIn = (I, J) => {
     const r = k => ih(I, J, S + 400 + k * 13), x = I * VC + 80 + r(1) * (VC - 160), z = J * VC + 80 + r(2) * (VC - 160), out = [];
-    if (Math.hypot(x, z) < 420 || r(0) > 0.62) return out;
+    if (Math.hypot(x, z) < 420 || r(0) > 0.85) return out;
     const h = height(x, z), id = `v${I}_${J}`, color = COLS[Math.floor(r(9) * COLS.length)];
     if (h < -0.5) { // a boat or jet ski tied up where the water meets the shore
       const a = r(5) * Math.PI * 2, type = choose(WATER, r(4));
@@ -220,7 +220,9 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     return out;
   };
 
-  const w = { seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
+  // A common ride for a spot on foot: used when Miles has been walking a while with nothing to ride nearby.
+  const helpType = (x, z, roll) => { const h = height(x, z); if (h < 3 || slopeAt(x, z) > 0.32) return null; const t = SPAWN[biomeAt(x, z, h)]; if (!t) return null; const easy = {}; for (const k in t) if (!['plane', 'biplane', 'airliner', 'bus', 'monster'].includes(k)) easy[k] = t[k]; return choose(easy, roll); };
+  const w = { helpType, seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
   w.groundAt = (x, z) => Math.max(0, height(x, z));
   w.storm = 0;
   // How high the water stands at a point (relative to the calm surface). Shallow water and lakes are calmer than the open ocean.
@@ -332,12 +334,12 @@ export function drawObject(c, o, dist) {
   if (dist < 9 && !o.lm && o.t !== 'cabin' && o.t !== 'hangar' && o.t !== 'dock' && o.t !== 'decal') return; // too close to the camera to draw sensibly
   if (o.t === 'decal') { if (dist < 520) DEC(c, o); return; }
   const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock';
-  const full = big ? 1500 : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 340 : o.t === 'rock' || o.t === 'cactus' ? 300 : o.t === 'bush' ? 220 : o.t === 'flower' || o.t === 'tuft' ? 170 : 0;
+  const full = big ? 2200 : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 520 : o.t === 'rock' || o.t === 'cactus' ? 460 : o.t === 'bush' ? 340 : o.t === 'flower' || o.t === 'tuft' ? 260 : 0;
   if (dist < full) { o.sol ??= build(o); for (const s of o.sol) drawSolid(c, s); return; }
-  if (dist > 1500) return;
+  if (dist > 2300) return;
   if (big) return;
   const lo = o.lo === undefined ? (o.lo = buildLow(o)) : o.lo;
-  if (lo && dist < 900) { for (const s of lo) drawSolid(c, s); return; }
+  if (lo && dist < 1400) { for (const s of lo) drawSolid(c, s); return; }
   if (lo || o.H > 12) { // a flat triangle, far away
     const top = toView(o.x, o.y + o.H, o.z, [0, 0, 0]), bot = toView(o.x, o.y, o.z, [0, 0, 0]);
     if (top[2] < NEAR || bot[2] < NEAR) return;
@@ -362,7 +364,7 @@ export const fogLevel = () => 0;
 
 // Draw the ground and everything standing on it. `ents` are things that move (vehicles, the boy): { x, z, draw(c) }.
 export function drawLand(c, w, t, ents) {
-  const frame = ++w.frame, buckets = new Map(), rad = 1500;
+  const frame = ++w.frame, buckets = new Map(), rad = 2300;
   const ci = STEPS.map(s => Math.floor(cam.x / s)), cj = STEPS.map(s => Math.floor(cam.z / s));
   const level = (x, z) => { for (let k = 0; k < LEVELS; k++) { const s = STEPS[k]; if (x >= (ci[k] - NH) * s && x < (ci[k] + NH) * s && z >= (cj[k] - NH) * s && z < (cj[k] + NH) * s) return k; } return -1; };
   const put = (o, dist) => {
