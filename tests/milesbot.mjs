@@ -27,7 +27,7 @@ for (const type of TYPES) {
   const isAir = ['plane', 'biplane', 'airliner'].includes(type);
   if (isAir) {
     let up = false;
-    run(`${type} take-off`, { [type]: 1 }, g => { spot(g, type); g.x = g.veh.findLast(q => q.type === type).x; g.z = g.veh.findLast(q => q.type === type).z - 2; g.act(); }, (g, t) => { stick(g, 0, t < 30 ? 1 : 0.1); if (!g.onGround) up = true; }, 40, g => g.mode !== type ? 'did not get on' : !up ? 'never took off' : Number.isFinite(g.y) ? '' : 'NaN');
+    run(`${type} take-off`, { [type]: 1 }, g => { spot(g, type); g.x = g.veh.findLast(q => q.type === type).x; g.z = g.veh.findLast(q => q.type === type).z - 2; g.act(); }, (g, t) => { stick(g, 0, t < 30 ? 0 : 0.1); if (!g.onGround) up = true; }, 40, g => g.mode !== type ? 'did not get on' : !up ? 'never took off' : Number.isFinite(g.y) ? '' : 'NaN');
   } else {
     run(type, { [type]: 1 }, g => { spot(g, type); g.act(); }, (g, t) => stick(g, water ? (t % 4 < 2 ? 0.4 : -0.4) : 0, 1), 9, g => g.mode !== type ? 'did not get on' : !Number.isFinite(g.x) ? 'NaN' : g.top > Math.min(30, (def.upgrades ? 1 : 1) * 30) ? '' : `top speed only ${Math.round(g.top)}`);
   }

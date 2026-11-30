@@ -45,7 +45,7 @@ const hash = (a, b) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 6682652
 export default {
   id: 'miles', title: 'Miles', tag: 'Explore', color: '#3f9a5a', deep: true, wide: true, tapKey: false, previewSeed: 7, previewTime: 0.12,
   blurb: 'Miles has nowhere to be. Run, skate, bike, drive, boat, jet ski and fly across an endless world of deserts, forests, jungles and snow, and see how far you get.',
-  how: 'Drag anywhere like a joystick to run. Hold SPRINT to go faster until Miles runs out of breath. Tap the round button to get on or off a vehicle (or to jump). In a vehicle, steer with the stick and hold GAS to go and BRAKE to stop. In a plane, hold THROTTLE, then drag up to lift off and climb. Hold END TRIP when you are done. The score is how far you travelled.',
+  how: 'Drag anywhere like a joystick to run. Hold SPRINT to go faster until Miles runs out of breath. Tap the round button to get on or off a vehicle (or to jump). In a vehicle, steer with the stick and hold GAS to go and BRAKE to stop. In a plane, hold THROTTLE and it takes off by itself; then the stick climbs, dives and turns, and the throttle and brake set your speed. Hold END TRIP when you are done. The score is how far you travelled.',
   keys: 'Arrow keys or WASD to run and steer. X to sprint or hold the gas, Z to brake, Space, Enter or F to get on and off (or jump).',
   levels: [
     { name: 'Home Sweet Home', start: { t: 0.5, w: 0.5 }, seed: 3, stars: [5280, 21120, 52800] },
@@ -75,7 +75,7 @@ export default {
     const g = base({
       level, w, veh, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
-      stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
+      stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
       pendB: null, pendAt: 0, announced: null, seen: 0, tick: 0, fogTint: hex('#bfe3f7'), snowAmt: 0, shakeAt: -9, thudAt: -9, swim: false, final: false,
       hud() { return this.mode === 'foot' ? 'On foot' : VEH[this.mode].name; },
       lock() { if (!this.final) this.final = true; this.score = Math.floor(this.dist); },
@@ -111,7 +111,7 @@ export default {
           const v = this.near();
           if (v) {
             this.veh.splice(this.veh.indexOf(v), 1); this.cur = v; this.mode = v.type; this.x = v.x; this.z = v.z; this.yaw = v.yaw; this.vx = this.vz = 0; this.along = 0; this.vy = 0; this.grounded = true; this.onGround = true;
-            this.y = v.y; this.spin = 0; this.sfx('click'); this.usedV.add(v.type); this.toast(`${VEH[v.type].name}! ${air(v.type) ? 'Hold THROTTLE, then drag up to lift off' : 'Hold GAS to go'}`, '#ffe9a0');
+            this.y = v.y; this.spin = 0; this.sfx('click'); this.usedV.add(v.type); this.toast(`${VEH[v.type].name}! ${air(v.type) ? 'Hold THROTTLE and it takes off by itself' : 'Hold GAS to go'}`, '#ffe9a0');
           } else if (this.grounded && !this.swim) { this.vy = 24; this.grounded = false; this.sfx('click'); }
           return;
         }
@@ -239,12 +239,15 @@ export default {
           this.y += clamp(ny - this.y, -90 * dt, 90 * dt); this.speed = sp;
           const L = 7; this.pitch += (clamp(Math.atan2(w.height(this.x + nfx * L, this.z + nfz * L) - w.height(this.x - nfx * L, this.z - nfz * L), L * 2), -0.3, 0.3) - this.pitch) * Math.min(1, 6 * dt); this.roll += (0 - this.roll) * Math.min(1, 6 * dt);
           this.spin += along * dt / 1.0;
-          if (inp.fwd > 0.4 && along > P.rot * (onWater ? 1.15 : 1)) { this.onGround = false; this.along = along; this.pitch = 0.12; this.sfx('click'); this.toast('Take-off!', '#ffe9a0'); }
+          if ((inp.gas || inp.fwd > 0.4) && along > P.rot * (onWater ? 1.15 : 1)) { this.onGround = false; this.along = along; this.pitch = 0.14; this.assist = 6; this.sfx('click'); this.toast('Take-off! Drag the stick to climb, dive and turn', '#ffe9a0'); }
           this.prop += dt * (20 + along * 0.3);
         } else {
           this.roll += Math.sin(t * 2.7) * 0.6 * this.wx * dt; this.pitch += Math.sin(t * 3.3 + 1) * 0.3 * this.wx * dt;
           this.yaw += inp.side * P.atk * dt; this.roll += (inp.side * (P.atk > 1 ? 0.85 : 0.45) - this.roll) * Math.min(1, 4.5 * dt);
-          this.pitch += (inp.fwd * P.pitchMax - this.pitch) * Math.min(1, (P.atk > 1 ? 3.4 : 1.8) * dt);
+          // Just after take-off the plane climbs away by itself; push the stick down to take over sooner.
+          let want = inp.fwd * P.pitchMax;
+          if (this.assist > 0) { if (inp.fwd < -0.25 || this.y > gy + 150) this.assist = 0; else { want = Math.max(want, 0.26); this.assist -= dt; } }
+          this.pitch += (want - this.pitch) * Math.min(1, (P.atk > 1 ? 3.4 : 1.8) * dt);
           let sp = this.along; const stall = sp < P.stall;
           if (stall) this.pitch -= (P.stall - sp) * 0.012 * dt * 60 * 0.05;
           const target = (cruise - (this.pitch > 0 ? this.pitch * cruise * 0.35 : this.pitch * cruise * 0.56)) * (inp.gas ? 1.18 : inp.brk ? 0.72 : 1);
@@ -382,9 +385,9 @@ function scene(c, g) {
   const ents = [];
   for (const v of g.veh) {
     if (Math.hypot(v.x - cam.x, v.z - cam.z) > 1500) continue;
-    ents.push({ x: v.x, z: v.z, draw(cc) { drawVehicle(cc, g, v); } });
+    ents.push({ x: v.x, z: v.z, r: VEH[v.type].rad + 4, draw(cc) { drawVehicle(cc, g, v); } });
   }
-  ents.push({ x: g.x, z: g.z, draw(cc) { drawMiles(cc, g); } });
+  ents.push({ x: g.x, z: g.z, r: g.mode === 'foot' ? 4 : VEH[g.mode].rad + 4, draw(cc) { drawMiles(cc, g); } });
   drawLand(c, w, t, ents);
   // Dust, spray and splashes.
   for (const p of g.parts) { const q = project(p.x, p.y, p.z); if (!q || q[2] > 600) continue; const u = (t - p.t) / p.life; c.globalAlpha = 0.5 * (1 - u) * clamp((q[2] - 8) / 22, 0, 1); c.fillStyle = p.col; c.beginPath(); c.arc(q[0], q[1], clamp(p.s * 0.5 * 330 / q[2] * (0.5 + u), 0.6, 9), 0, 7); c.fill(); } c.globalAlpha = 1;
@@ -451,6 +454,13 @@ function hud(c, g) {
     words(c, drv ? (air(g.mode) ? 'THROTTLE' : 'GAS') : 'SPRINT', GAS.x, GAS.y + 5, drv && air(g.mode) ? 12 : 16, gasOn ? '#12301f' : '#fffaf0');
     if (!drv) { c.lineWidth = 5; c.lineCap = 'round'; c.strokeStyle = 'rgba(20,24,40,.45)'; c.beginPath(); c.arc(GAS.x, GAS.y, GAS.r + 8, 0, 7); c.stroke(); c.strokeStyle = g.tired ? '#ff7a6a' : '#ffd45c'; c.beginPath(); c.arc(GAS.x, GAS.y, GAS.r + 8, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(g.stamina / 100, 0, 1)); c.stroke(); c.lineCap = 'butt'; }
     if (drv) { const on = g.brkId !== null || g.keys.has('KeyZ'); c.fillStyle = on ? 'rgba(255,140,120,.96)' : 'rgba(150,50,40,.72)'; c.beginPath(); c.arc(BRK.x, BRK.y, BRK.r, 0, 7); c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(255,250,240,.9)'; c.stroke(); words(c, 'BRAKE', BRK.x, BRK.y + 4, 11, '#fffaf0'); } }
+  // Take-off guide: a speed bar that fills as the plane rolls, and what to do next.
+  if (air(g.mode) && g.onGround) {
+    const P = VEH[g.mode], r = clamp(g.speed / P.rot, 0, 1), bx = W / 2 - 90, by = H - 150, ready = r >= 1, blink = 0.6 + 0.4 * Math.sin(t * 10);
+    c.fillStyle = 'rgba(20,24,40,.6)'; c.fillRect(bx, by, 180, 12); c.fillStyle = ready ? '#7ae0a4' : '#ffd45c'; c.fillRect(bx, by, 180 * r, 12); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.strokeRect(bx, by, 180, 12);
+    c.globalAlpha = ready ? blink : 1; words(c, ready ? 'LIFT-OFF!' : g.gasId === null && g.speed < 6 ? 'HOLD THROTTLE (the big button) to take off' : 'Speeding up... keep holding THROTTLE', W / 2, by - 8, 15, ready ? '#7ae0a4' : '#fffaf0', 'rgba(20,24,40,.85)'); c.globalAlpha = 1;
+    words(c, 'take-off speed', bx + 180 * 0.5, by + 26, 10, '#fffaf0', 'rgba(20,24,40,.7)');
+  }
   // A marker over the nearest vehicle.
   if (foot) { let best = null, bd = 160; for (const v of g.veh) { const d = Math.hypot(v.x - g.x, v.z - g.z); if (d < bd) { bd = d; best = v; } } if (best) { const p = project(best.x, best.y + 11 + Math.sin(t * 4) * 1, best.z); if (p) { const k = clamp(1 - bd / 170, 0.3, 1); c.globalAlpha = k; poly(c, '#ffd45c', [[p[0] - 8, p[1] - 12], [p[0] + 8, p[1] - 12], [p[0], p[1]]]); words(c, VEH[best.type].name + (bd < 30 ? ': tap GET ON' : ''), p[0], p[1] - 18, 12, '#fffaf0', 'rgba(20,24,40,.75)'); c.globalAlpha = 1; } } }
   // The stick.

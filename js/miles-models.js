@@ -47,61 +47,115 @@ const shift = (ps, dx, dy, dz) => ps.map(p => mapP(p, ([x, y, z]) => [x + dx, y 
 
 const SKIN = '#f0c09a', SHIRT = '#2f7fd6', PANTS = '#3b4a6b', HAIR = '#5a3a22', CAP = '#d0432b', PACK = '#e0a526', SHOE = '#2a2f3d', GLASS = '#9fd0ee', DARK = '#2b2f38', TIRE = '#1f2227', RIM = '#c9d1dd';
 
-const SK2 = '#dba87e', STRIPE = '#f4f1e6', SHORTS = '#34405e', SOCK = '#f4f1e6', SHOE2 = '#d0432b', SOLE = '#f4f1e6', HAIR2 = '#7a5030', CAPD = '#a8321f', PACKD = '#b9831a', STRAP = '#6a4a22';
+const SK2 = '#c98d62', TAN = '#e8b088';
+const HOOD = '#2a6f86', HOOD2 = '#1f5568', HOODL = '#3f8aa3', DRAW = '#eef0f2', JEAN = '#4f7fb0', JEAN2 = '#3f6a98', FRAY = '#a9c4e0', STITCH = '#c9d9ec', BLOND = '#e6bf5e', BLOND2 = '#f6dc8c', BLOND3 = '#c99f45', CANVAS = '#d0262c', CANVAS2 = '#a81c22', RUBBER = '#f4f1e6', BLACKSTRIPE = '#22262e', LACE = '#ffffff', BRACE = '#e8a02c', BRACE2 = '#35a7b5';
 
-// Miles, built from articulated parts: a hip, a knee, a shoulder and an elbow on each side, so a run really looks like a run.
-// a: { ph: stride phase, sp: 0..1.3 how fast he moves, sprint: 0..1, sit, pedal, reach (hands forward), wave, lean, nolegs, swim, air, t: time }
+// Rounded shapes, so Miles is not a stack of boxes. An ellipsoid (centre, three radii) and a frustum with an oval cross-section.
+const SP = (cx, cy, cz, rx, ry, rz, color, seg = 8, ring = 5) => {
+  const P = [], f = [];
+  for (let j = 0; j <= ring; j++) { const v = Math.PI * j / ring, y = Math.cos(v), r = Math.sin(v), row = []; for (let i = 0; i < seg; i++) { const u = 2 * Math.PI * i / seg; row.push([cx + Math.cos(u) * r * rx, cy + y * ry, cz + Math.sin(u) * r * rz]); } P.push(row); }
+  for (let i = 0; i < seg; i++) { const k = (i + 1) % seg; f.push([P[0][0], P[1][k], P[1][i]]); f.push([P[ring - 1][i], P[ring - 1][k], P[ring][0]]); }
+  for (let j = 1; j < ring - 1; j++) for (let i = 0; i < seg; i++) { const k = (i + 1) % seg; f.push([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]]); }
+  return { color, f };
+};
+const CF = (cx, y0, cz, rx0, rz0, rx1, rz1, h, sides, color, a0 = 0) => {
+  const lo = [], hi = [], f = [];
+  for (let i = 0; i < sides; i++) { const a = a0 + i * 2 * Math.PI / sides, c = Math.cos(a), s = Math.sin(a); lo.push([cx + c * rx0, y0, cz + s * rz0]); hi.push([cx + c * rx1, y0 + h, cz + s * rz1]); }
+  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; f.push([lo[i], lo[j], hi[j], hi[i]]); }
+  f.push(lo.slice(), hi.slice()); return { color, f };
+};
+// Apply a chain of rotations ('x' about a (y, z) pivot, 'y' about an (x, z) pivot) and then a scale and lift to every vertex in one pass.
+const chain = (parts, ops, k, dy) => {
+  const o = ops.filter(q => q[3]).map(q => [q[0], q[1], q[2], Math.cos(q[3]), Math.sin(q[3])]);
+  return parts.map(p => ({ color: p.color, bias: p.bias, f: p.f.map(face => face.map(v => {
+    let x = v[0], y = v[1], z = v[2];
+    for (const [ax, p1, p2, c, s] of o) {
+      if (ax === 'x') { const yy = y - p1, zz = z - p2; y = p1 + yy * c - zz * s; z = p2 + yy * s + zz * c; }
+      else { const xx = x - p1, zz = z - p2; x = p1 + xx * c + zz * s; z = p2 - xx * s + zz * c; }
+    }
+    return [x * k, y * k + dy, z * k];
+  })) }));
+};
+
+const H = 3.6, KN = 2.05, hy = H + 3.0;
+// Everything that does not change from pose to pose is built once. Short blond hair, a short-sleeve hoodie, jean shorts, red high-tops.
+const TPL = {};
+function template(smirk) {
+  if (TPL[smirk]) return TPL[smirk];
+  const tors = [
+    CF(0, H - 0.45, 0, 1.0, 0.64, 1.02, 0.66, 0.62, 10, JEAN),
+    CF(0, H + 0.0, 0, 1.12, 0.72, 1.16, 0.74, 0.34, 10, HOOD2), CF(0, H + 0.3, 0, 1.12, 0.72, 1.44, 0.84, 1.5, 10, HOOD), CF(0, H + 1.7, 0, 1.44, 0.84, 1.22, 0.74, 0.46, 10, HOOD), SP(0, H + 1.98, 0, 1.18, 0.28, 0.68, HOOD, 10, 4),
+    SP(0, H + 0.5, 0.78, 0.82, 0.34, 0.14, HOOD2, 8, 3),
+    CF(0, H + 2.15, 0.04, 0.38, 0.38, 0.34, 0.34, 0.5, 8, TAN),
+    SP(0, H + 2.1, -0.5, 1.0, 0.56, 0.6, HOOD, 10, 5), SP(0, H + 2.12, -0.16, 0.86, 0.32, 0.34, HOODL, 8, 4),
+    CF(-0.3, H + 0.55, 0.84, 0.045, 0.045, 0.04, 0.04, 1.3, 5, DRAW), CF(0.3, H + 0.5, 0.84, 0.045, 0.045, 0.04, 0.04, 1.3, 5, DRAW), SP(-0.3, H + 0.55, 0.84, 0.07, 0.08, 0.06, DRAW, 5, 3), SP(0.3, H + 0.5, 0.84, 0.07, 0.08, 0.06, DRAW, 5, 3),
+  ];
+  // The head. The hair is short: about two or three inches, swept to one side, with a few tousled tufts.
+  const tuft = (x, y, z, tx, tz, r, len, col) => rotX(rotZ(SP(x, y + len * 0.5, z, r, len * 0.5, r * 0.9, col, 5, 3), x, y, tz), y, z, tx);
+  const head = [
+    SP(0, hy, 0.05, 0.84, 0.9, 0.86, TAN, 11, 6), SP(0, hy - 0.46, 0.25, 0.58, 0.52, 0.58, TAN, 9, 4),
+    SP(-0.34, hy - 0.02, 0.72, 0.2, 0.23, 0.13, '#ffffff', 7, 4), SP(0.34, hy - 0.02, 0.72, 0.2, 0.23, 0.13, '#ffffff', 7, 4), SP(-0.34, hy - 0.03, 0.82, 0.12, 0.15, 0.07, '#3a6a8a', 7, 3), SP(0.36, hy - 0.03, 0.82, 0.12, 0.15, 0.07, '#3a6a8a', 7, 3), SP(-0.34, hy - 0.03, 0.88, 0.06, 0.08, 0.04, '#14202a', 5, 3), SP(0.36, hy - 0.03, 0.88, 0.06, 0.08, 0.04, '#14202a', 5, 3),
+    rotZ(SP(-0.36, hy + 0.3, 0.76, 0.3, 0.07, 0.1, BLOND3, 6, 3), -0.36, hy + 0.3, -0.2), rotZ(SP(0.36, hy + 0.33, 0.76, 0.3, 0.07, 0.1, BLOND3, 6, 3), 0.36, hy + 0.33, 0.28),
+    SP(0, hy - 0.16, 0.86, 0.12, 0.15, 0.15, SK2, 6, 4), SP(smirk ? 0.02 : 0.1, hy - 0.5, 0.8, smirk ? 0.32 : 0.26, smirk ? 0.13 : 0.06, 0.1, smirk ? '#7a2a22' : '#b8584a', 7, 4), SP(-0.5, hy - 0.2, 0.68, 0.16, 0.1, 0.08, '#e0907a', 5, 3), SP(0.52, hy - 0.22, 0.68, 0.16, 0.1, 0.08, '#e0907a', 5, 3),
+    SP(-0.84, hy - 0.04, 0, 0.12, 0.26, 0.2, SK2, 5, 4), SP(0.84, hy - 0.04, 0, 0.12, 0.26, 0.2, SK2, 5, 4),
+    // short hair: a snug crown, a swept fringe, short sideburns and a little flick at the nape
+    SP(0, hy + 0.2, -0.1, 0.93, 0.76, 0.9, BLOND, 11, 6), SP(0, hy + 0.46, 0.2, 0.86, 0.42, 0.8, BLOND2, 9, 4),
+    rotZ(SP(0.2, hy + 0.54, 0.62, 0.68, 0.2, 0.4, BLOND, 7, 3), 0.2, hy + 0.54, -0.26), SP(-0.5, hy + 0.46, 0.55, 0.34, 0.17, 0.28, BLOND2, 5, 3), SP(0.64, hy + 0.3, 0.58, 0.28, 0.17, 0.24, BLOND3, 5, 3),
+    SP(-0.8, hy + 0.0, 0.16, 0.1, 0.26, 0.3, BLOND, 5, 3), SP(0.8, hy + 0.0, 0.16, 0.1, 0.26, 0.3, BLOND2, 5, 3), SP(0, hy - 0.1, -0.8, 0.7, 0.2, 0.2, BLOND3, 7, 3),
+    tuft(0, hy + 0.68, -0.1, -0.5, 0.05, 0.22, 0.42, BLOND2), tuft(0.4, hy + 0.6, 0.05, -0.35, -0.4, 0.2, 0.36, BLOND), tuft(-0.4, hy + 0.6, 0.0, -0.4, 0.42, 0.2, 0.38, BLOND2), tuft(0.1, hy + 0.7, 0.4, 0.1, -0.3, 0.2, 0.34, BLOND), tuft(-0.62, hy + 0.3, -0.2, -0.3, 0.65, 0.16, 0.3, BLOND3),
+  ];
+  const arm = (sd) => {
+    const sx = sd * 1.6, sy = H + 1.82, ey = sy - 1.9;
+    return {
+      shoulder: [SP(sx, sy - 0.05, 0, 0.58, 0.55, 0.54, HOOD, 8, 4)],
+      upper: [CF(sx, sy - 1.0, 0, 0.5, 0.5, 0.58, 0.56, 1.0, 8, HOOD), CF(sx, sy - 1.08, 0, 0.54, 0.54, 0.54, 0.54, 0.14, 8, HOOD2), CF(sx, sy - 1.8, 0, 0.37, 0.37, 0.42, 0.42, 0.8, 8, TAN), SP(sx, ey, 0, 0.37, 0.35, 0.37, TAN, 7, 4)],
+      lower: [CF(sx, ey - 1.15, 0, 0.26, 0.26, 0.36, 0.36, 1.2, 8, TAN), CF(sx, ey - 1.18, 0, 0.33, 0.33, 0.33, 0.33, 0.1, 8, sd > 0 ? BRACE : BRACE2), CF(sx, ey - 1.3, 0, 0.32, 0.32, 0.32, 0.32, 0.09, 8, sd > 0 ? BRACE2 : BRACE), SP(sx, ey - 1.52, 0.05, 0.32, 0.4, 0.3, TAN, 7, 4), SP(sx - sd * 0.17, ey - 1.38, 0.28, 0.12, 0.19, 0.12, TAN, 5, 3)],
+    };
+  };
+  const leg = (sd) => {
+    const x = sd * 0.72;
+    return {
+      thigh: [SP(x, H - 0.2, 0, 0.66, 0.6, 0.66, JEAN, 8, 4), CF(x, H - 1.65, 0, 0.62, 0.62, 0.7, 0.7, 1.6, 10, JEAN), CF(x, H - 1.72, 0, 0.67, 0.67, 0.67, 0.67, 0.18, 10, FRAY), SP(x + sd * 0.58, H - 0.85, 0.04, 0.1, 0.36, 0.3, JEAN2, 6, 3), SP(x + sd * 0.62, H - 0.7, 0.06, 0.04, 0.3, 0.26, STITCH, 5, 3), CF(x, KN + 0.05, 0, 0.45, 0.45, 0.56, 0.56, 0.35, 8, TAN), SP(x, KN, 0, 0.44, 0.44, 0.44, TAN, 7, 4)],
+      shin: [CF(x, 1.35, 0, 0.35, 0.35, 0.44, 0.44, 0.7, 8, TAN), CF(x, 1.22, 0, 0.4, 0.4, 0.4, 0.4, 0.28, 8, '#ffffff'),
+        CF(x, 0.4, 0, 0.42, 0.42, 0.46, 0.46, 0.85, 9, CANVAS), CF(x, 1.12, 0, 0.5, 0.5, 0.5, 0.5, 0.12, 9, RUBBER), SP(x, 1.0, 0.0, 0.14, 0.14, 0.04, BLACKSTRIPE, 5, 3),
+        SP(x, 0.42, 0.54, 0.54, 0.38, 1.0, CANVAS, 9, 4), SP(x, 0.36, 1.28, 0.5, 0.3, 0.4, RUBBER, 7, 4), SP(x, 0.42, -0.06, 0.5, 0.4, 0.5, CANVAS2, 7, 4), SP(x, 0.1, 0.38, 0.62, 0.16, 1.32, RUBBER, 9, 3), SP(x, 0.22, 0.38, 0.63, 0.04, 1.3, BLACKSTRIPE, 9, 3),
+        SP(x, 0.72, 0.52, 0.22, 0.12, 0.5, LACE, 5, 3), SP(x, 0.96, 0.38, 0.2, 0.1, 0.1, LACE, 5, 3), SP(x, 0.78, 0.38, 0.2, 0.1, 0.1, LACE, 5, 3)],
+    };
+  };
+  return (TPL[smirk] = { tors, head, arms: [arm(-1), arm(1)], legs: [leg(-1), leg(1)] });
+}
+
+// Miles: a cool, adventurous kid. Articulated (hip, knee, shoulder, elbow) so a run looks like a run.
+// a: { ph: stride phase, sp: 0..1.3 how fast he moves, sprint: 0..1, sit, pedal, reach (hands forward), wave, lean, nolegs, swim, air, crouch, t: time }
 export function boyParts(a = {}) {
-  const t = a.t ?? 0, sp = a.sp ?? 0, spr = a.sprint ?? 0, ph = a.ph ?? 0, sit = a.sit, H = 3.4, ps = [];
+  const t = a.t ?? 0, sp = a.sp ?? 0, spr = a.sprint ?? 0, ph = a.ph ?? 0, sit = a.sit, ps = [];
   const still = sp < 0.08 && !sit && !a.air && !a.swim && !a.crouch;
-  // Where the body is in the stride: a little bounce, a lean into the run, a twist of the shoulders.
-  const bob = still ? Math.sin(t * 2.2) * 0.04 : sit ? 0 : Math.abs(Math.sin(ph)) * (0.1 + 0.28 * sp) - 0.08 * sp, lean = a.lean ?? (a.crouch ? 0.32 : sit ? 0.1 : 0.04 + sp * 0.2 + spr * 0.22), twist = still ? 0 : Math.sin(ph) * 0.14 * Math.min(1, sp);
-  const body = [];
-  const tors = [B(0, H, 0, 2.8, 2.1, 1.5, SHIRT), B(0, H + 0.95, 0, 2.86, 0.38, 1.56, STRIPE), B(0, H - 0.18, 0, 2.7, 0.5, 1.46, SHORTS), B(0, H + 2.05, 0.05, 0.75, 0.4, 0.75, SKIN), B(0, H + 1.9, 0.05, 1.5, 0.2, 1.1, SK2),
-    B(-0.85, H + 0.4, 0.78, 0.32, 1.7, 0.1, STRAP), B(0.85, H + 0.4, 0.78, 0.32, 1.7, 0.1, STRAP),
-    B(0, H + 0.1, -1.3, 2.1, 2.3, 1.1, PACK), B(0, H + 2.2, -1.3, 2.15, 0.4, 1.15, PACKD), B(0, H + 0.2, -1.95, 1.5, 1.0, 0.4, PACKD), B(-1.2, H + 0.2, -1.3, 0.3, 1.0, 0.8, PACKD), C('x', 0, H + 2.7, -1.35, 0.45, 2.3, 8, '#3f9a5a', Math.PI / 8)];
-  // The head: face, ears, hair and a red cap.
-  const lookY = still ? Math.sin(t * 0.7) * 0.5 : 0, hy = H + 3.05;
-  const head = [C('y', 0, hy, 0.05, 0.98, 1.6, 8, SKIN, Math.PI / 8), B(-0.4, hy + 0.05, 0.88, 0.36, 0.32, 0.12, '#ffffff'), B(0.4, hy + 0.05, 0.88, 0.36, 0.32, 0.12, '#ffffff'), B(-0.4, hy + 0.05, 0.95, 0.17, 0.2, 0.1, '#2a2f3d'), B(0.4, hy + 0.05, 0.95, 0.17, 0.2, 0.1, '#2a2f3d'),
-    B(-0.42, hy + 0.4, 0.92, 0.46, 0.1, 0.1, HAIR), B(0.42, hy + 0.4, 0.92, 0.46, 0.1, 0.1, HAIR), B(0, hy - 0.2, 0.98, 0.2, 0.28, 0.2, SK2), B(0, hy - 0.52, 0.92, a.air || spr > 0.4 ? 0.62 : 0.5, a.air || spr > 0.4 ? 0.22 : 0.1, 0.08, '#8a3b2b'), B(-0.4, hy - 0.2, 0.9, 0.2, 0.14, 0.08, '#e89a86'), B(0.4, hy - 0.2, 0.9, 0.2, 0.14, 0.08, '#e89a86'),
-    B(-1.02, hy - 0.05, 0, 0.2, 0.5, 0.36, SK2), B(1.02, hy - 0.05, 0, 0.2, 0.5, 0.36, SK2),
-    B(0, hy - 0.05, -0.9, 1.6, 1.0, 0.5, HAIR), B(-0.95, hy + 0.1, 0.1, 0.16, 0.6, 0.6, HAIR), B(0.95, hy + 0.1, 0.1, 0.16, 0.6, 0.6, HAIR), B(0.3, hy - 0.5, -1.15, 0.5, 0.6, 0.35, HAIR2),
-    C('y', 0, hy + 0.85, 0, 1.08, 0.75, 8, CAP, Math.PI / 8), B(0, hy + 0.55, 1.1, 1.8, 0.2, 1.2, CAPD), C('y', 0, hy + 1.28, 0, 0.22, 0.18, 6, CAPD), B(0, hy + 0.6, -1.02, 1.0, 0.2, 0.18, CAPD)];
-  const headR = head.map(p => rotY(rotX(p, hy, 0, -lean * 0.8 + (a.air ? -0.25 : 0)), 0, 0, lookY));
-  body.push(...tors, ...headR);
-  // Everything above the hips leans, twists and bobs together.
-  const upper = body.map(p => rotY(rotX(p, H, 0, lean), 0, 0, twist));
-  // Arms: shoulder, upper arm (sleeve), elbow, forearm and fist.
-  const arms = [];
+  const bob = still ? Math.sin(t * 2.2) * 0.04 : sit ? 0 : Math.abs(Math.sin(ph)) * (0.1 + 0.28 * sp) - 0.08 * sp, lean = a.lean ?? (a.crouch ? 0.32 : sit ? 0.1 : 0.05 + sp * 0.2 + spr * 0.24), twist = still ? 0 : Math.sin(ph) * 0.15 * Math.min(1, sp);
+  const smirk = !!(a.air || spr > 0.4), T = template(smirk), lookY = still ? Math.sin(t * 0.7) * 0.5 : 0;
+  const k = 0.78, dy = (sit ? 2.6 - H * k : 0) + bob * k - (a.crouch ? 0.45 * k : 0);
+  const body = [['x', H, 0, lean], ['y', 0, 0, twist]];
+  ps.push(...chain(T.tors, body, k, dy), ...chain(T.head, [['x', hy, 0, -lean * 0.8 + (a.air ? -0.25 : 0)], ['y', 0, 0, lookY], ...body], k, dy));
   for (const sd of [-1, 1]) {
-    const phi = ph + (sd > 0 ? 0 : Math.PI), swing = Math.sin(phi);
+    const phi = ph + (sd > 0 ? 0 : Math.PI), swing = Math.sin(phi), A = T.arms[sd > 0 ? 1 : 0], L = T.legs[sd > 0 ? 1 : 0];
+    // arms
     let b1 = still ? Math.sin(t * 2.2 + sd) * 0.06 : swing * (0.35 + 0.95 * sp + 0.3 * spr), b2 = -(0.18 + 0.5 * sp + 0.85 * Math.min(1, sp) * (0.6 + 0.4 * spr));
     if (a.reach) { b1 = -1.1; b2 = a.crouch ? -0.1 : -0.25; } else if (sit) { b1 = -0.9; b2 = -0.5; }
     if (a.air) { b1 = -2.5 + sd * 0.3; b2 = -0.3; }
     if (a.swim) { b1 = -1.6 + Math.sin(ph + (sd > 0 ? 0 : Math.PI)) * 1.5; b2 = -0.5; }
     if (a.wave && sd > 0) { b1 = -2.7; b2 = -0.5 + Math.sin(t * 9) * 0.5; }
-    const sx = sd * 1.78, sy = H + 1.82;
-    const up = [B(sx, sy - 1.3, 0, 0.95, 1.5, 0.95, SHIRT)], low = [B(sx, sy - 2.45, 0, 0.8, 1.2, 0.8, SKIN), B(sx, sy - 2.95, 0.05, 0.9, 0.55, 0.9, SKIN), B(sx, sy - 2.4, 0, 0.84, 0.28, 0.84, '#f4f1e6')];
-    const top = H + 1.82 - 1.3 + 0.0, elbowY = sy - 1.8;
-    arms.push(...up.map(p => rotX(p, sy, 0, b1)), ...low.map(p => rotX(rotX(p, elbowY, 0, b2), sy, 0, b1)));
+    const sy = H + 1.82, ey = sy - 1.9;
+    ps.push(...chain(A.shoulder, body, k, dy), ...chain(A.upper, [['x', sy, 0, b1], ...body], k, dy), ...chain(A.lower, [['x', ey, 0, b2], ['x', sy, 0, b1], ...body], k, dy));
+    // legs
+    if (!a.nolegs && !a.swim) {
+      let a1 = -Math.sin(phi) * (0.2 + 0.85 * Math.min(1.2, sp) + 0.3 * spr), a2 = (0.12 + 0.95 * Math.min(1.2, sp)) * (0.5 - 0.5 * Math.sin(phi + 0.6)) * 1.5;
+      if (still) { a1 = 0; a2 = 0; }
+      if (sit) { a1 = -1.5 + (a.pedal ? Math.sin(phi) * 0.45 : 0); a2 = 1.5 - (a.pedal ? Math.sin(phi) * 0.3 : 0); }
+      if (a.air) { a1 = sd > 0 ? -1.0 : -0.4; a2 = sd > 0 ? 1.3 : 0.6; }
+      if (a.crouch) { a1 = -0.62 - sd * 0.06; a2 = 1.18; }
+      ps.push(...chain(L.thigh, [['x', H, 0, a1]], k, dy), ...chain(L.shin, [['x', KN, 0, a2], ['x', H, 0, a1]], k, dy));
+    }
   }
-  const upperArms = arms.map(p => rotY(rotX(p, H, 0, lean), 0, 0, twist));
-  ps.push(...upper, ...upperArms);
-  // Legs: hip, thigh in shorts, knee, shin, white sock and a red shoe with a pale sole.
-  if (!a.nolegs && !a.swim) for (const sd of [-1, 1]) {
-    const phi = ph + (sd > 0 ? 0 : Math.PI), s = Math.sin(phi), x = sd * 0.82;
-    let a1 = -s * (0.2 + 0.85 * Math.min(1.2, sp) + 0.3 * spr), a2 = (0.12 + 0.95 * Math.min(1.2, sp)) * (0.5 - 0.5 * Math.sin(phi + 0.6)) * 1.5;
-    if (still) { a1 = 0; a2 = 0; }
-    if (sit) { a1 = -1.5 + (a.pedal ? Math.sin(phi) * 0.45 : 0); a2 = 1.5 - (a.pedal ? Math.sin(phi) * 0.3 : 0); }
-    if (a.air) { a1 = sd > 0 ? -1.0 : -0.4; a2 = sd > 0 ? 1.3 : 0.6; }
-    if (a.crouch) { a1 = -0.62 - sd * 0.06; a2 = 1.18; }
-    const thigh = [B(x, H - 1.0, 0, 1.3, 1.0, 1.32, SHORTS), B(x, H - 1.5, 0, 1.12, 0.52, 1.16, SKIN)];
-    const shin = [B(x, 1.2, 0, 1.0, 0.7, 1.05, SKIN), B(x, 0.5, 0, 1.04, 0.72, 1.08, SOCK), B(x, 0.12, 0.3, 1.18, 0.4, 2.0, SHOE2), B(x, 0.0, 0.32, 1.24, 0.14, 2.06, SOLE), B(x, 0.5, 0.95, 0.7, 0.1, 0.7, '#f4f1e6')];
-    ps.push(...thigh.map(p => rotX(p, H, 0, a1)), ...shin.map(p => rotX(rotX(p, 1.9, 0, a2), H, 0, a1)));
-  }
-  // Scale him to about six feet and put him on the ground (seated riders sit with their hips at the seat).
-  const k = 0.83, dy = (sit ? 2.6 - H * k : 0) + bob * k - (a.crouch ? 0.45 * k : 0);
-  return ps.map(p => mapP(p, ([x, y, z]) => [x * k, y * k + dy, z * k]));
+  return ps;
 }
 
 const wheel = (axis, x, y, z, r, len, spin, steer = 0, tire = TIRE) => {

@@ -346,7 +346,12 @@ export function drawLand(c, w, t, ents) {
   const frame = ++w.frame, buckets = new Map(), rad = 1500;
   const ci = STEPS.map(s => Math.floor(cam.x / s)), cj = STEPS.map(s => Math.floor(cam.z / s));
   const level = (x, z) => { for (let k = 0; k < LEVELS; k++) { const s = STEPS[k]; if (x >= (ci[k] - NH) * s && x < (ci[k] + NH) * s && z >= (cj[k] - NH) * s && z < (cj[k] + NH) * s) return k; } return -1; };
-  const put = (o, dist) => { const k = level(o.x, o.z); if (k < 0) return; const s = STEPS[k], key = vkey(k, Math.floor(o.x / s), Math.floor(o.z / s)); let b = buckets.get(key); if (!b) buckets.set(key, b = []); o.d2 = dist * dist; o.dist = dist; b.push(o); };
+  const put = (o, dist) => {
+    // Ground cells nearer the camera are drawn later, so a big thing must be filed under the nearest cell it touches or they paint over it.
+    const r = o.isEnt ? (o.r ?? 6) : (o.cr ?? 0), px = o.x + clamp(cam.x - o.x, -r, r), pz = o.z + clamp(cam.z - o.z, -r, r);
+    const k = level(px, pz); if (k < 0) return;
+    const s = STEPS[k], key = vkey(k, Math.floor(px / s), Math.floor(pz / s)); let b = buckets.get(key); if (!b) buckets.set(key, b = []); o.d2 = dist * dist; o.dist = dist; b.push(o);
+  };
   // Gather scenery in front of the camera.
   const i0 = Math.floor((cam.x - rad) / CELL), i1 = Math.floor((cam.x + rad) / CELL), j0 = Math.floor((cam.z - rad) / CELL), j1 = Math.floor((cam.z + rad) / CELL);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
