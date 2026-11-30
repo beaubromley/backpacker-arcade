@@ -212,8 +212,8 @@ export default {
         let pt = 0, rl = 0;
         if (boat) { const L = P.rad * 1.3, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw), wa = (px, pz) => w.waveAt(px, pz, t);
           pt = Math.atan2(wa(this.x + fx * L, this.z + fz * L) - wa(this.x - fx * L, this.z - fz * L), L * 2) - al * 0.0006;
-          rl = Math.atan2(wa(this.x - rx * L * 0.7, this.z - rz * L * 0.7) - wa(this.x + rx * L * 0.7, this.z + rz * L * 0.7), L * 1.4) - inp.side * clamp(spd / 100, 0, 1) * 0.12; }
-        else if (this.grounded) { const L = P.rad * 1.4, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw); pt = Math.atan2(w.height(this.x + fx * L, this.z + fz * L) - w.height(this.x - fx * L, this.z - fz * L), L * 2); rl = Math.atan2(w.height(this.x - rx * L * 0.7, this.z - rz * L * 0.7) - w.height(this.x + rx * L * 0.7, this.z + rz * L * 0.7), L * 1.4) * 0.8 - (this.mode === 'bike' || this.mode === 'moto' ? inp.side * clamp(spd / 40, 0, 1) * 0.35 : 0); }
+          rl = Math.atan2(wa(this.x + rx * L * 0.7, this.z + rz * L * 0.7) - wa(this.x - rx * L * 0.7, this.z - rz * L * 0.7), L * 1.4) - inp.side * clamp(spd / 100, 0, 1) * 0.12; }
+        else if (this.grounded) { const L = P.rad * 1.4, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw); pt = Math.atan2(w.height(this.x + fx * L, this.z + fz * L) - w.height(this.x - fx * L, this.z - fz * L), L * 2); rl = Math.atan2(w.height(this.x + rx * L * 0.7, this.z + rz * L * 0.7) - w.height(this.x - rx * L * 0.7, this.z - rz * L * 0.7), L * 1.4) * 0.8 - (this.mode === 'bike' || this.mode === 'moto' ? inp.side * clamp(spd / 40, 0, 1) * 0.35 : 0); }
         else { pt = clamp(this.vy * 0.01, -0.5, 0.5); }
         this.pitch += (pt - this.pitch) * Math.min(1, 9 * dt); this.roll += (rl - this.roll) * Math.min(1, 9 * dt);
         // Spray and dust.
@@ -244,7 +244,7 @@ export default {
           this.prop += dt * (20 + along * 0.3);
         } else {
           this.roll += Math.sin(t * 2.7) * 0.6 * this.wx * dt; this.pitch += Math.sin(t * 3.3 + 1) * 0.3 * this.wx * dt;
-          this.yaw += inp.side * P.atk * dt; this.roll += (inp.side * (P.atk > 1 ? 0.85 : 0.45) - this.roll) * Math.min(1, 4.5 * dt);
+          this.yaw += inp.side * P.atk * dt; this.roll += (-inp.side * (P.atk > 1 ? 0.85 : 0.45) - this.roll) * Math.min(1, 4.5 * dt);
           // Just after take-off the plane climbs away by itself; push the stick down to take over sooner.
           let want = inp.fwd * P.pitchMax;
           if (this.assist > 0) { if (inp.fwd < -0.25 || this.y > gy + 150) this.assist = 0; else { want = Math.max(want, 0.26); this.assist -= dt; } }
