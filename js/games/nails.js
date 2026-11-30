@@ -88,6 +88,8 @@ export default {
       // Screen to world and back: the camera is zoomed in on the nail being worked on.
       toW(x, y) { const V = this.view; return [V.x + (x - 180) / V.z, V.y + (y - 250) / V.z]; },
       toS(x, y) { const V = this.view; return [180 + (x - V.x) * V.z, 250 + (y - V.y) * V.z]; },
+      // The NEXT button shows once most of the job is done; you decide when to move on.
+      ready() { const s = steps[this.stepI]; return !this.busy() && ((s === 'shape' && rough[this.cur] < 0.15) || (s === 'color' && cover(this.cur) >= 0.85)); },
       busy() { return this.final || this.finished || this.cur >= FING.length || this.now - this.doneAt < 0.6; },
       place(x, y) { this.pos.x = clamp(x, 0, W); this.pos.y = clamp(y - (this.touch ? 44 : 0), 0, H - 12); },
       hover(x, y) { if (!this.finished) this.place(x, y); },
@@ -111,6 +113,7 @@ export default {
       down(x, y) {
         if (this.busy()) return;
         const s = steps[this.stepI];
+        if (this.ready() && x > 235 && x < 345 && y > 378 && y < 414) { if (s === 'shape') rough[this.cur] = 0; this.sfx('click'); this.advance(); return; }
         if (s === 'color') {
           if (y >= BAR_Y - 52) { const k = Math.floor((x - 6) / 87), col = opts[this.cur][clamp(k, 0, 3)]; this.colorPick = col; this.sfx('click'); return; }
           if (!this.colorPick) { this.say2('Tap a bottle first'); return; }
@@ -142,11 +145,6 @@ export default {
         }
         if (this.lamp.on) return this.releaseLamp();
         if (this.using && steps[this.stepI] === 'color' && !this.dragged) this.say2('Drag to brush the polish on');
-        // Lift your finger once only specks are left and they fill in. Anything bigger has to be brushed.
-        if (this.using && steps[this.stepI] === 'color' && this.colorPick && cover(this.cur) >= 0.95) for (const k of live[this.cur]) if (!cells[this.cur][k]) {
-          const f = FING[this.cur]; cells[this.cur][k] = this.colorPick;
-          strokes[this.cur].push({ x: -f.hw + (k % GX + 0.5) * 2 * f.hw / GX, y: -f.hl + (Math.floor(k / GX) + 0.5) * 2 * f.hl / GY, col: this.colorPick, r: 4 });
-        }
         this.using = false;
       },
       // Let go of the lamp: the green zone is a perfect dry, early leaves it wet, late overheats it.
@@ -180,8 +178,7 @@ export default {
         if (this.lamp.on) { this.lamp.t += dt; if (this.lamp.t >= LAMP_T) this.releaseLamp(); }
         if (!this.final && !this.busy()) {
           const s = steps[this.stepI], i = this.cur;
-          if (s === 'shape' && rough[i] < 0.06) { rough[i] = 0; this.advance(); }
-          else if (s === 'color' && cover(i) >= 0.98) this.advance();
+          if (false) { /* shape and polish end with the NEXT button */ }
           else if (s === 'shine' && shine[i] >= 0.9) this.advance();
         }
         if (!this.final && this.tick % 6 === 0) this.score = this.calc();
@@ -300,6 +297,7 @@ function scene(c, g, level) {
     if (s === 'gems') { words(c, 'Pick a size, drag a gem onto the nail', 180, 442, 12, '#f6dce8'); const ts = 8 + g.gemSize * 1.4; for (let k = 0; k < 3; k++) gem(c, GEMS[(k + g.cur) % 3], 90 + 90 * k, 486, ts, ts, { sides: 6, depth: 0.4 });
       for (const [bx, lab] of [[30, '-'], [330, '+']]) { gem(c, 'rgba(255,255,255,.9)', bx, 486, 20, 20, { sides: 14, depth: 0.2 }); words(c, lab, bx, 494, 24, '#8a2f5a'); } }
     if (s === 'shape') words(c, 'Swipe the file across the tip', 180, 480, 13, '#f6dce8');
+    if (g.ready()) { const a = 0.85 + 0.15 * Math.sin(t * 6); c.globalAlpha = a; poly(c, '#1f7a4a', [[235, 380], [345, 380], [345, 412], [235, 412]]); c.strokeStyle = '#fffaf0'; c.lineWidth = 2.5; c.strokeRect(235, 380, 110, 32); c.globalAlpha = 1; words(c, 'NEXT >', 290, 402, 16, '#ffffff'); }
     // The tool in your hand.
     if (s === 'shape' || s === 'color' || s === 'shine') {
       const { x, y } = g.pos;

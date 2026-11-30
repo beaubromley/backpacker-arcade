@@ -26,6 +26,7 @@ function nailBot(g, lv) {
       else if (s === 'gems') { for (let q = 0; q < g.need; q++) { const x = 180, y = 215 + q * 70; g.down(90, 486); g.pos.x = x; g.pos.y = y; g.move(x, y); g.pos.x = x; g.pos.y = y; g.up(); } }
       else if (s === 'shine') { const cx = cells.reduce((a, p) => a + p[0], 0) / cells.length, cy = cells.reduce((a, p) => a + p[1], 0) / cells.length, [x, y] = g.toS(cx, cy); drag(g, [[x - 30, y], [x + 30, y], [x - 30, y], [x + 30, y], [x - 30, y]]); }
       tick(g, 0.05);
+      if (g.ready() && (s === 'shape' || g.measureNail(n) > 0.97)) { g.down(290, 396); g.up(); }
     }
   }
 }
