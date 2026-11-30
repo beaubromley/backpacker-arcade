@@ -84,7 +84,7 @@ function template(smirk) {
   if (TPL[smirk]) return TPL[smirk];
   const tors = [
     CF(0, H - 0.45, 0, 1.0, 0.64, 1.02, 0.66, 0.62, 10, JEAN),
-    CF(0, H + 0.0, 0, 1.12, 0.72, 1.16, 0.74, 0.34, 10, HOOD2), CF(0, H + 0.3, 0, 1.12, 0.72, 1.44, 0.84, 1.5, 10, HOOD), CF(0, H + 1.7, 0, 1.44, 0.84, 1.22, 0.74, 0.46, 10, HOOD), SP(0, H + 1.98, 0, 1.18, 0.28, 0.68, HOOD, 10, 4),
+    CF(0, H + 0.0, 0, 1.12, 0.72, 1.16, 0.74, 0.34, 10, HOOD2), CF(0, H + 0.3, 0, 1.12, 0.72, 1.34, 0.8, 1.4, 10, HOOD), CF(0, H + 1.7, 0, 1.34, 0.8, 1.04, 0.66, 0.46, 10, HOOD), SP(0, H + 1.98, 0, 1.0, 0.26, 0.6, HOOD, 10, 4), SP(-0.78, H + 1.9, 0, 0.78, 0.3, 0.6, HOOD, 8, 3), SP(0.78, H + 1.9, 0, 0.78, 0.3, 0.6, HOOD, 8, 3),
     SP(0, H + 0.5, 0.78, 0.82, 0.34, 0.14, HOOD2, 8, 3),
     CF(0, H + 2.15, 0.04, 0.38, 0.38, 0.34, 0.34, 0.5, 8, TAN),
     SP(0, H + 2.1, -0.5, 1.0, 0.56, 0.6, HOOD, 10, 5), SP(0, H + 2.12, -0.16, 0.86, 0.32, 0.34, HOODL, 8, 4),
@@ -107,10 +107,10 @@ function template(smirk) {
   // A slightly bigger head reads friendlier and more cartoon than a tiny one.
   const HS = 1.16, nk = hy - 0.8; for (const p of head) p.f = p.f.map(face => face.map(v => [v[0] * HS, nk + (v[1] - nk) * HS, v[2] * HS]));
   const arm = (sd) => {
-    const sx = sd * 1.6, sy = H + 1.82, ey = sy - 1.9;
+    const sx = sd * 1.48, sy = H + 1.7, ey = sy - 1.9;
     return {
-      shoulder: [SP(sx, sy - 0.05, 0, 0.5, 0.48, 0.47, HOOD, 8, 4)],
-      upper: [CF(sx, sy - 1.0, 0, 0.44, 0.44, 0.52, 0.5, 1.0, 8, HOOD), CF(sx, sy - 1.08, 0, 0.54, 0.54, 0.54, 0.54, 0.14, 8, HOOD2), CF(sx, sy - 1.8, 0, 0.37, 0.37, 0.42, 0.42, 0.8, 8, TAN), SP(sx, ey, 0, 0.37, 0.35, 0.37, TAN, 7, 4)],
+      shoulder: [SP(sx, sy - 0.05, 0, 0.46, 0.44, 0.44, HOOD, 8, 4)],
+      upper: [CF(sx, sy - 1.0, 0, 0.42, 0.42, 0.48, 0.46, 1.0, 8, HOOD), CF(sx, sy - 1.08, 0, 0.54, 0.54, 0.54, 0.54, 0.14, 8, HOOD2), CF(sx, sy - 1.8, 0, 0.37, 0.37, 0.42, 0.42, 0.8, 8, TAN), SP(sx, ey, 0, 0.37, 0.35, 0.37, TAN, 7, 4)],
       lower: [CF(sx, ey - 1.15, 0, 0.26, 0.26, 0.36, 0.36, 1.2, 8, TAN), CF(sx, ey - 1.18, 0, 0.33, 0.33, 0.33, 0.33, 0.1, 8, sd > 0 ? BRACE : BRACE2), CF(sx, ey - 1.3, 0, 0.32, 0.32, 0.32, 0.32, 0.09, 8, sd > 0 ? BRACE2 : BRACE), SP(sx, ey - 1.52, 0.05, 0.32, 0.4, 0.3, TAN, 7, 4), SP(sx - sd * 0.17, ey - 1.38, 0.28, 0.12, 0.19, 0.12, TAN, 5, 3)],
     };
   };
@@ -145,7 +145,7 @@ export function boyParts(a = {}) {
     if (a.air) { b1 = -2.5 + sd * 0.3; b2 = -0.3; }
     if (a.swim) { b1 = -1.6 + Math.sin(ph + (sd > 0 ? 0 : Math.PI)) * 1.5; b2 = -0.5; }
     if (a.wave && sd > 0) { b1 = -2.7; b2 = -0.5 + Math.sin(t * 9) * 0.5; }
-    const sy = H + 1.82, ey = sy - 1.9;
+    const sy = H + 1.7, ey = sy - 1.9;
     ps.push(...chain(A.shoulder, body, k, dy), ...chain(A.upper, [['x', sy, 0, b1], ...body], k, dy), ...chain(A.lower, [['x', ey, 0, b2], ['x', sy, 0, b1], ...body], k, dy));
     // legs
     if (!a.nolegs && !a.swim) {
