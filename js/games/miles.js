@@ -420,7 +420,7 @@ function drawMiles(c, g) {
   if (m === 'foot') {
     if (!g.swim) blob(c, g.x, g.y, g.z, 3, g.grounded ? 0.3 : 0.15);
     const sp = clamp(g.speed / 17, 0, 1.25), air2 = !g.grounded && !g.swim;
-    drawParts(c, boyParts({ ph: g.ph, sp, sprint: g.sprintK, air: air2, swim: g.swim, t: g.now, wave: g.speed < 1 && g.now < 5 && !g.swim }), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
+    drawParts(c, boyParts({ ph: g.ph, sp, sprint: g.sprintK, air: air2, swim: g.swim, t: g.now }), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
     if (g.swim && g.speed > 1) { const p = project(g.x, 0.3, g.z); if (p) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(p[0], p[1], 40 * 330 / p[2] * 0.2 + 4, 12 * 330 / p[2] * 0.2 + 1.5, 0, 0, 7); c.stroke(); } }
     return;
   }

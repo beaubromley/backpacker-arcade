@@ -94,9 +94,9 @@ function template(smirk) {
   const tuft = (x, y, z, tx, tz, r, len, col) => rotX(rotZ(SP(x, y + len * 0.5, z, r, len * 0.5, r * 0.9, col, 5, 3), x, y, tz), y, z, tx);
   const head = [
     SP(0, hy, 0.05, 0.84, 0.9, 0.86, TAN, 11, 6), SP(0, hy - 0.46, 0.25, 0.58, 0.52, 0.58, TAN, 9, 4),
-    SP(-0.34, hy - 0.02, 0.72, 0.2, 0.23, 0.13, '#ffffff', 7, 4), SP(0.34, hy - 0.02, 0.72, 0.2, 0.23, 0.13, '#ffffff', 7, 4), SP(-0.34, hy - 0.03, 0.82, 0.12, 0.15, 0.07, '#3a6a8a', 7, 3), SP(0.36, hy - 0.03, 0.82, 0.12, 0.15, 0.07, '#3a6a8a', 7, 3), SP(-0.34, hy - 0.03, 0.88, 0.06, 0.08, 0.04, '#14202a', 5, 3), SP(0.36, hy - 0.03, 0.88, 0.06, 0.08, 0.04, '#14202a', 5, 3),
-    rotZ(SP(-0.36, hy + 0.3, 0.76, 0.3, 0.07, 0.1, BLOND3, 6, 3), -0.36, hy + 0.3, -0.2), rotZ(SP(0.36, hy + 0.33, 0.76, 0.3, 0.07, 0.1, BLOND3, 6, 3), 0.36, hy + 0.33, 0.28),
-    SP(0, hy - 0.16, 0.86, 0.12, 0.15, 0.15, SK2, 6, 4), SP(smirk ? 0.02 : 0.1, hy - 0.5, 0.8, smirk ? 0.32 : 0.26, smirk ? 0.13 : 0.06, 0.1, smirk ? '#7a2a22' : '#b8584a', 7, 4), SP(-0.5, hy - 0.2, 0.68, 0.16, 0.1, 0.08, '#e0907a', 5, 3), SP(0.52, hy - 0.22, 0.68, 0.16, 0.1, 0.08, '#e0907a', 5, 3),
+    SP(-0.3, hy - 0.04, 0.8, 0.18, 0.19, 0.06, '#fbfbf8', 7, 4), SP(-0.3, hy - 0.05, 0.855, 0.11, 0.13, 0.03, '#3a7bb0', 7, 3), SP(-0.3, hy - 0.05, 0.875, 0.06, 0.07, 0.02, '#10151c', 5, 3), SP(-0.27, hy + 0.0, 0.89, 0.022, 0.022, 0.012, '#ffffff', 4, 2), SP(-0.3, hy + 0.1, 0.835, 0.16, 0.035, 0.05, '#a8683f', 6, 3), SP(-0.3, hy + 0.27, 0.8, 0.2, 0.045, 0.07, '#b48a3c', 6, 3), SP(0.3, hy - 0.04, 0.8, 0.18, 0.19, 0.06, '#fbfbf8', 7, 4), SP(0.3, hy - 0.05, 0.855, 0.11, 0.13, 0.03, '#3a7bb0', 7, 3), SP(0.3, hy - 0.05, 0.875, 0.06, 0.07, 0.02, '#10151c', 5, 3), SP(0.32999999999999996, hy + 0.0, 0.89, 0.022, 0.022, 0.012, '#ffffff', 4, 2), SP(0.3, hy + 0.1, 0.835, 0.16, 0.035, 0.05, '#a8683f', 6, 3), SP(0.3, hy + 0.27, 0.8, 0.2, 0.045, 0.07, '#b48a3c', 6, 3),
+
+    SP(0, hy - 0.18, 0.86, 0.09, 0.11, 0.1, SK2, 6, 4), SP(0, hy - 0.52, 0.8, smirk ? 0.3 : 0.22, smirk ? 0.1 : 0.05, 0.09, smirk ? '#6e211c' : '#9a4036', 7, 4), ...(smirk ? [SP(0, hy - 0.47, 0.86, 0.2, 0.03, 0.04, '#ffffff', 6, 3)] : []), SP(-0.5, hy - 0.2, 0.68, 0.16, 0.1, 0.08, '#e0907a', 5, 3), SP(0.52, hy - 0.22, 0.68, 0.16, 0.1, 0.08, '#e0907a', 5, 3),
     SP(-0.84, hy - 0.04, 0, 0.12, 0.26, 0.2, SK2, 5, 4), SP(0.84, hy - 0.04, 0, 0.12, 0.26, 0.2, SK2, 5, 4),
     // short hair: a snug crown, a swept fringe, short sideburns and a little flick at the nape
     SP(0, hy + 0.2, -0.1, 0.93, 0.76, 0.9, BLOND, 11, 6), SP(0, hy + 0.46, 0.2, 0.86, 0.42, 0.8, BLOND2, 9, 4),
@@ -104,11 +104,13 @@ function template(smirk) {
     SP(-0.8, hy + 0.0, 0.16, 0.1, 0.26, 0.3, BLOND, 5, 3), SP(0.8, hy + 0.0, 0.16, 0.1, 0.26, 0.3, BLOND2, 5, 3), SP(0, hy - 0.1, -0.8, 0.7, 0.2, 0.2, BLOND3, 7, 3),
     tuft(0, hy + 0.68, -0.1, -0.5, 0.05, 0.22, 0.42, BLOND2), tuft(0.4, hy + 0.6, 0.05, -0.35, -0.4, 0.2, 0.36, BLOND), tuft(-0.4, hy + 0.6, 0.0, -0.4, 0.42, 0.2, 0.38, BLOND2), tuft(0.1, hy + 0.7, 0.4, 0.1, -0.3, 0.2, 0.34, BLOND), tuft(-0.62, hy + 0.3, -0.2, -0.3, 0.65, 0.16, 0.3, BLOND3),
   ];
+  // A slightly bigger head reads friendlier and more cartoon than a tiny one.
+  const HS = 1.16, nk = hy - 0.8; for (const p of head) p.f = p.f.map(face => face.map(v => [v[0] * HS, nk + (v[1] - nk) * HS, v[2] * HS]));
   const arm = (sd) => {
     const sx = sd * 1.6, sy = H + 1.82, ey = sy - 1.9;
     return {
-      shoulder: [SP(sx, sy - 0.05, 0, 0.58, 0.55, 0.54, HOOD, 8, 4)],
-      upper: [CF(sx, sy - 1.0, 0, 0.5, 0.5, 0.58, 0.56, 1.0, 8, HOOD), CF(sx, sy - 1.08, 0, 0.54, 0.54, 0.54, 0.54, 0.14, 8, HOOD2), CF(sx, sy - 1.8, 0, 0.37, 0.37, 0.42, 0.42, 0.8, 8, TAN), SP(sx, ey, 0, 0.37, 0.35, 0.37, TAN, 7, 4)],
+      shoulder: [SP(sx, sy - 0.05, 0, 0.5, 0.48, 0.47, HOOD, 8, 4)],
+      upper: [CF(sx, sy - 1.0, 0, 0.44, 0.44, 0.52, 0.5, 1.0, 8, HOOD), CF(sx, sy - 1.08, 0, 0.54, 0.54, 0.54, 0.54, 0.14, 8, HOOD2), CF(sx, sy - 1.8, 0, 0.37, 0.37, 0.42, 0.42, 0.8, 8, TAN), SP(sx, ey, 0, 0.37, 0.35, 0.37, TAN, 7, 4)],
       lower: [CF(sx, ey - 1.15, 0, 0.26, 0.26, 0.36, 0.36, 1.2, 8, TAN), CF(sx, ey - 1.18, 0, 0.33, 0.33, 0.33, 0.33, 0.1, 8, sd > 0 ? BRACE : BRACE2), CF(sx, ey - 1.3, 0, 0.32, 0.32, 0.32, 0.32, 0.09, 8, sd > 0 ? BRACE2 : BRACE), SP(sx, ey - 1.52, 0.05, 0.32, 0.4, 0.3, TAN, 7, 4), SP(sx - sd * 0.17, ey - 1.38, 0.28, 0.12, 0.19, 0.12, TAN, 5, 3)],
     };
   };
@@ -130,7 +132,7 @@ function template(smirk) {
 export function boyParts(a = {}) {
   const t = a.t ?? 0, sp = a.sp ?? 0, spr = a.sprint ?? 0, ph = a.ph ?? 0, sit = a.sit, ps = [];
   const still = sp < 0.08 && !sit && !a.air && !a.swim && !a.crouch;
-  const bob = still ? Math.sin(t * 2.2) * 0.04 : sit ? 0 : Math.abs(Math.sin(ph)) * (0.1 + 0.28 * sp) - 0.08 * sp, lean = a.lean ?? (a.crouch ? 0.32 : sit ? 0.1 : 0.05 + sp * 0.2 + spr * 0.24), twist = still ? 0 : Math.sin(ph) * 0.15 * Math.min(1, sp);
+  const bob = still ? Math.sin(t * 2.2) * 0.04 : sit ? 0 : Math.abs(Math.sin(ph)) * (0.1 + 0.28 * sp) - 0.08 * sp, lean = a.lean ?? (a.crouch ? 0.32 : sit ? 0.1 : (still ? 0 : 0.05 + sp * 0.2 + spr * 0.24)), twist = still ? 0 : Math.sin(ph) * 0.15 * Math.min(1, sp);
   const smirk = !!(a.air || spr > 0.4), T = template(smirk), lookY = still ? Math.sin(t * 0.7) * 0.5 : 0;
   const k = 0.78, dy = (sit ? 2.6 - H * k : 0) + bob * k - (a.crouch ? 0.45 * k : 0);
   const body = [['x', H, 0, lean], ['y', 0, 0, twist]];
