@@ -1,0 +1,397 @@
+// Miles: a boy named Miles, an endless world, and nowhere he has to be. Start at home on foot, find a bike, a jeep, a boat or a plane,
+// and see how far you can go. The score is how far you have travelled: feet for the first mile, then miles. There is no clock.
+import { shade, poly, words } from '../lowpoly.js';
+import { W, H, base, clamp } from '../kit.js';
+import { cam, setCam, project, hex, mix } from '../mini3d.js';
+import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC } from '../miles-world.js';
+import { boyParts, vehicleParts, drawParts } from '../miles-models.js';
+
+const STICK = 46, TAU = Math.PI * 2;
+const wrapA = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
+const ACT = { get x() { return W - 54; }, get y() { return H - 96; }, r: 38 };
+const END = { x: 10, y: 92, w: 96, h: 26 };
+// Every vehicle is a row here: how it drives, how the camera sits behind it, what it costs to keep at home. To add a vehicle, add a row,
+// a model in miles-models.js, and a line in the spawn table in miles-world.js.
+const VEH = {
+  skate: { name: 'Skateboard', kind: 'ground', maxS: 36, acc: 22, brk: 45, turn: 3.2, grip: 7, rad: 1.8, cam: [24, 9], climb: 0.6, wheel: 0.6, home: 12, desc: 'Small, quick to turn, and fun.' },
+  scooter: { name: 'Scooter', kind: 'ground', maxS: 42, acc: 26, brk: 55, turn: 3.0, grip: 8, rad: 2, cam: [26, 9], climb: 0.65, wheel: 0.8, home: 15, desc: 'Kick off and glide.' },
+  bike: { name: 'Bike', kind: 'ground', maxS: 58, acc: 34, brk: 70, turn: 2.6, grip: 9, rad: 2.6, cam: [30, 11], climb: 0.8, wheel: 1.7, home: 25, desc: 'Pedal anywhere.' },
+  moto: { name: 'Motorbike', kind: 'ground', maxS: 150, acc: 62, brk: 100, turn: 2.8, grip: 7, rad: 2.8, cam: [34, 12], climb: 0.9, wheel: 1.9, home: 70, desc: 'Quick and nimble.' },
+  sedan: { name: 'Car', kind: 'ground', maxS: 150, acc: 55, brk: 105, turn: 2.0, grip: 4.6, rad: 6, cam: [46, 17], climb: 0.8, wheel: 1.6, home: 55, desc: 'A regular family car.' },
+  sports: { name: 'Sports car', kind: 'ground', maxS: 195, acc: 85, brk: 130, turn: 2.1, grip: 5.6, rad: 6, cam: [48, 16], climb: 0.65, wheel: 1.55, home: 140, desc: 'The fastest thing on the ground.' },
+  van: { name: 'Van', kind: 'ground', maxS: 115, acc: 38, brk: 90, turn: 1.6, grip: 4.2, rad: 7, cam: [50, 20], climb: 0.75, wheel: 1.7, home: 55, desc: 'Roomy and steady.' },
+  pickup: { name: 'Pickup truck', kind: 'ground', maxS: 130, acc: 52, brk: 105, turn: 1.85, grip: 4.4, rad: 7, cam: [48, 18], climb: 1.0, wheel: 2.0, home: 65, desc: 'Tough on rough ground.' },
+  jeep: { name: 'Jeep', kind: 'ground', maxS: 135, acc: 58, brk: 115, turn: 2.0, grip: 4.6, rad: 6, cam: [44, 16], climb: 0.9, wheel: 1.95, home: 60, desc: 'Goes almost anywhere.' },
+  monster: { name: 'Monster truck', kind: 'ground', maxS: 110, acc: 50, brk: 90, turn: 1.7, grip: 3.8, rad: 9, cam: [66, 26], climb: 1.8, wheel: 4.4, crush: true, home: 120, desc: 'Climbs steep hills and flattens bushes, rocks and cacti.' },
+  tractor: { name: 'Tractor', kind: 'ground', maxS: 46, acc: 22, brk: 60, turn: 1.6, grip: 6, rad: 6, cam: [42, 16], climb: 1.3, wheel: 3.0, home: 30, desc: 'Slow, steady and silly.' },
+  bus: { name: 'School bus', kind: 'ground', maxS: 95, acc: 28, brk: 70, turn: 1.15, grip: 4, rad: 9, cam: [66, 24], climb: 0.6, wheel: 1.9, home: 80, desc: 'A very long vehicle.' },
+  snow: { name: 'Snowmobile', kind: 'ground', maxS: 150, acc: 62, brk: 75, turn: 1.9, grip: 2.2, rad: 4.4, cam: [38, 14], climb: 0.9, wheel: 2, home: 75, desc: 'Flies over snow.' },
+  boat: { name: 'Boat', kind: 'water', maxS: 100, acc: 42, brk: 55, turn: 1.55, grip: 1.5, rad: 5.5, cam: [48, 17], climb: 0, wheel: 2, home: 85, desc: 'A speedboat for the pond.' },
+  jetski: { name: 'Jet ski', kind: 'water', maxS: 135, acc: 72, brk: 55, turn: 2.3, grip: 1.8, rad: 3.6, cam: [34, 13], climb: 0, wheel: 2, home: 95, desc: 'Fast and splashy.' },
+  plane: { name: 'Small plane', kind: 'air', maxS: 175, acc: 40, brk: 60, turn: 0.9, grip: 8, rad: 7, cam: [76, 24], climb: 0.7, wheel: 1, cruise: 230, rot: 96, stall: 88, atk: 1.15, pitchMax: 0.75, home: 150, desc: 'A runway and a plane, ready for take-off.' },
+  biplane: { name: 'Biplane', kind: 'air', maxS: 120, acc: 38, brk: 55, turn: 1.1, grip: 8, rad: 6.5, cam: [66, 22], climb: 0.7, wheel: 0.9, cruise: 170, rot: 68, stall: 62, atk: 1.5, pitchMax: 0.85, home: 170, desc: 'Slow, nimble and fun to loop around in.' },
+  airliner: { name: 'Airliner', kind: 'air', maxS: 230, acc: 34, brk: 70, turn: 0.55, grip: 8, rad: 26, cam: [150, 38], climb: 0.5, wheel: 1.5, cruise: 330, rot: 150, stall: 125, atk: 0.62, pitchMax: 0.5, home: 320, desc: 'A big jet. It needs the whole runway.' },
+};
+const air = m => VEH[m]?.kind === 'air', water = m => VEH[m]?.kind === 'water';
+const HOME_AIR = { plane: [180, -460], biplane: [240, -460], airliner: [210, -300] };
+const DUST = { tundra: '#f2f7fa', desert: '#e6d3a0', beach: '#efe2b8', savanna: '#cdb27a', mountains: '#a8a49c' };
+const fmt = ft => ft < 5280 ? `${Math.round(ft).toLocaleString('en-US')} ft` : `${(ft / 5280).toFixed(2)} mi`;
+const SKY = { night: [hex('#070b24'), hex('#17224f')], twi: [hex('#3a4f92'), hex('#f4a56c')], day: [hex('#3f8fe0'), hex('#bfe3f7')] };
+const TINT = { desert: '#ecd6a4', beach: '#cfe6ee', tundra: '#e9f1f6', jungle: '#bfe3cc', ocean: '#bfe1ee', lake: '#c4e3ee', savanna: '#ecdca8', mountains: '#d3dde8' };
+const hash = (a, b) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+export default {
+  id: 'miles', title: 'Miles', tag: 'Explore', color: '#3f9a5a', deep: true, wide: true, tapKey: false, previewSeed: 7, previewTime: 0.12,
+  blurb: 'Miles has nowhere to be. Run, skate, bike, drive, boat, jet ski and fly across an endless world of deserts, forests, jungles and snow, and see how far you get.',
+  how: 'Drag anywhere like a joystick to move. On anything with wheels, skis or a hull, drag up to go and down to brake, sideways to steer. In a plane, drag up to speed up, then keep dragging up to climb. Tap the round button to get on or off a vehicle (or to jump). Hold END TRIP when you are done. The score is how far you travelled.',
+  keys: 'Arrow keys or WASD to move. Space, Enter or F to get on and off (or jump).',
+  levels: [
+    { name: 'Home Sweet Home', start: { t: 0.5, w: 0.5 }, seed: 3, stars: [5280, 21120, 52800] },
+    { name: 'Desert Cabin', start: { t: 0.93, w: 0.1 }, seed: 8, stars: [5280, 21120, 52800] },
+    { name: 'Snowed In', start: { t: 0.08, w: 0.5 }, seed: 14, stars: [5280, 21120, 52800] },
+  ],
+  upgrades: [
+    { id: 'shoes', name: 'Running shoes', desc: 'Miles runs faster on foot.', max: 4, cost: l => [20, 40, 70, 110][l] },
+    ...Object.entries(VEH).map(([id, P]) => ({ id, name: `${P.name} at ${P.kind === 'water' ? 'the pond' : P.kind === 'air' ? 'the runway' : 'home'}`, desc: P.desc, max: 1, cost: () => P.home })),
+  ],
+  make(level, rand, up = {}) {
+    const has = k => Object.keys(VEH).some(t => VEH[t].kind === k && up[t]);
+    const w = createWorld(level.seed, level.start, { runway: has('air'), hangar: has('air'), dock: has('water') });
+    const shoes = up.shoes ?? 0, runMax = 24 * (1 + 0.09 * shoes);
+    const gnd = (x, z) => Math.max(w.height(x, z), -0.8);
+    const mkVeh = (id, type, x, z, yaw, color) => ({ id, type, x, z, yaw, color, y: VEH[type].kind === 'water' ? 0 : gnd(x, z), pitch: 0, roll: 0, spin: 0 });
+    const veh = [];
+    // Starter finds a few hundred feet from home, and whatever has been unlocked waits at home.
+    veh.push(mkVeh('s1', 'bike', 150, 300, 0.7, '#2f7fd6'), mkVeh('s2', 'jeep', -190, -430, 2.2, '#d0432b'));
+    let gi = 0, wi = 0;
+    for (const type of Object.keys(VEH)) {
+      if (!up[type]) continue; const P = VEH[type], col = ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0'][(gi + wi) % 5];
+      if (P.kind === 'ground') { const a = 0.35 + gi++ * 0.55; veh.push(mkVeh('u_' + type, type, Math.cos(a) * 66, Math.sin(a) * 66, Math.PI / 2 - a, col)); }
+      else if (P.kind === 'water') { const th = 0.2 + wi++ * 1.3; veh.push(mkVeh('u_' + type, type, w.POND.x + Math.cos(th) * 54, w.POND.z + Math.sin(th) * 54, th + Math.PI / 2, col)); }
+      else veh.push(mkVeh('u_' + type, type, HOME_AIR[type][0], HOME_AIR[type][1], 0, col));
+    }
+    const g = base({
+      level, w, veh, gen: new Set(), taken: new Set(), parts: [],
+      mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
+      stick: null, actId: null, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
+      pendB: null, pendAt: 0, announced: null, seen: 0, tick: 0, fogTint: hex('#bfe3f7'), snowAmt: 0, shakeAt: -9, thudAt: -9, swim: false, final: false,
+      hud() { return this.mode === 'foot' ? 'On foot' : VEH[this.mode].name; },
+      lock() { if (!this.final) this.final = true; this.score = Math.floor(this.dist); },
+      summary() { return `${fmt(this.dist)} travelled · ${this.vis.size} biome${this.vis.size === 1 ? '' : 's'} · ${this.found.size} discover${this.found.size === 1 ? 'y' : 'ies'} · ${this.usedV.size} vehicle type${this.usedV.size === 1 ? '' : 's'} · farthest from home ${fmt(this.far)}`; },
+      toast(text, color = '#ffffff') { this.banner = { text, color }; this.bannerAt = this.now; },
+      near() { // the vehicle Miles could get on
+        if (this.mode !== 'foot') return null;
+        let best = null, bd = 1e9; for (const v of this.veh) { const d = Math.hypot(v.x - this.x, v.z - this.z); if (d < VEH[v.type].rad + 22 && d < bd && Math.abs(v.y - this.y) < 14) { bd = d; best = v; } }
+        return best;
+      },
+      inputs() {
+        const k = this.keys; let side = 0, fwd = 0;
+        if (this.stick) { side = clamp((this.stick.x - this.stick.x0) / STICK, -1, 1); fwd = clamp((this.stick.y0 - this.stick.y) / STICK, -1, 1); if (Math.abs(side) < 0.08) side = 0; if (Math.abs(fwd) < 0.08) fwd = 0; }
+        if (k.has('ArrowLeft') || k.has('KeyA')) side -= 1; if (k.has('ArrowRight') || k.has('KeyD')) side += 1; if (k.has('ArrowUp') || k.has('KeyW')) fwd += 1; if (k.has('ArrowDown') || k.has('KeyS')) fwd -= 1;
+        return { side: clamp(side, -1, 1), fwd: clamp(fwd, -1, 1) };
+      },
+      down(x, y, id) {
+        if (Math.hypot(x - ACT.x, y - ACT.y) < ACT.r + 14) { this.actId = id; this.act(); return; }
+        if (x >= END.x - 6 && x <= END.x + END.w + 6 && y >= END.y - 6 && y <= END.y + END.h + 6) { this.endId = id; this.endAt = this.now; return; }
+        if (!this.stick) this.stick = { id, x0: x, y0: y, x, y };
+      },
+      move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
+      up(x, y, from, id) { if (this.actId === id) this.actId = null; if (this.endId === id) { this.endId = null; this.ending = 0; } if (this.stick && this.stick.id === id) this.stick = null; },
+      key(code, on) { if (on && (code === 'Space' || code === 'Enter' || code === 'KeyF')) this.act(); },
+      // The round button: get on a vehicle that is close, get off the one you are riding, or jump.
+      act() {
+        if (this.final) return;
+        if (this.mode === 'foot') {
+          const v = this.near();
+          if (v) {
+            this.veh.splice(this.veh.indexOf(v), 1); this.cur = v; this.mode = v.type; this.x = v.x; this.z = v.z; this.yaw = v.yaw; this.vx = this.vz = 0; this.along = 0; this.vy = 0; this.grounded = true; this.onGround = true;
+            this.y = v.y; this.spin = 0; this.sfx('click'); this.usedV.add(v.type); this.toast(`${VEH[v.type].name}! ${air(v.type) ? 'Drag up to speed up, then pull back to climb' : 'Drag up to go'}`, '#ffe9a0');
+          } else if (this.grounded && !this.swim) { this.vy = 24; this.grounded = false; this.sfx('click'); }
+          return;
+        }
+        const P = VEH[this.mode], sp = Math.hypot(this.vx, this.vz);
+        if (air(this.mode) && !this.onGround) { this.hintNow('Land first to get out'); return; }
+        if (sp > 34) { this.hintNow('Slow down to get out'); return; }
+        const v = this.cur, a = this.yaw + Math.PI / 2;
+        v.x = this.x; v.z = this.z; v.yaw = this.yaw; v.y = this.y; v.pitch = this.pitch; v.roll = this.roll; this.veh.push(v);
+        this.cur = null; this.mode = 'foot'; this.x += Math.sin(a) * (P.rad + 4); this.z += Math.cos(a) * (P.rad + 4); this.vx = this.vz = 0; this.along = 0; this.y = gnd(this.x, this.z) + 0.4; this.grounded = false; this.vy = 0; this.pitch = this.roll = 0; this.sfx('click');
+      },
+      hintNow(t) { this.hint = t; this.hintAt = this.now; },
+      // ---- Moving.
+      solids: [],
+      bump(vol, spd) { if (this.now - this.thudAt > 0.35 && spd > 14) { this.thudAt = this.now; this.sfx('thud'); if (spd > 40) this.fx.shake(this.now, Math.min(7, spd / 14)); } },
+      collide(rad, top, hard) {
+        for (const o of w.solidsNear(this.x, this.z, rad + 70, this.solids)) {
+          if (this.y > o.y + o.ch + 2) continue;
+          if (VEH[this.mode]?.crush && (o.t === 'bush' || o.t === 'rock' || o.t === 'cactus' || o.t === 'dead' || o.t === 'mailbox' || o.t === 'tent') && Math.hypot(this.x - o.x, this.z - o.z) < o.cr + rad) { if (!o.crushed) { o.crushed = true; o.sol = []; o.cr = 0; this.puff(o.x, o.y + 1, o.z, 5, '#8a7a5a', 7); this.sfx('thud'); } continue; }
+          const dx = this.x - o.x, dz = this.z - o.z, d = Math.hypot(dx, dz) || 0.01, min = o.cr + rad;
+          if (d < min) { const k = (min - d) / d; this.x += dx * k; this.z += dz * k; const nx = dx / d, nz = dz / d, vn = this.vx * nx + this.vz * nz; if (vn < 0) { this.bump(1, -vn); this.vx -= nx * vn * 1.3; this.vz -= nz * vn * 1.3; const f = hard ? 0.55 : 0.8; this.vx *= f; this.vz *= f; } }
+        }
+      },
+      puff(x, y, z, n, col, up = 6) { for (let i = 0; i < n && this.parts.length < 90; i++) this.parts.push({ x: x + (rand() - 0.5) * 3, y, z: z + (rand() - 0.5) * 3, vx: (rand() - 0.5) * 8, vy: up * (0.4 + rand()), vz: (rand() - 0.5) * 8, t: this.now, life: 0.7 + rand() * 0.6, s: 2.5 + rand() * 3, col }); },
+      groundMult(mode, h) {
+        const b = this.curB, snowy = b === 'tundra' || h > 650, wet = h < -0.2;
+        if (water(mode)) return 1;
+        if (wet) return 0.5;
+        if (mode === 'snow') return snowy ? 1 : 0.55;
+        if (mode === 'jeep') return snowy ? 0.8 : b === 'desert' || b === 'beach' ? 0.85 : b === 'mountains' ? 0.7 : 1;
+        if (mode === 'bike') return snowy ? 0.6 : b === 'desert' || b === 'beach' ? 0.62 : b === 'mountains' ? 0.5 : b === 'jungle' ? 0.8 : 1;
+        return 1;
+      },
+      footStep(dt, t, inp) {
+        const f = [Math.sin(this.camYaw), Math.cos(this.camYaw)], r = [Math.cos(this.camYaw), -Math.sin(this.camYaw)];
+        const wx = f[0] * inp.fwd + r[0] * inp.side, wz = f[1] * inp.fwd + r[1] * inp.side, m = Math.min(1, Math.hypot(wx, wz));
+        const h0 = w.height(this.x, this.z); this.swim = h0 < -1.4;
+        let target = runMax * Math.min(1, m * 1.12);
+        if (this.swim) target = Math.min(target, 9);
+        let dirx = 0, dirz = 0; if (m > 0.02) { dirx = wx / Math.hypot(wx, wz); dirz = wz / Math.hypot(wx, wz); }
+        const up = m > 0.02 ? (w.height(this.x + dirx * 4, this.z + dirz * 4) - h0) / 4 : 0;
+        target *= clamp(1 - Math.max(0, up) * 0.7, 0.2, 1.1);
+        const k = Math.min(1, 9 * dt); this.vx += (dirx * target - this.vx) * k; this.vz += (dirz * target - this.vz) * k;
+        if (m > 0.1) this.yaw += wrapA(Math.atan2(wx, wz) - this.yaw) * Math.min(1, 13 * dt);
+        let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
+        const sp = Math.hypot(this.vx, this.vz);
+        if (this.grounded && sp > 0.5 && (w.height(nx, nz) - this.y) / (sp * dt) > 1.15 && w.height(nx, nz) > this.y + 1.5) { nx = this.x; nz = this.z; this.vx *= 0.3; this.vz *= 0.3; }
+        this.x = nx; this.z = nz; this.collide(1.6, 6, false);
+        const gy = this.swim ? -2.4 + Math.sin(t * 2.4) * 0.35 : Math.max(w.height(this.x, this.z), -0.8);
+        if (!this.grounded) { this.vy -= 72 * dt; this.y += this.vy * dt; if (this.y <= gy && this.vy <= 0) { this.y = gy; this.vy = 0; this.grounded = true; } }
+        else { const dy = gy - this.y; if (dy < -2.2 && !this.swim) { this.grounded = false; this.vy = 0; } else this.y += clamp(dy, -60 * dt, 60 * dt) * (dy > 0 ? 1 : 1); if (this.swim) this.y = gy; }
+        this.speed = sp; this.ph += sp * dt * 0.62;
+        if (this.swim && sp > 1 && Math.floor(t * 8) !== Math.floor((t - dt) * 8)) this.puff(this.x, 0, this.z, 1, '#ffffff', 2);
+        else if (this.grounded && sp > 14 && Math.floor(t * 10) !== Math.floor((t - dt) * 10)) this.puff(this.x - Math.sin(this.yaw) * 1.5, this.y + 0.3, this.z - Math.cos(this.yaw) * 1.5, 1, DUST[this.curB] ?? '#a89878', 2);
+        this.pitch += (0 - this.pitch) * Math.min(1, 8 * dt); this.roll = 0;
+      },
+      driveStep(dt, t, inp) {
+        const P = VEH[this.mode], boat = P.kind === 'water';
+        let fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+        const h0 = w.height(this.x, this.z), surf = this.groundMult(this.mode, h0), top = P.maxS * surf;
+        let along0 = this.vx * fx + this.vz * fz; const sp = Math.abs(along0);
+        // Steering: sharper when slow, never when stopped.
+        const steer = inp.side * P.turn * clamp(sp / 11, 0, 1) / (1 + sp / P.maxS * 0.9);
+        if (this.grounded || boat) this.yaw += steer * (along0 < -1 ? -1 : 1) * dt;
+        fx = Math.sin(this.yaw); fz = Math.cos(this.yaw);
+        along0 = this.vx * fx + this.vz * fz;
+        let slx = this.vx - fx * along0, slz = this.vz - fz * along0, along = along0;
+        const thr = Math.max(0, inp.fwd), brk = Math.max(0, -inp.fwd);
+        if (this.grounded || boat) {
+          if (thr > 0.05) { if (along < -1) along += P.brk * dt; else along += P.acc * thr * dt * (1 - Math.min(1, along / top)); }
+          else if (brk > 0.05) { if (along > 1) along = Math.max(0, along - P.brk * brk * dt); else along = Math.max(-top * 0.3, along - P.acc * 0.6 * brk * dt); }
+          else { const d = (7 + Math.abs(along) * 0.035) * dt; along = Math.abs(along) < d ? 0 : along - Math.sign(along) * d; }
+          if (along > top) along += (top - along) * Math.min(1, 1.6 * dt);
+          if (!boat) { const sl = (w.height(this.x + fx * 4, this.z + fz * 4) - w.height(this.x - fx * 4, this.z - fz * 4)) / 8; along -= clamp(sl, -0.8, 0.8) * 36 * dt; }
+          const gp = P.grip * (brk > 0.3 && Math.abs(inp.side) > 0.3 ? 0.3 : 1), keep = Math.max(0, 1 - gp * dt); slx *= keep; slz *= keep;
+        }
+        this.vx = fx * along + slx; this.vz = fz * along + slz;
+        let nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
+        const hn = w.height(nx, nz), spd = Math.hypot(this.vx, this.vz);
+        let blocked = false;
+        if (boat) blocked = hn > -1.1; else if (hn < -2.6) blocked = true; else if (this.grounded && spd > 1 && (hn - this.y) / (spd * dt) > P.climb * 1.6 && hn > this.y + 1.2) blocked = true;
+        if (blocked) {
+          const okX = boat ? w.height(nx, this.z) <= -1.1 : w.height(nx, this.z) >= -2.6 && (w.height(nx, this.z) - this.y) < 1.2, okZ = boat ? w.height(this.x, nz) <= -1.1 : w.height(this.x, nz) >= -2.6 && (w.height(this.x, nz) - this.y) < 1.2;
+          if (okX) { nz = this.z; this.vz *= -0.2; } else if (okZ) { nx = this.x; this.vx *= -0.2; } else { this.bump(1, spd); this.vx *= -0.2; this.vz *= -0.2; nx = this.x; nz = this.z; }
+        }
+        this.x = nx; this.z = nz; this.collide(P.rad, 8, true);
+        const gy = boat ? Math.sin(t * 2.1 + this.x * 0.05) * 0.35 : Math.max(w.height(this.x, this.z), -0.8);
+        if (boat) { this.y = gy; this.grounded = true; }
+        else if (this.grounded) { const vyG = (gy - this.y) / dt; if (vyG < -52) { this.grounded = false; this.vy = Math.max(0, this.vyLast ?? 0); } else { this.y = gy; this.vyLast = clamp(vyG * 1.1, 0, 60); } }
+        if (!this.grounded && !boat) { this.vy -= 62 * dt; this.y += this.vy * dt; if (this.y <= gy && this.vy < 0) { if (this.vy < -26) { this.bump(1, -this.vy); this.puff(this.x, gy + 0.5, this.z, 8, DUST[this.curB] ?? '#a89878', 8); } this.y = gy; this.vy = 0; this.grounded = true; } }
+        const al = this.vx * fx + this.vz * fz; this.speed = spd; this.spin += al * dt / P.wheel; this.steerVis += (inp.side * 0.7 - this.steerVis) * Math.min(1, 9 * dt); if (this.mode === 'bike' || this.mode === 'scooter' || this.mode === 'skate') this.ph += Math.max(0, al) * dt * 0.5;
+        // Lean with the ground (or the waves).
+        let pt = 0, rl = 0;
+        if (boat) { pt = Math.sin(t * 2.3) * 0.025 - al * 0.0006; rl = Math.sin(t * 1.7 + 1) * 0.03 - inp.side * clamp(spd / 100, 0, 1) * 0.12; }
+        else if (this.grounded) { const L = P.rad * 1.4, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw); pt = Math.atan2(w.height(this.x + fx * L, this.z + fz * L) - w.height(this.x - fx * L, this.z - fz * L), L * 2); rl = Math.atan2(w.height(this.x - rx * L * 0.7, this.z - rz * L * 0.7) - w.height(this.x + rx * L * 0.7, this.z + rz * L * 0.7), L * 1.4) * 0.8 - (this.mode === 'bike' || this.mode === 'moto' ? inp.side * clamp(spd / 40, 0, 1) * 0.35 : 0); }
+        else { pt = clamp(this.vy * 0.01, -0.5, 0.5); }
+        this.pitch += (pt - this.pitch) * Math.min(1, 9 * dt); this.roll += (rl - this.roll) * Math.min(1, 9 * dt);
+        // Spray and dust.
+        if (spd > 22 && this.grounded && Math.floor(t * 18) !== Math.floor((t - dt) * 18)) {
+          if (boat) this.puff(this.x - fx * 8, 0.2, this.z - fz * 8, 2, '#ffffff', 3);
+          else if ((this.mode !== 'bike' && this.mode !== 'skate' && this.mode !== 'scooter') || spd > 40) this.puff(this.x - fx * 6, this.y + 0.4, this.z - fz * 6, 1, DUST[this.curB] ?? '#a89878', 3);
+        }
+      },
+      planeStep(dt, t, inp) {
+        const P = VEH[this.mode], cruise = P.cruise, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+        const gy = Math.max(w.height(this.x, this.z), 0), onWater = w.height(this.x, this.z) < 0;
+        if (this.onGround) {
+          const sp = Math.hypot(this.vx, this.vz); let along = this.vx * fx + this.vz * fz;
+          const thr = Math.max(0, inp.fwd), brk = Math.max(0, -inp.fwd);
+          this.yaw += inp.side * P.turn * clamp(sp / 18, 0, 1) / (1 + sp / 170) * (along < -1 ? -1 : 1) * dt;
+          const nfx = Math.sin(this.yaw), nfz = Math.cos(this.yaw); along = this.vx * nfx + this.vz * nfz;
+          const sl0x = this.vx - nfx * along, sl0z = this.vz - nfz * along;
+          if (thr > 0.05) along += P.acc * thr * dt * (1 - clamp(along / (P.rot * 2), 0, 1)); else if (brk > 0.05) along = Math.max(along > 0 ? 0 : -15, along - 60 * brk * dt); else along = Math.max(0, along - (onWater ? 22 : 7) * dt);
+          if (onWater) along -= along * 0.5 * dt;
+          const slx = sl0x * Math.max(0, 1 - 7 * dt), slz = sl0z * Math.max(0, 1 - 7 * dt);
+          this.vx = nfx * along + slx; this.vz = nfz * along + slz;
+          this.x += this.vx * dt; this.z += this.vz * dt; this.collide(P.rad, 8, true);
+          const ny = Math.max(w.height(this.x, this.z), 0);
+          this.y += clamp(ny - this.y, -90 * dt, 90 * dt); this.speed = sp;
+          const L = 7; this.pitch += (clamp(Math.atan2(w.height(this.x + nfx * L, this.z + nfz * L) - w.height(this.x - nfx * L, this.z - nfz * L), L * 2), -0.3, 0.3) - this.pitch) * Math.min(1, 6 * dt); this.roll += (0 - this.roll) * Math.min(1, 6 * dt);
+          this.spin += along * dt / 1.0;
+          if (inp.fwd > 0.4 && along > P.rot * (onWater ? 1.15 : 1)) { this.onGround = false; this.along = along; this.pitch = 0.12; this.sfx('click'); this.toast('Take-off!', '#ffe9a0'); }
+          this.prop += dt * (20 + along * 0.3);
+        } else {
+          this.yaw += inp.side * P.atk * dt; this.roll += (inp.side * (P.atk > 1 ? 0.85 : 0.45) - this.roll) * Math.min(1, 4.5 * dt);
+          this.pitch += (inp.fwd * P.pitchMax - this.pitch) * Math.min(1, (P.atk > 1 ? 3.4 : 1.8) * dt);
+          let sp = this.along; const stall = sp < P.stall;
+          if (stall) this.pitch -= (P.stall - sp) * 0.012 * dt * 60 * 0.05;
+          const target = cruise - (this.pitch > 0 ? this.pitch * cruise * 0.35 : this.pitch * cruise * 0.56);
+          sp += (target - sp) * Math.min(1, 1.1 * dt); this.along = sp = clamp(sp, P.stall * 0.8, cruise * 1.8);
+          const cp = Math.cos(this.pitch); this.x += Math.sin(this.yaw) * cp * sp * dt; this.z += Math.cos(this.yaw) * cp * sp * dt; this.y += Math.sin(this.pitch) * sp * dt;
+          this.vx = Math.sin(this.yaw) * cp * sp; this.vz = Math.cos(this.yaw) * cp * sp; this.speed = sp;
+          if (this.y > 3600) { this.y = 3600; this.pitch = Math.min(this.pitch, 0); }
+          const g2 = Math.max(w.height(this.x, this.z), 0);
+          for (const o of w.solidsNear(this.x, this.z, 40 + P.rad, this.solids)) { if (this.y < o.y + o.ch + 3 && Math.hypot(this.x - o.x, this.z - o.z) < o.cr + P.rad * 0.7) { this.y = o.y + o.ch + 5; this.pitch = Math.max(this.pitch, 0.25); this.bump(1, 60); } }
+          if (this.y <= g2 + 2) {
+            const sink = -Math.sin(this.pitch) * sp;
+            if (sink < 30 + P.rad && this.pitch > -0.3 && Math.abs(this.roll) < 0.5) { this.onGround = true; this.y = g2; this.pitch = 0; this.roll = 0; this.toast('Touchdown!', '#ffe9a0'); this.sfx('ding'); }
+            else { this.y = g2 + 6; this.pitch = Math.max(this.pitch, 0.3); this.along *= 0.7; this.bump(1, 60); this.hintNow('Pull up! Come in gently'); }
+          }
+          this.prop += dt * 70; this.spin += sp * dt;
+        }
+      },
+      // ---- The world around Miles.
+      watch(dt, t) {
+        this.tick++;
+        const d = Math.hypot(this.x - this.lx, this.z - this.lz); if (d < 600) this.dist += d; this.lx = this.x; this.lz = this.z;
+        this.far = Math.max(this.far, Math.hypot(this.x, this.z)); this.score = Math.floor(this.dist);
+        this.tod += dt / 720;
+        if (this.tick % 15 === 0) {
+          const h = w.height(this.x, this.z), b = w.biomeAt(this.x, this.z, h); this.curB = b;
+          if (b !== this.announced) { if (b !== this.pendB) { this.pendB = b; this.pendAt = t; } else if (t - this.pendAt > 1.1) { this.announced = b; if (!this.vis.has(b)) { this.vis.add(b); if (this.vis.size > 1) this.toast(`Entering: ${BIOME_NAME[b]}`, '#ffffff'); } else if (this.seen++ > 0) this.toast(BIOME_NAME[b], '#ffffff'); } } else this.pendB = null;
+          for (const l of w.landmarksNear(this.x, this.z, 260)) if (!l.found && Math.hypot(l.x - this.x, l.z - this.z) < 120) { l.found = true; this.found.add(l.key); this.toast(`Discovered ${LM_NAME[l.type]}!`, '#ffe9a0'); this.sfx('ding'); }
+          // Vehicles lying around in new places.
+          const I0 = Math.floor((this.x - 1700) / VC), I1 = Math.floor((this.x + 1700) / VC), J0 = Math.floor((this.z - 1700) / VC), J1 = Math.floor((this.z + 1700) / VC);
+          for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const key = I * 7919 + J; if (this.gen.has(key)) continue; this.gen.add(key); for (const s of w.spawnsIn(I, J)) if (!this.taken.has(s.id)) { this.taken.add(s.id); this.veh.push({ ...s, y: VEH[s.type].kind === 'water' ? 0 : gnd(s.x, s.z), pitch: 0, roll: 0, spin: 0 }); } }
+        }
+        this.snowAmt += ((this.curB === 'tundra' || this.y > 700 && this.curB === 'mountains' ? 1 : 0) - this.snowAmt) * Math.min(1, dt * 0.6);
+        if (this.endId !== null) { this.ending = clamp((t - this.endAt) / 1.1, 0, 1); if (this.ending >= 1) { this.endId = null; this.ending = 0; this.lock(); this.end(true); this.outro = 0.9; this.toast(`${fmt(this.dist)}!`, '#ffe9a0'); } }
+        for (const p of this.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= 10 * dt; }
+        this.parts = this.parts.filter(p => t - p.t < p.life);
+      },
+      camera(dt, snap = false) {
+        const m = this.mode, P = VEH[m] ?? { cam: [26, 10] }, plane = air(m) && !this.onGround, spd = Math.hypot(this.vx, this.vz);
+        let tgt = this.yaw;
+        if (m === 'foot') { const inp = this.inp ?? { fwd: 0 }; const rate = Math.abs(inp.fwd) > 0.3 && inp.fwd > 0 ? 1.8 : 0.5; this.camYaw += wrapA(tgt - this.camYaw) * Math.min(1, (snap ? 9 : rate) * dt * (this.now < 3.5 ? 1.6 : 1)); }
+        else { if (spd > 6 && !plane) { const vh = Math.atan2(this.vx, this.vz); if (Math.abs(wrapA(vh - this.yaw)) < 1.2) tgt = this.yaw + wrapA(vh - this.yaw) * 0.5; } this.camYaw += wrapA(tgt - this.camYaw) * Math.min(1, (plane ? 3.2 : 4.2) * dt); }
+        const K = m === 'foot' ? 1 : 0.72, dd = (P.cam[0] + clamp(spd * (plane ? 0.06 : 0.1), 0, 22)) * K, hh = P.cam[1] * K + (plane ? this.pitch * 16 : 0);
+        this.camD += (dd - this.camD) * Math.min(1, 3 * dt);
+        const cx = this.x - Math.sin(this.camYaw) * this.camD, cz = this.z - Math.cos(this.camYaw) * this.camD;
+        let cy = this.y + hh + (m === 'foot' ? 0 : 0); const floor = Math.max(w.height(cx, cz), 0) + 5; if (cy < floor) cy = floor;
+        this.cy = this.cy === undefined || snap ? cy : this.cy + (cy - this.cy) * Math.min(1, 7 * dt);
+        const look = this.y + (m === 'foot' ? 4 : plane ? 6 : 5), pitch = -Math.atan2(this.cy - look, this.camD) * (plane ? 0.8 : 1);
+        setCam(cx, Math.max(this.cy, floor), cz, this.camYaw, pitch);
+        cam.far = 4600; cam.near = 900;
+      },
+      update(dt, t) {
+        if (this.final) return;
+        const inp = this.inputs(); this.inp = inp;
+        if (this.mode === 'foot') this.footStep(dt, t, inp); else if (air(this.mode)) this.planeStep(dt, t, inp); else this.driveStep(dt, t, inp);
+        this.watch(dt, t); this.camera(dt);
+      },
+      draw(c) { scene(c, this); },
+    });
+    g.camera(0.016, true);
+    return g;
+  },
+};
+
+// ---------------------------------------------------------------- Drawing.
+function skyState(tod) {
+  const e = -Math.cos(tod * TAU), t1 = sm(-0.25, 0.05, e), t2 = sm(0.05, 0.4, e);
+  const top = mix(mix(SKY.night[0], SKY.twi[0], t1), SKY.day[0], t2), hor = mix(mix(SKY.night[1], SKY.twi[1], t1), SKY.day[1], t2);
+  return { e, top, hor, dark: (1 - (0.3 + 0.7 * sm(-0.2, 0.25, e))) * 0.62, stars: sm(-0.05, -0.35, e) };
+}
+const rgb = (a, k = 1) => `rgb(${Math.min(255, a[0] * k) | 0},${Math.min(255, a[1] * k) | 0},${Math.min(255, a[2] * k) | 0})`;
+function horizonY() { return 232 + 330 * Math.tan(cam.pitch); }
+
+function scene(c, g) {
+  const sk = skyState(g.tod), w = g.w, t = g.now;
+  const tint = hex(TINT[g.curB] ?? '#bfe3f7'); for (let k = 0; k < 3; k++) g.fogTint[k] += (tint[k] - g.fogTint[k]) * 0.01;
+  const hor = mix(sk.hor, [g.fogTint[0] * (0.3 + 0.7 * (1 - sk.dark / 0.62)), g.fogTint[1] * (0.3 + 0.7 * (1 - sk.dark / 0.62)), g.fogTint[2] * (0.3 + 0.7 * (1 - sk.dark / 0.62))], sk.e > 0.1 ? 0.28 : 0);
+  cam.fog = hor.map(v => v | 0);
+  const hy = clamp(horizonY(), -200, 700);
+  const grad = c.createLinearGradient(0, 0, 0, Math.max(40, hy)); grad.addColorStop(0, rgb(sk.top)); grad.addColorStop(1, rgb(hor)); c.fillStyle = grad; c.fillRect(0, 0, W, H);
+  c.fillStyle = rgb(hor, 0.96); c.fillRect(0, Math.max(0, hy), W, H);
+  // Stars, the sun and the moon.
+  if (sk.stars > 0.02) { c.fillStyle = '#ffffff'; for (let i = 0; i < 70; i++) { const a = hash(i, 5) * TAU, el = 0.15 + hash(i, 9) * 0.85, p = project(cam.x + Math.sin(a) * 4000, cam.y + el * 4000, cam.z + Math.cos(a) * 4000); if (p) { c.globalAlpha = sk.stars * (0.4 + 0.6 * hash(i, 3)); c.fillRect(p[0], p[1], 1.6, 1.6); } } c.globalAlpha = 1; }
+  const sunDir = e => [Math.sin(0.9) * Math.cos(e), Math.sin(e), Math.cos(0.9) * Math.cos(e)], ang = Math.asin(clamp(sk.e, -1, 1)) * (g.tod < 0.5 ? 1 : 1);
+  for (const [dir, col, r, glow] of [[sunDir(ang), '#fff3c4', 22, 'rgba(255,230,160,'], [sunDir(-ang), '#e8eefc', 15, 'rgba(200,220,255,']]) {
+    if (dir[1] < -0.08) continue; const p = project(cam.x + dir[0] * 4200, cam.y + dir[1] * 4200, cam.z + dir[2] * 4200); if (!p) continue;
+    const gr = c.createRadialGradient(p[0], p[1], 2, p[0], p[1], r * 4); gr.addColorStop(0, glow + '0.55)'); gr.addColorStop(1, glow + '0)'); c.fillStyle = gr; c.fillRect(p[0] - r * 4, p[1] - r * 4, r * 8, r * 8);
+    c.fillStyle = col; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill();
+  }
+  // Far ridges and clouds.
+  for (let layer = 0; layer < 2; layer++) {
+    const col = mix(hor, [70, 90, 120], layer ? 0.32 : 0.18).map(v => v * (1 - sk.dark * 0.7)); c.fillStyle = rgb(col); c.beginPath(); c.moveTo(0, hy + 2);
+    for (let x = 0; x <= W; x += 14) { const a = cam.yaw + Math.atan((x - W / 2) / 330), n = Math.sin(a * 5.3 + layer * 2 + w.seed) * 0.5 + Math.sin(a * 11.7 + layer) * 0.3 + Math.sin(a * 23 + w.seed) * 0.15; c.lineTo(x, hy - (22 + layer * 10) - n * (16 + layer * 12) * (g.curB === 'mountains' ? 2 : 1)); }
+    c.lineTo(W, hy + 2); c.closePath(); c.fill();
+  }
+  const cs = 1100, ci = Math.floor(cam.x / cs), cj = Math.floor(cam.z / cs);
+  for (let i = ci - 4; i <= ci + 4; i++) for (let j = cj - 4; j <= cj + 4; j++) {
+    if (hash(i, j) > 0.55) continue; const cx = (i + hash(j, i)) * cs + t * 8, cz = (j + hash(i + 9, j)) * cs, p = project(cx, 900 + hash(i, j + 3) * 500, cz); if (!p || p[2] > 5200) continue;
+    const s = 5200 / p[2] * 0.5, a = c.globalAlpha; c.globalAlpha = 0.9 * (1 - sk.dark); const cl = (px, py, k) => poly(c, rgb([255, 255, 255], 1 - sk.dark * 0.8), [[px - 34 * k, py + 8 * k], [px - 22 * k, py - 5 * k], [px - 6 * k, py - 3 * k], [px + 4 * k, py - 15 * k], [px + 20 * k, py - 4 * k], [px + 36 * k, py + 8 * k]]); cl(p[0], p[1], s * 1.5); c.globalAlpha = a;
+  }
+  // The land, with Miles, the vehicles and the things you can get on standing in it.
+  const ents = [];
+  for (const v of g.veh) {
+    if (Math.hypot(v.x - cam.x, v.z - cam.z) > 1500) continue;
+    ents.push({ x: v.x, z: v.z, draw(cc) { drawVehicle(cc, g, v); } });
+  }
+  ents.push({ x: g.x, z: g.z, draw(cc) { drawMiles(cc, g); } });
+  drawLand(c, w, t, ents);
+  // Dust, spray and splashes.
+  for (const p of g.parts) { const q = project(p.x, p.y, p.z); if (!q || q[2] > 600) continue; const u = (t - p.t) / p.life; c.globalAlpha = 0.55 * (1 - u); c.fillStyle = p.col; c.beginPath(); c.arc(q[0], q[1], Math.max(0.6, p.s * 330 / q[2] * (0.5 + u)), 0, 7); c.fill(); } c.globalAlpha = 1;
+  // Night.
+  if (sk.dark > 0.01) { c.fillStyle = `rgba(6,10,40,${sk.dark})`; c.fillRect(0, 0, W, H); }
+  if (g.snowAmt > 0.03) { c.fillStyle = '#ffffff'; for (let i = 0; i < 110; i++) { const x = ((hash(i, 1) * W + Math.sin(t * 0.8 + i) * 18 + t * 12) % W + W) % W, y = ((hash(i, 2) * H + t * (60 + hash(i, 3) * 60)) % H + H) % H; c.globalAlpha = g.snowAmt * 0.85; c.fillRect(x, y, 2, 2); } c.globalAlpha = 1; }
+  hud(c, g);
+}
+
+function blob(c, x, y, z, rx, a = 0.28) { const p = project(x, y + 0.2, z); if (!p) return; c.fillStyle = `rgba(20,16,10,${a})`; c.beginPath(); c.ellipse(p[0], p[1], Math.max(1, rx * 330 / p[2]), Math.max(0.6, rx * 330 / p[2] * 0.3), 0, 0, 7); c.fill(); }
+function drawVehicle(c, g, v) {
+  const P = VEH[v.type], bob = P.kind === 'water' ? Math.sin(g.now * 2 + v.x * 0.05) * 0.3 : 0;
+  if (P.kind !== 'water') blob(c, v.x, v.y, v.z, P.rad * 1.4, 0.25);
+  drawParts(c, vehicleParts(v.type, { color: v.color, spin: v.spin, t: g.now }), { x: v.x, y: v.y + bob, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll });
+}
+function drawMiles(c, g) {
+  const m = g.mode;
+  if (m === 'foot') {
+    if (!g.swim) blob(c, g.x, g.y, g.z, 3, g.grounded ? 0.3 : 0.15);
+    const sp = Math.min(1, g.speed / 20);
+    drawParts(c, boyParts({ ph: g.ph, sp, wave: g.speed < 1 && g.now < 4 }), { x: g.x, y: g.y - (g.swim ? 1.8 : 0), z: g.z, yaw: g.yaw, pitch: g.grounded ? 0 : -0.1 });
+    if (g.swim && g.speed > 1) { const p = project(g.x, 0.3, g.z); if (p) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(p[0], p[1], 40 * 330 / p[2] * 0.2 + 4, 12 * 330 / p[2] * 0.2 + 1.5, 0, 0, 7); c.stroke(); } }
+    return;
+  }
+  const P = VEH[m], v = g.cur;
+  if (!water(m) && (!air(m) || g.onGround || g.y < w_ground(g) + 80)) blob(c, g.x, air(m) && !g.onGround ? w_ground(g) : g.y, g.z, P.rad * 1.4, 0.25);
+  drawParts(c, vehicleParts(m, { color: v.color, spin: g.spin, steer: g.steerVis, ph: g.ph, prop: g.prop, rider: true }), { x: g.x, y: g.y + (m === 'boat' ? 0 : 0), z: g.z, yaw: g.yaw, pitch: g.pitch, roll: g.roll });
+}
+const w_ground = g => Math.max(g.w.height(g.x, g.z), 0);
+
+function hud(c, g) {
+  const t = g.now, ft = g.dist, soft = 'rgba(20,24,40,.55)';
+  // Distance, the big number.
+  c.textAlign = 'left'; c.font = '800 28px "Avenir Next", system-ui, sans-serif'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(20,24,40,.7)'; c.lineWidth = 5; c.strokeText(fmt(ft), 14, 36); c.fillStyle = '#fffaf0'; c.fillText(fmt(ft), 14, 36);
+  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${BIOME_NAME[g.curB]}  ·  ${Math.round(g.speed * 0.682)} mph`; c.strokeText(sub, 15, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15, 56);
+  if (ft < 5280) { c.fillStyle = soft; c.fillRect(14, 64, 110, 6); c.fillStyle = '#ffd45c'; c.fillRect(14, 64, 110 * clamp(ft / 5280, 0, 1), 6); c.font = '700 10px "Avenir Next", system-ui, sans-serif'; c.fillStyle = '#fffaf0'; c.fillText('to the first mile', 14, 82); }
+  // The way home.
+  const hx = -g.x, hz = -g.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz) - cam.yaw, cx = W - 38, cy = 48;
+  c.fillStyle = soft; c.beginPath(); c.arc(cx, cy, 25, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.stroke();
+  poly(c, '#ffd45c', [[cx + Math.sin(a) * 19, cy - Math.cos(a) * 19], [cx + Math.sin(a + 2.5) * 11, cy - Math.cos(a + 2.5) * 11], [cx + Math.sin(a + Math.PI) * 4, cy - Math.cos(a + Math.PI) * 4], [cx + Math.sin(a - 2.5) * 11, cy - Math.cos(a - 2.5) * 11]]);
+  words(c, `home ${fmt(hd)}`, cx, cy + 40, 10, '#fffaf0', 'rgba(20,24,40,.7)');
+  // End trip: hold to finish.
+  c.fillStyle = soft; c.fillRect(END.x, END.y, END.w, END.h); c.fillStyle = '#e0604c'; c.fillRect(END.x, END.y, END.w * g.ending, END.h); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5; c.strokeRect(END.x, END.y, END.w, END.h); words(c, g.ending > 0 ? 'KEEP HOLDING' : 'HOLD: END TRIP', END.x + END.w / 2, END.y + 17, 10, '#fffaf0');
+  // The round button.
+  const near = g.near(), foot = g.mode === 'foot', can = foot || (!air(g.mode) || g.onGround);
+  const label = foot ? (near ? 'GET ON' : 'JUMP') : can ? 'GET OFF' : 'LAND';
+  c.fillStyle = g.actId !== null ? 'rgba(255,212,92,.95)' : near ? 'rgba(255,212,92,.85)' : 'rgba(29,36,51,.6)'; c.beginPath(); c.arc(ACT.x, ACT.y, ACT.r, 0, 7); c.fill(); c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,250,240,.9)'; c.stroke();
+  words(c, label, ACT.x, ACT.y + 5, 14, g.actId !== null || near ? '#2a1a14' : '#fffaf0');
+  // A marker over the nearest vehicle.
+  if (foot) { let best = null, bd = 160; for (const v of g.veh) { const d = Math.hypot(v.x - g.x, v.z - g.z); if (d < bd) { bd = d; best = v; } } if (best) { const p = project(best.x, best.y + 11 + Math.sin(t * 4) * 1, best.z); if (p) { const k = clamp(1 - bd / 170, 0.3, 1); c.globalAlpha = k; poly(c, '#ffd45c', [[p[0] - 8, p[1] - 12], [p[0] + 8, p[1] - 12], [p[0], p[1]]]); words(c, VEH[best.type].name + (bd < 30 ? ': tap GET ON' : ''), p[0], p[1] - 18, 12, '#fffaf0', 'rgba(20,24,40,.75)'); c.globalAlpha = 1; } } }
+  // The stick.
+  if (g.stick) { const s = g.stick, k = Math.hypot(s.x - s.x0, s.y - s.y0), m = k > STICK ? STICK / k : 1; c.globalAlpha = 0.4; c.fillStyle = '#ffffff'; c.beginPath(); c.arc(s.x0, s.y0, STICK, 0, 7); c.fill(); c.globalAlpha = 0.9; c.fillStyle = '#1f5f9e'; c.beginPath(); c.arc(s.x0 + (s.x - s.x0) * m, s.y0 + (s.y - s.y0) * m, 19, 0, 7); c.fill(); c.globalAlpha = 1; }
+  // Messages.
+  if (g.banner && t - g.bannerAt < 2.6) { const u = t - g.bannerAt; c.globalAlpha = clamp(Math.min(u * 4, (2.6 - u) * 2.5), 0, 1); words(c, g.banner.text, W / 2, 112 - Math.min(1, u * 3) * 6, 21, g.banner.color, 'rgba(20,24,40,.8)'); c.globalAlpha = 1; }
+  else if (t - g.hintAt < 1.8) { c.globalAlpha = clamp((1.8 - (t - g.hintAt)) * 2, 0, 1); words(c, g.hint, W / 2, 150, 17, '#ffd45c', 'rgba(20,24,40,.8)'); c.globalAlpha = 1; }
+  else if (t < 9 && !g.stick) { c.globalAlpha = clamp(9 - t, 0, 1); words(c, 'Drag anywhere to walk. Find a vehicle and tap GET ON.', W / 2, H - 150, 15, '#fffaf0', 'rgba(20,24,40,.8)'); c.globalAlpha = 1; }
+  g.fx.draw(c, t);
+}

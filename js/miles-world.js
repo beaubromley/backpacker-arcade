@@ -1,0 +1,381 @@
+// Miles: an endless, procedural world. Everything is a pure function of a seed and a position, so the land is never stored:
+// it is generated around you as you travel. Terrain is drawn as a "clipmap" (fine cells near you, coarse cells far away), and
+// scenery (trees, rocks, buildings) is grown per 48 foot cell and cached. One world unit is one foot.
+import { cam, toView, fillView, fogged, hex, mix, drawSolid, solid, box, cyl, strut, project, NEAR } from './mini3d.js';
+
+export const SEA = 0, CELL = 48, VC = 700;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const ih = (i, j, s) => { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+const sstep = t => t * t * (3 - 2 * t);
+const vn = (x, z, s) => { const i = Math.floor(x), j = Math.floor(z), u = sstep(x - i), v = sstep(z - j), a = ih(i, j, s), b = ih(i + 1, j, s), c = ih(i, j + 1, s), d = ih(i + 1, j + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+const fbm = (x, z, s, o = 3) => { let sum = 0, amp = 0.5, f = 1, n = 0; for (let k = 0; k < o; k++) { sum += amp * vn(x * f, z * f, s + k * 31); n += amp; amp *= 0.5; f *= 2.07; } return sum / n; };
+
+export const BIOME_NAME = { ocean: 'Ocean', lake: 'Lake', beach: 'Beach', meadow: 'Meadow', plains: 'Plains', forest: 'Forest', jungle: 'Jungle', savanna: 'Savanna', desert: 'Desert', tundra: 'Tundra', mountains: 'Mountains' };
+
+// Ground colours by temperature (rows: cold, mild, hot) and moisture (columns: dry, middling, wet).
+const GCOL = [
+  [hex('#dde7ee'), hex('#f2f7fa'), hex('#cfdde6')],
+  [hex('#bdb46c'), hex('#7ab650'), hex('#3a8548')],
+  [hex('#e6c880'), hex('#cdb55c'), hex('#2f9a45')],
+];
+const SAND = hex('#ead9a6'), ROCK = hex('#8f8b86'), REDROCK = hex('#b98c64'), SNOW = hex('#f6fafc');
+const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+// What grows where: [type, chance per attempt]. Four attempts are made in every cell.
+const GROW = {
+  forest: [['pine', 0.26], ['oak', 0.26], ['bush', 0.1], ['rock', 0.03], ['flower', 0.04]],
+  jungle: [['jtree', 0.34], ['palm', 0.12], ['bush', 0.2], ['rock', 0.02]],
+  meadow: [['oak', 0.04], ['flower', 0.3], ['bush', 0.05], ['tuft', 0.22], ['rock', 0.02]],
+  plains: [['tuft', 0.34], ['oak', 0.012], ['rock', 0.03], ['flower', 0.08]],
+  savanna: [['acacia', 0.05], ['tuft', 0.34], ['rock', 0.04], ['bush', 0.04]],
+  desert: [['cactus', 0.08], ['rock', 0.09], ['dead', 0.012]],
+  tundra: [['spine', 0.2], ['rock', 0.07], ['bush', 0.03]],
+  beach: [['palm', 0.07], ['rock', 0.04]],
+  mountains: [['rock', 0.1], ['pine', 0.05]],
+};
+const LM_FOR = { meadow: ['farm', 'windmill', 'tent'], plains: ['farm', 'windmill', 'tent'], forest: ['tent', 'tower'], jungle: ['hut', 'ruin'], desert: ['pyramid', 'ruin'], tundra: ['igloo', 'tower'], savanna: ['hut', 'tower'], beach: ['lighthouse'], mountains: ['tower'] };
+export const LM_NAME = { farm: 'a farm', windmill: 'a windmill', tent: 'a campsite', tower: 'a lookout tower', hut: 'a village hut', ruin: 'ancient ruins', pyramid: 'a pyramid', igloo: 'an igloo', lighthouse: 'a lighthouse', cabin: 'home' };
+const LM = 640;
+
+export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
+  const S = seed * 131 + 17;
+  const home = { x: 0, z: 0 }, POND = { x: -250, z: 130, r: 95 }, RUN = { x: 210, z0: -520, z1: 520, w: 40 };
+  const homeB = (x, z) => sm(480, 1250, Math.hypot(x - home.x, z - home.z));
+  const clim = (x, z) => {
+    let t = fbm(x / 8200 + 3.1, z / 8200 - 1.7, S + 2, 2), w = fbm(x / 6600 - 5.3, z / 6600 + 2.2, S + 3, 2);
+    t = clamp((t - 0.5) * 2.7 + 0.5, 0, 1); w = clamp((w - 0.5) * 2.7 + 0.5, 0, 1);
+    const hb = homeB(x, z); return [start.t + (t - start.t) * hb, start.w + (w - start.w) * hb];
+  };
+  const height = (x, z) => {
+    const hb = homeB(x, z);
+    const ec = fbm(x / 7000, z / 7000, S + 1, 3);
+    let h = (ec - 0.41) * 560;
+    const hills = fbm(x / 800, z / 800, S + 5, 3) - 0.5;
+    h += hills * 110 * (0.35 + Math.max(0, ec - 0.3));
+    const m = fbm(x / 4600 + 9, z / 4600, S + 4, 2), mt = sm(0.56, 0.72, m);
+    if (mt > 0) { const rg = 1 - Math.abs(2 * fbm(x / 1700, z / 1700, S + 6, 3) - 1); h += mt * (rg * rg * 1000 + 160); }
+    const [t, wt] = clim(x, z), wd = sm(0.7, 0.88, t) * (1 - sm(0.22, 0.4, wt));
+    if (wd > 0.01) h += wd * 26 * (0.5 + 0.5 * Math.sin((x * 0.8 + z * 0.35) / 85 + 6 * fbm(x / 400, z / 400, S + 9, 2)));
+    const flat = 4 + hills * 14; h = flat + (h - flat) * hb;
+    const pd = Math.hypot(x - POND.x, z - POND.z) / POND.r; if (pd < 1.25) h += (-14 - h) * (1 - sm(0.7, 1.25, pd));
+    if (opts.runway) { const q = (1 - sm(RUN.w, RUN.w + 70, Math.abs(x - RUN.x))) * (1 - sm(RUN.z1, RUN.z1 + 80, Math.abs(z))); h += (6 - h) * q; }
+    return h;
+  };
+  const slopeAt = (x, z) => { const e = 6; return Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e); };
+  const biomeAt = (x, z, h = height(x, z)) => {
+    if (h < -0.5) return h < -26 ? 'ocean' : 'lake';
+    const [t, w] = clim(x, z);
+    if (h > 330) return 'mountains';
+    if (h < 5.2) return 'beach';
+    if (t < 0.3) return 'tundra';
+    if (t > 0.68 && w > 0.55) return 'jungle';
+    if (t > 0.62) return w > 0.3 ? 'savanna' : 'desert';
+    if (w > 0.58) return 'forest';
+    return w > 0.38 ? 'meadow' : 'plains';
+  };
+  const groundColor = (x, z, h, slope) => {
+    const [t, w] = clim(x, z), tt = clamp(sm(0.22, 0.42, t) + sm(0.56, 0.74, t), 0, 1.999), ti = Math.floor(tt), tf = tt - ti, ww = clamp(sm(0.12, 0.36, w) + sm(0.46, 0.7, w), 0, 1.999), wi = Math.floor(ww), wf = ww - wi;
+    const row = (r) => mixc(GCOL[r][wi], GCOL[r][wi + 1], wf);
+    let col = mixc(row(ti), row(ti + 1), tf);
+    if (h < 6) col = mixc(col, mixc(SAND, hex('#f4ecd0'), t < 0.3 ? 0.6 : 0), sm(6, 1.5, h));
+    const rock = t > 0.66 ? REDROCK : ROCK;
+    col = mixc(col, rock, Math.max(sm(0.6, 1.0, slope), sm(250, 420, h) * 0.85));
+    const line = 600 + t * 520;
+    col = mixc(col, SNOW, sm(line - 80, line + 140, h) * (1 - sm(1.1, 1.7, slope) * 0.55));
+    const n = 0.9 + 0.2 * vn(x / 70, z / 70, S + 11) + 0.06 * (ih(Math.floor(x / 12), Math.floor(z / 12), S + 12) - 0.5);
+    return [col[0] * n, col[1] * n, col[2] * n];
+  };
+
+  // ---- Landmarks: a few special places, at most one in every 640 foot square.
+  const lmCache = new Map();
+  const landmarkIn = (I, J) => {
+    const key = I * 7919 + J; if (lmCache.has(key)) return lmCache.get(key);
+    let out = null;
+    const r = k => ih(I, J, S + 900 + k * 17);
+    if (r(0) < 0.4) {
+      const x = I * LM + 90 + r(1) * (LM - 180), z = J * LM + 90 + r(2) * (LM - 180);
+      if (Math.hypot(x, z) > 220) {
+        const h = height(x, z), b = biomeAt(x, z, h);
+        if (h > 4 && LM_FOR[b] && slopeAt(x, z) < 0.22) { const list = LM_FOR[b]; out = { type: list[Math.floor(r(3) * list.length)], x, z, y: h, yaw: Math.floor(r(4) * 4) * Math.PI / 2, key, found: false }; }
+      }
+    }
+    lmCache.set(key, out); return out;
+  };
+  const landmarksNear = (x, z, rad = 700) => { const out = [], I0 = Math.floor((x - rad) / LM), I1 = Math.floor((x + rad) / LM), J0 = Math.floor((z - rad) / LM), J1 = Math.floor((z + rad) / LM); for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const l = landmarkIn(I, J); if (l) out.push(l); } return out; };
+  const nearLandmark = (x, z, r) => { const l = landmarkIn(Math.floor(x / LM), Math.floor(z / LM)); return l && Math.hypot(l.x - x, l.z - z) < r ? l : null; };
+
+  // ---- Scenery.
+  const cells = new Map();
+  const homeSpot = (x, z) => Math.hypot(x - home.x, z - home.z) < 70 || (opts.runway && Math.abs(x - RUN.x) < RUN.w + 25 && Math.abs(z) < RUN.z1 + 40) || Math.hypot(x - POND.x, z - POND.z) < POND.r + 25 || (opts.hangar && Math.hypot(x - (RUN.x - 70), z + 470) < 50);
+  function gen(i, j) {
+    const out = [], x0 = i * CELL, z0 = j * CELL, cx = x0 + CELL / 2, cz = z0 + CELL / 2;
+    const r = k => ih(i, j, S + 100 + k * 7);
+    // The cabin at home.
+    if (Math.floor(home.x / CELL) === i && Math.floor(home.z / CELL) === j) {
+      const g = height(home.x, home.z);
+      out.push({ t: 'cabin', x: 0, z: 0, y: g, s: 1, v: 0, cr: 17, ch: 14, H: 22, lm: 'cabin' });
+      out.push({ t: 'mailbox', x: 20, z: 34, y: height(20, 34), s: 1, v: 0, cr: 1, ch: 0, H: 5 });
+      out.push({ t: 'oak', x: -34, z: 18, y: height(-34, 18), s: 1.15, v: 0.3, cr: 2.6, ch: 30, H: 36 });
+      out.push({ t: 'oak', x: 38, z: -22, y: height(38, -22), s: 0.9, v: 0.7, cr: 2.2, ch: 30, H: 30 });
+    }
+    if (opts.hangar && Math.floor((RUN.x - 70) / CELL) === i && Math.floor(-470 / CELL) === j) out.push({ t: 'hangar', x: RUN.x - 70, z: -470, y: height(RUN.x - 70, -470), s: 1, v: 0, cr: 20, ch: 16, H: 18 });
+    if (opts.runway && Math.floor(RUN.x / CELL) === i) { // runway markings: a dashed centre line and the thresholds
+      for (let z = Math.max(z0, -480); z < z0 + CELL && z < 480; z += CELL / 2) if (Math.abs(((z % 80) + 80) % 80 - 20) < 24) out.push({ t: 'decal', x: RUN.x, z: z + 6, y: 6.3, pts: [[-1.2, -6], [1.2, -6], [1.2, 6], [-1.2, 6]], col: '#f4f1e6', cr: 0, ch: 0, H: 0 });
+    }
+    if (opts.runway && Math.floor(RUN.x / CELL) === i && (j === Math.floor(-505 / CELL) || j === Math.floor(505 / CELL))) for (let k = -3; k <= 3; k++) out.push({ t: 'decal', x: RUN.x + k * 5, z: j === Math.floor(-505 / CELL) ? -503 : 503, y: 6.3, pts: [[-1, -7], [1, -7], [1, 7], [-1, 7]], col: '#f4f1e6', cr: 0, ch: 0, H: 0 });
+    if (opts.dock && Math.floor((POND.x + POND.r - 8) / CELL) === i && Math.floor(POND.z / CELL) === j) out.push({ t: 'dock', x: POND.x + POND.r - 6, z: POND.z, y: 0.6, s: 1, v: 0, cr: 0, ch: 0, H: 2 });
+    const lm = landmarkIn(Math.floor(cx / LM), Math.floor(cz / LM));
+    if (lm && Math.floor(lm.x / CELL) === i && Math.floor(lm.z / CELL) === j) out.push({ t: lm.type, x: lm.x, z: lm.z, y: lm.y, s: 1, v: ih(i, j, S + 5), yaw: lm.yaw, cr: lm.type === 'pyramid' ? 60 : lm.type === 'lighthouse' ? 8 : 18, ch: lm.type === 'tent' ? 6 : 20, H: lm.type === 'pyramid' ? 90 : 40, lm: lm.type });
+    const hc = height(cx, cz); if (hc < 1 || homeSpot(cx, cz)) return out;
+    const b = biomeAt(cx, cz, hc), table = GROW[b]; if (!table) return out;
+    for (let a = 0; a < 4; a++) {
+      const x = x0 + r(a * 3 + 1) * CELL, z = z0 + r(a * 3 + 2) * CELL, roll = r(a * 3 + 3);
+      let acc = 0, type = null; for (const [ty, p] of table) { acc += p; if (roll < acc) { type = ty; break; } } if (!type) continue;
+      if (homeSpot(x, z) || nearLandmark(x, z, 60)) continue;
+      const g = height(x, z); if (g < 1.2) continue;
+      if (b === 'mountains' && g > 560) continue;
+      const slope = slopeAt(x, z); if (slope > (type === 'rock' ? 1.6 : 0.8)) continue;
+      const [t] = clim(x, z), v = r(a + 20), s = 0.75 + r(a + 30) * 0.7;
+      const o = { t: type, x, z, y: g, s, v, snow: t < 0.3 || g > 560, red: t > 0.66, cr: 0, ch: 0, H: 8 };
+      switch (type) {
+        case 'pine': case 'spine': o.cr = 1.8 * s; o.ch = 40; o.H = 30 * s; break;
+        case 'oak': o.cr = 2.2 * s; o.ch = 28; o.H = 28 * s; break;
+        case 'jtree': o.s = s * 1.25; o.cr = 3 * o.s; o.ch = 40; o.H = 46 * o.s; break;
+        case 'palm': o.cr = 1.4 * s; o.ch = 30; o.H = 30 * s; break;
+        case 'acacia': o.cr = 1.6 * s; o.ch = 24; o.H = 22 * s; break;
+        case 'cactus': o.cr = 1.9 * s; o.ch = 14; o.H = 14 * s; break;
+        case 'dead': o.cr = 1.2 * s; o.ch = 14; o.H = 14 * s; break;
+        case 'rock': o.s = s * (b === 'mountains' ? 2.6 : 1.1); o.cr = 3 * o.s; o.ch = 5 * o.s; o.H = 5 * o.s; break;
+        case 'bush': o.cr = 0; o.H = 4 * s; break;
+        case 'flower': o.H = 2; break;
+        case 'tuft': o.H = 3 * s; break;
+      }
+      out.push(o);
+    }
+    return out;
+  }
+  const cell = (i, j) => {
+    const key = i * 100003 + j; let a = cells.get(key);
+    if (!a) { a = gen(i, j); cells.set(key, a); if (cells.size > 11000) { let n = 0; for (const k of cells.keys()) { cells.delete(k); if (++n > 4000) break; } } }
+    return a;
+  };
+  // Everything solid near a point, for bumping into.
+  const solidsNear = (x, z, r, out = []) => { out.length = 0; const i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const o of cell(i, j)) if (o.cr > 0) out.push(o); return out; };
+
+  // ---- Vehicles lying around the world. Each 700 foot square may hold one; they are found, not placed by hand.
+  // Weights by biome: the common ones (bikes, scooters, cars) turn up everywhere, the big or fast ones are rare.
+  const SPAWN = {
+    meadow: { bike: 3, scooter: 2, skate: 2, sedan: 3, pickup: 2, jeep: 1.5, van: 1.5, tractor: 2, moto: 1, sports: 0.7, monster: 0.5, plane: 1, biplane: 0.8, airliner: 0.15, bus: 0.6 },
+    plains: { bike: 2, scooter: 1, sedan: 2, pickup: 3, jeep: 2, tractor: 2.5, moto: 1.5, van: 1, monster: 0.6, plane: 1.2, biplane: 1, airliner: 0.2, bus: 0.8 },
+    forest: { bike: 3, scooter: 1, skate: 1, jeep: 3, pickup: 2.5, sedan: 1.5, moto: 1.5, van: 0.8, monster: 0.5 },
+    jungle: { jeep: 3, bike: 2, moto: 2, monster: 0.8, pickup: 1 },
+    savanna: { jeep: 3, pickup: 2.5, moto: 2, bus: 1, plane: 1, biplane: 0.6, monster: 0.7, sedan: 1 },
+    desert: { jeep: 3, monster: 1.2, sports: 1.3, moto: 2, plane: 0.8, biplane: 0.8, airliner: 0.2, pickup: 1.5, sedan: 1 },
+    beach: { bike: 3, scooter: 2.5, skate: 2.5, sedan: 1.5, jeep: 1.5, moto: 1, van: 1 },
+    tundra: { snow: 5, jeep: 1.5, pickup: 1.5, moto: 0.5, plane: 0.4 },
+    mountains: { jeep: 2, moto: 1, pickup: 1 },
+  };
+  const WATER = { boat: 3, jetski: 3 };
+  const COLS = ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0', '#f2efe6', '#2b2f38', '#e8604c', '#35a7b5'];
+  const choose = (table, roll) => { let tot = 0; for (const k in table) tot += table[k]; let acc = 0; for (const k in table) { acc += table[k] / tot; if (roll < acc) return k; } return null; };
+  const flat = (x, z, r, tol) => { const hs = [height(x, z), height(x + r, z), height(x - r, z), height(x, z + r), height(x, z - r), height(x + r * 0.7, z + r * 0.7), height(x - r * 0.7, z - r * 0.7)]; return Math.max(...hs) - Math.min(...hs) < tol; };
+  const spawnsIn = (I, J) => {
+    const r = k => ih(I, J, S + 400 + k * 13), x = I * VC + 80 + r(1) * (VC - 160), z = J * VC + 80 + r(2) * (VC - 160), out = [];
+    if (Math.hypot(x, z) < 420 || r(0) > 0.62) return out;
+    const h = height(x, z), id = `v${I}_${J}`, color = COLS[Math.floor(r(9) * COLS.length)];
+    if (h < -0.5) { // a boat or jet ski tied up where the water meets the shore
+      const a = r(5) * Math.PI * 2, type = choose(WATER, r(4));
+      for (let d = 30; d < 420; d += 30) { const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (height(px, pz) > 1) { const bx = x + Math.cos(a) * (d - 70), bz = z + Math.sin(a) * (d - 70); if (height(bx, bz) < -3) out.push({ id, type, x: bx, z: bz, yaw: a + Math.PI / 2 + (r(6) - 0.5), color }); break; } }
+      return out;
+    }
+    if (h < 3 || slopeAt(x, z) > 0.3) return out;
+    const table = SPAWN[biomeAt(x, z, h)]; if (!table) return out;
+    let type = choose(table, r(4)); if (!type) return out;
+    if (type === 'plane' || type === 'biplane') { if (!flat(x, z, 38, 6)) type = 'jeep'; }
+    if (type === 'airliner') { if (!flat(x, z, 110, 7)) type = 'bus'; }
+    out.push({ id, type, x, z, yaw: r(8) * Math.PI * 2, color });
+    return out;
+  };
+
+  const w = { seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
+  w.groundAt = (x, z) => Math.max(0, height(x, z));
+  return w;
+}
+
+// ---------------------------------------------------------------- Scenery models. Built in world coordinates once and kept.
+const P = {
+  pine: ['#2c6a43', '#32744a', '#27603d', '#3a7d4d'], oak: ['#4f9a47', '#5aa84e', '#468c43', '#6ab356'], jtree: ['#2a8a3a', '#34a044', '#237a34'], bush: ['#4a8f46', '#5aa04e', '#3f8040'],
+  acacia: ['#a9b04a', '#9aa543', '#b8b955'], flower: ['#f26d8d', '#ffd23c', '#ffffff', '#9a7bff', '#ff8a3c'], tuft: ['#9bbf5a', '#b0c565', '#8fb356'], dtuft: ['#c8b560', '#b8a550'],
+};
+const pk = (arr, v) => arr[Math.floor(v * 0.999 * arr.length)];
+const dk = (h, a) => { const c = hex(h); return [c[0] * a, c[1] * a, c[2] * a]; };
+function gable(x, y, z, w, d, h, color, yaw = 0, over = 3) { // a gable roof running along x
+  const hw = w / 2 + over, hd = d / 2 + over, c = Math.cos(yaw), s = Math.sin(yaw), T = (px, py, pz) => [x + px * c - pz * s, y + py, z + px * s + pz * c];
+  const A = T(-hw, 0, -hd), B = T(hw, 0, -hd), C = T(hw, 0, hd), D = T(-hw, 0, hd), E = T(-hw, h, 0), F = T(hw, h, 0);
+  return solid([[A, B, F, E], [D, C, F, E], [A, D, E], [B, C, F], [A, B, C, D]], color);
+}
+function build(o) {
+  const { x, y, z, s } = o, v = o.v, yaw = o.yaw ?? 0, out = [];
+  const trunk = (h, r0, r1, col = '#6b4a32') => out.push(cyl(x, y - 1, z, r0 * s, r1 * s, h * s + 1, 5, col));
+  switch (o.t) {
+    case 'pine': case 'spine': {
+      const gc = o.snow || o.t === 'spine' ? ['#2a5a46', '#e8f1f6'] : [pk(P.pine, v), pk(P.pine, (v * 3) % 1)];
+      trunk(8, 1.5, 1.1);
+      out.push(cyl(x, y + 5 * s, z, 9 * s, 0.4, 15 * s, 7, gc[0], v * 3)); out.push(cyl(x, y + 12 * s, z, 7 * s, 0.4, 13 * s, 7, gc[1] ?? gc[0], v * 2)); out.push(cyl(x, y + 19 * s, z, 5 * s, 0.3, 11 * s, 7, gc[0], v));
+      if (o.snow && o.t === 'pine') out.push(cyl(x, y + 27 * s, z, 1.6 * s, 0.2, 3 * s, 6, '#f6fafc'));
+      break;
+    }
+    case 'oak': trunk(11, 2.1, 1.5); out.push(cyl(x, y + 9 * s, z, 12 * s, 7 * s, 8 * s, 7, pk(P.oak, v), v * 6)); out.push(cyl(x + 1.5 * s, y + 16 * s, z - 1 * s, 8 * s, 3 * s, 7 * s, 7, dk(pk(P.oak, (v * 5) % 1), 1.08), v * 3)); break;
+    case 'jtree': trunk(26, 2.6, 1.8, '#5b4030'); out.push(cyl(x, y + 22 * s, z, 20 * s, 9 * s, 10 * s, 8, pk(P.jtree, v), v * 4)); out.push(cyl(x + 3 * s, y + 29 * s, z, 12 * s, 3 * s, 8 * s, 7, dk(pk(P.jtree, (v * 5) % 1), 1.1), v * 2)); break;
+    case 'palm': {
+      out.push(cyl(x, y - 1, z, 1.7 * s, 1.1 * s, 25 * s, 6, '#9a7a52'));
+      for (let k = 0; k < 7; k++) { const a = k * 0.9 + v * 6, tip = [x + Math.cos(a) * 15 * s, y + 21 * s, z + Math.sin(a) * 15 * s]; out.push(strut([x, y + 25 * s, z], tip, 1.8 * s, k % 2 ? '#3f9a45' : '#4aaa4a')); }
+      break;
+    }
+    case 'acacia': trunk(13, 1.5, 1, '#6a4a30'); out.push(cyl(x, y + 12 * s, z, 17 * s, 13 * s, 4 * s, 8, pk(P.acacia, v), v * 4)); break;
+    case 'cactus': out.push(cyl(x, y - 1, z, 1.9 * s, 1.7 * s, 14 * s + 1, 6, '#4a8f4a')); out.push(cyl(x + 3.2 * s, y + 6 * s, z, 1.1 * s, 1 * s, 6 * s, 5, '#4f9650')); out.push(box(x + 1.6 * s, y + 6 * s, z, 3.2 * s, 1.4 * s, 1.4 * s, '#4a8f4a')); if (v > 0.5) { out.push(cyl(x - 3 * s, y + 4 * s, z, 1.0 * s, 0.9 * s, 5 * s, 5, '#4f9650')); out.push(box(x - 1.5 * s, y + 4 * s, z, 3 * s, 1.3 * s, 1.3 * s, '#4a8f4a')); } break;
+    case 'dead': out.push(cyl(x, y - 1, z, 1.3 * s, 0.7 * s, 13 * s, 5, '#7a6a58')); out.push(strut([x, y + 8 * s, z], [x + 5 * s, y + 13 * s, z + 1 * s], 1 * s, '#7a6a58')); out.push(strut([x, y + 6 * s, z], [x - 4 * s, y + 10 * s, z - 2 * s], 0.9 * s, '#7a6a58')); break;
+    case 'rock': {
+      const base = o.snow ? '#a8aeb6' : o.red ? '#b07a54' : pk(['#8d8a84', '#7f7c77', '#97948d'], v), a0 = v * 6;
+      out.push(cyl(x, y - 0.8 * s, z, 3.4 * s, 2.0 * s, 4.2 * s, 5, base, a0)); out.push(cyl(x + 2.4 * s, y - 0.8 * s, z + 1.2 * s, 2.0 * s, 1.1 * s, 2.6 * s, 5, dk(base.length === 7 ? base : '#8d8a84', 1.1), a0 + 1));
+      if (o.snow) out.push(cyl(x, y + 2.8 * s, z, 2.1 * s, 0.9 * s, 1.0 * s, 5, '#f6fafc', a0));
+      break;
+    }
+    case 'bush': out.push(cyl(x, y - 0.5, z, 3.8 * s, 1.8 * s, 3.8 * s, 6, o.snow ? '#e4eef2' : pk(P.bush, v), v * 5)); if (v > 0.6 && !o.snow) out.push(cyl(x + 1, y + 2.5 * s, z, 1.4 * s, 0.4, 1.6 * s, 4, '#e8507a')); break;
+    case 'flower': { const col = pk(P.flower, v); out.push(cyl(x, y, z, 0.25, 0.1, 1.6, 3, '#4f9a45')); out.push(cyl(x, y + 1.4, z, 0.9, 0.2, 0.7, 5, col)); if (v > 0.5) out.push(cyl(x + 1.6, y, z + 0.8, 0.2, 0.1, 1.2, 3, '#4f9a45')), out.push(cyl(x + 1.6, y + 1.0, z + 0.8, 0.7, 0.2, 0.6, 5, pk(P.flower, (v * 3) % 1))); break; }
+    case 'tuft': { const col = pk(o.red || o.t === 'dtuft' ? P.dtuft : P.tuft, v); for (let k = 0; k < 3; k++) out.push(cyl(x + (k - 1) * 0.9, y - 0.3, z + (k % 2) * 0.8, 0.5, 0.05, 2.6 * s + k * 0.4, 3, col, k)); break; }
+    case 'cabin': {
+      out.push(box(0, y - 1, 0, 28, 13, 22, '#b8855c')); out.push(box(0, y + 2, 0, 28.6, 0.7, 22.6, '#9a6c46')); out.push(box(0, y + 6, 0, 28.6, 0.7, 22.6, '#9a6c46'));
+      out.push(gable(0, y + 12, 0, 28, 22, 8, '#8a3b2b', 0, 2.2));
+      out.push(box(9, y + 12, -4, 3.4, 12, 3.4, '#8f8680')); out.push(box(-1, y - 1, 11.4, 5.4, 10, 0.8, '#5a3a24')); out.push(box(-1, y - 1, 11.8, 3.8, 8.6, 0.5, '#6b4630'));
+      out.push(box(9, y + 3, 11.2, 5, 5, 0.6, '#9fd0ee')); out.push(box(-12, y + 3, 11.2, 4, 5, 0.6, '#9fd0ee')); out.push(box(14.2, y + 3, 0, 0.6, 5, 5, '#9fd0ee'));
+      out.push(box(0, y - 1, 15.5, 16, 1, 7, '#8a6a46')); out.push(box(-7.2, y, 18.5, 0.8, 7, 0.8, '#7a5a3a')); out.push(box(5.2, y, 18.5, 0.8, 7, 0.8, '#7a5a3a'));
+      out.push(box(19, y - 1, -2, 6, 2, 2.4, '#7a5030')); out.push(box(19, y + 1, -2, 6, 2, 2.4, '#8a6038'));
+      break;
+    }
+    case 'mailbox': out.push(box(x, y - 1, z, 0.5, 4.2, 0.5, '#6b4a32')); out.push(box(x, y + 3, z, 1.6, 1.4, 2.4, '#d0432b')); break;
+    case 'hangar': out.push(box(x, y - 1, z, 30, 13, 34, '#cdd3dc')); out.push(gable(x, y + 12, z, 30, 34, 7, '#9aa4b2', 0, 1.2)); out.push(box(x, y - 1, z + 17.2, 24, 11, 0.6, '#3a4252')); break;
+    case 'dock': for (let k = 0; k < 7; k++) { out.push(box(x - k * 3.2, 0.2, z, 3, 0.7, 7.5, '#9a7a52')); } for (let k = 0; k < 4; k++) for (const sg of [-1, 1]) out.push(box(x - k * 6.4, -4, z + sg * 3.4, 0.8, 6, 0.8, '#6b4a32')); break;
+    case 'farm': {
+      const c = Math.cos(yaw), si = Math.sin(yaw), T = (a, b) => [x + a * c - b * si, z + a * si + b * c];
+      let p = T(0, 0); out.push(box(p[0], y - 1, p[1], 26, 16, 18, '#b83a2c', yaw)); out.push(gable(p[0], y + 15, p[1], 26, 18, 9, '#6e5648', yaw, 1.5));
+      p = T(24, 2); out.push(cyl(p[0], y - 1, p[1], 6, 6, 30, 8, '#c9ced6')); out.push(cyl(p[0], y + 29, p[1], 6.6, 0.5, 6, 8, '#7a828e'));
+      p = T(-30, 14); out.push(box(p[0], y - 1, p[1], 14, 8, 11, '#d9c9a8', yaw)); out.push(gable(p[0], y + 7, p[1], 14, 11, 5, '#8a3b2b', yaw, 1.2));
+      for (let k = 0; k < 6; k++) { p = T(-10 + k * 8, 34); out.push(box(p[0], y - 1, p[1], 0.8, 4.4, 0.8, '#8a6a46')); }
+      break;
+    }
+    case 'windmill': { out.push(cyl(x, y - 1, z, 9, 5, 34, 8, '#d9d2c4')); out.push(cyl(x, y + 33, z, 6.6, 0.5, 8, 8, '#8a3b2b')); const a = v * 5, cx = x + Math.sin(yaw) * 7, cz = z + Math.cos(yaw) * 7; for (let k = 0; k < 4; k++) { const t = a + k * Math.PI / 2; out.push(strut([cx, y + 30, cz], [cx + Math.cos(t) * Math.cos(yaw) * 20, y + 30 + Math.sin(t) * 20, cz - Math.cos(t) * Math.sin(yaw) * 20], 1.8, '#f2efe6')); } break; }
+    case 'tent': { out.push(gable(x, y - 0.5, z, 9, 8, 7, v > 0.5 ? '#e0a526' : '#3a8a9a', yaw, 0)); out.push(cyl(x + 11, y - 1, z + 3, 2.4, 1.6, 1.4, 6, '#4a4a50')); out.push(cyl(x + 11, y + 0.4, z + 3, 1.4, 0.1, 3.2, 5, '#ff8a3c')); out.push(box(x - 8, y - 1, z + 8, 4, 1.4, 1.2, '#7a5a3a')); break; }
+    case 'tower': { for (const [a, b] of [[-4, -4], [4, -4], [4, 4], [-4, 4]]) out.push(strut([x + a * 1.4, y - 1, z + b * 1.4], [x + a * 0.8, y + 36, z + b * 0.8], 1.6, '#7a5a3a')); out.push(box(x, y + 36, z, 12, 1.2, 12, '#8a6a46')); out.push(box(x, y + 37, z, 10, 6, 10, '#a07a52')); out.push(gable(x, y + 43, z, 10, 10, 5, '#8a3b2b', 0, 1.6)); break; }
+    case 'hut': out.push(cyl(x, y - 1, z, 9, 8.4, 9, 8, '#c8a06a')); out.push(cyl(x, y + 8, z, 12, 0.5, 8, 8, '#a8863e')); out.push(box(x + Math.sin(yaw) * 8.4, y - 1, z + Math.cos(yaw) * 8.4, 3, 6, 1, '#5a3a24')); break;
+    case 'ruin': for (let k = 0; k < 6; k++) { const a = k * 1.05 + v * 4; out.push(cyl(x + Math.cos(a) * 14, y - 1, z + Math.sin(a) * 14, 2.2, 2, 8 + (k % 3) * 5, 6, '#c9bfa2')); if (k % 2) out.push(box(x + Math.cos(a) * 14, y + 8 + (k % 3) * 5, z + Math.sin(a) * 14, 7, 1.6, 3, '#bdb392')); } out.push(box(x, y - 1, z, 12, 1.4, 12, '#b9af92')); break;
+    case 'pyramid': out.push(cyl(x, y - 3, z, 78, 0.5, 98, 4, '#d9b66a', Math.PI / 4 + yaw)); out.push(cyl(x, y + 40, z, 30, 0.4, 56, 4, '#e8c97c', Math.PI / 4 + yaw)); break;
+    case 'igloo': out.push(cyl(x, y - 1, z, 10, 5, 6, 10, '#eef5f9')); out.push(cyl(x, y + 5, z, 5.2, 1.6, 3.6, 10, '#f6fafc')); out.push(box(x + Math.sin(yaw) * 10, y - 1, z + Math.cos(yaw) * 10, 5, 4.6, 6, '#e4eef3', yaw)); break;
+    case 'lighthouse': out.push(cyl(x, y - 2, z, 7, 4.4, 30, 8, '#f4f1e6')); out.push(cyl(x, y + 10, z, 5.8, 5.2, 7, 8, '#d0432b')); out.push(cyl(x, y + 22, z, 5.0, 4.5, 7, 8, '#d0432b')); out.push(cyl(x, y + 28, z, 6.8, 6.8, 1.2, 8, '#3a4252')); out.push(cyl(x, y + 29, z, 3.4, 3.4, 4, 8, '#ffe9a0')); out.push(cyl(x, y + 33, z, 4.6, 0.3, 4, 8, '#d0432b')); break;
+  }
+  return out;
+}
+// A cheap stand-in for things a long way off: one cone or block.
+function buildLow(o) {
+  const { x, y, z, s } = o, v = o.v;
+  switch (o.t) {
+    case 'pine': case 'spine': return [cyl(x, y - 1, z, 8 * s, 0.4, 28 * s, 5, o.snow || o.t === 'spine' ? '#cfe0e0' : pk(P.pine, v))];
+    case 'oak': return [cyl(x, y - 1, z, 11 * s, 5 * s, 24 * s, 5, pk(P.oak, v))];
+    case 'jtree': return [cyl(x, y - 1, z, 18 * s, 6 * s, 42 * s, 5, pk(P.jtree, v))];
+    case 'palm': return [cyl(x, y - 1, z, 12 * s, 1 * s, 28 * s, 5, '#4aaa4a')];
+    case 'acacia': return [cyl(x, y - 1, z, 15 * s, 9 * s, 18 * s, 5, pk(P.acacia, v))];
+    case 'cactus': return [cyl(x, y - 1, z, 2.4 * s, 1.8 * s, 14 * s, 4, '#4a8f4a')];
+    default: return null;
+  }
+}
+const DEC = (c, o, w) => { c.fillStyle = o.col; c.beginPath(); let ok = true; const pts = []; for (const [px, pz] of o.pts) { const p = toView(o.x + px, o.y, o.z + pz, [0, 0, 0]); if (p[2] < NEAR) { ok = false; break; } pts.push(p); } if (!ok) return; fillView(c, pts, o.col); };
+export function drawObject(c, o, dist) {
+  if (o.t === 'decal') { if (dist < 520) DEC(c, o); return; }
+  const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock';
+  const full = big ? 1500 : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 340 : o.t === 'rock' || o.t === 'cactus' ? 300 : o.t === 'bush' ? 220 : o.t === 'flower' || o.t === 'tuft' ? 170 : 0;
+  if (dist < full) { o.sol ??= build(o); for (const s of o.sol) drawSolid(c, s); return; }
+  if (dist > 1500) return;
+  if (big) return;
+  const lo = o.lo === undefined ? (o.lo = buildLow(o)) : o.lo;
+  if (lo && dist < 900) { for (const s of lo) drawSolid(c, s); return; }
+  if (lo || o.H > 12) { // a flat triangle, far away
+    const top = toView(o.x, o.y + o.H, o.z, [0, 0, 0]), bot = toView(o.x, o.y, o.z, [0, 0, 0]);
+    if (top[2] < NEAR || bot[2] < NEAR) return;
+    const hw = Math.max(1, o.H * 0.28 * (o.t === 'oak' || o.t === 'acacia' || o.t === 'jtree' ? 1.1 : 0.6));
+    const col = o.t === 'pine' || o.t === 'spine' ? (o.snow ? '#cfe0e0' : '#2c6a43') : o.t === 'cactus' ? '#4a8f4a' : o.t === 'acacia' ? '#a9b04a' : o.t === 'jtree' ? '#2a8a3a' : '#4f9a47';
+    fillView(c, [[bot[0] - hw, bot[1], bot[2]], [bot[0] + hw, bot[1], bot[2]], [top[0], top[1], top[2]]], fogged(hex(col), dist));
+  }
+}
+
+// ---------------------------------------------------------------- The terrain: a clipmap of five rings of cells.
+const STEPS = [24, 48, 96, 192, 384], NH = 12, LEVELS = STEPS.length;
+const order = (c, lo, hi) => { const a = []; for (let i = lo; i < c; i++) a.push(i); for (let i = hi; i > c; i--) a.push(i); a.push(c); return a; };
+const WATER_SHALLOW = hex('#5fd0d8'), WATER_MID = hex('#2f8fd0'), WATER_DEEP = hex('#173f7a'), ICE = hex('#d3ebf5');
+const vcache = new Map(), ccache = new Map();
+const vkey = (k, i, j) => k * 4e9 + (i + 50000) * 100000 + (j + 50000);
+const lightOf = (p, q, r) => {
+  const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+  let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; n = n.map(t => t / l); if (n[1] < 0) n = n.map(t => -t);
+  return 0.6 + 0.5 * Math.max(0, n[0] * 0.45 + n[1] * 0.8 + n[2] * 0.35);
+};
+export const fogLevel = () => 0;
+
+// Draw the ground and everything standing on it. `ents` are things that move (vehicles, the boy): { x, z, draw(c) }.
+export function drawLand(c, w, t, ents) {
+  const frame = ++w.frame, buckets = new Map(), rad = 1500;
+  const ci = STEPS.map(s => Math.floor(cam.x / s)), cj = STEPS.map(s => Math.floor(cam.z / s));
+  const level = (x, z) => { for (let k = 0; k < LEVELS; k++) { const s = STEPS[k]; if (x >= (ci[k] - NH) * s && x < (ci[k] + NH) * s && z >= (cj[k] - NH) * s && z < (cj[k] + NH) * s) return k; } return -1; };
+  const put = (o, dist) => { const k = level(o.x, o.z); if (k < 0) return; const s = STEPS[k], key = vkey(k, Math.floor(o.x / s), Math.floor(o.z / s)); let b = buckets.get(key); if (!b) buckets.set(key, b = []); o.d2 = dist * dist; o.dist = dist; b.push(o); };
+  // Gather scenery in front of the camera.
+  const i0 = Math.floor((cam.x - rad) / CELL), i1 = Math.floor((cam.x + rad) / CELL), j0 = Math.floor((cam.z - rad) / CELL), j1 = Math.floor((cam.z + rad) / CELL);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const px = (i + 0.5) * CELL, pz = (j + 0.5) * CELL, dx = px - cam.x, dz = pz - cam.z, fz = dx * cam.fx + dz * cam.fz;
+    if (fz < -90 || fz > rad + 60) continue;
+    const lat = Math.abs(dx * cam.rx + dz * cam.rz); if (lat > fz * 1.45 + 130) continue;
+    for (const o of w.cell(i, j)) { const ox = o.x - cam.x, oz = o.z - cam.z, d = Math.hypot(ox, oz); if (d > rad) continue; put(o, d); }
+  }
+  for (const e of ents) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); e.isEnt = true; put(e, d); }
+  const getV = (k, i, j) => {
+    const key = vkey(k, i, j); let v = vcache.get(key);
+    if (!v) { const s = STEPS[k], x = i * s, z = j * s, h = w.height(x, z); v = { x, z, h, y: h < 0 ? 0 : h, vv: [0, 0, 0], f: 0 }; vcache.set(key, v); if (vcache.size > 90000) vcache.clear(); }
+    if (v.f !== frame) { toView(v.x, v.y, v.z, v.vv); v.f = frame; }
+    return v;
+  };
+  const wave = (x, z) => 1 + 0.05 * Math.sin(t * 1.7 + x * 0.045 + z * 0.037) + 0.03 * Math.sin(t * 2.6 - x * 0.03 + z * 0.06);
+  for (let k = LEVELS - 1; k >= 0; k--) {
+    const s = STEPS[k], c0 = ci[k], r0 = cj[k];
+    let hx0 = 0, hx1 = 0, hz0 = 0, hz1 = 0;
+    if (k) { const sp = STEPS[k - 1]; hx0 = (ci[k - 1] - NH) * sp; hx1 = (ci[k - 1] + NH) * sp; hz0 = (cj[k - 1] - NH) * sp; hz1 = (cj[k - 1] + NH) * sp; }
+    for (const i of order(c0, c0 - NH, c0 + NH - 1)) for (const j of order(r0, r0 - NH, r0 + NH - 1)) {
+      const x0 = i * s, z0 = j * s;
+      if (k && x0 >= hx0 && x0 + s <= hx1 && z0 >= hz0 && z0 + s <= hz1) continue;
+      const mx = x0 + s / 2, mz = z0 + s / 2, dx = mx - cam.x, dz = mz - cam.z, fz = dx * cam.fx + dz * cam.fz;
+      if (fz < -s * 2.2 || fz > cam.far + s) continue;
+      const lat = Math.abs(dx * cam.rx + dz * cam.rz); if (lat > Math.max(fz, 0) * 1.5 + s * 2.2 + 120) continue;
+      const a = getV(k, i, j), b = getV(k, i + 1, j), cc = getV(k, i, j + 1), d = getV(k, i + 1, j + 1), dist = Math.hypot(dx, dz);
+      const ckey = vkey(k, i, j); let ci2 = ccache.get(ckey);
+      if (!ci2) {
+        const hm = (a.h + b.h + cc.h + d.h) / 4, [tt] = w.clim(mx, mz), lk = (p, q, r) => lightOf([p.x, p.y, p.z], [q.x, q.y, q.z], [r.x, r.y, r.z]);
+        const sl = Math.max(Math.abs(a.h - b.h), Math.abs(a.h - cc.h), Math.abs(d.h - b.h), Math.abs(d.h - cc.h)) / s;
+        const ta = (a.h + b.h + cc.h) / 3, tb = (d.h + b.h + cc.h) / 3;
+        ci2 = { sa: lk(a, b, cc), sb: lk(d, cc, b), ca: w.groundColor(x0 + s * 0.3, z0 + s * 0.3, ta, sl), cb: w.groundColor(x0 + s * 0.7, z0 + s * 0.7, tb, sl), wa: (a.h < 0) + (b.h < 0) + (cc.h < 0), wb: (d.h < 0) + (b.h < 0) + (cc.h < 0), ice: tt < 0.22, hm, mixed: Math.min(a.h, b.h, cc.h, d.h) < 0 && Math.max(a.h, b.h, cc.h, d.h) > 0 };
+        ccache.set(ckey, ci2); if (ccache.size > 70000) ccache.clear();
+      }
+      const wv = wave(mx, mz);
+      const waterCol = depth => { let col = depth < 0 ? WATER_SHALLOW : mixc(WATER_SHALLOW, WATER_MID, sm(0, 12, depth)); col = mixc(col, WATER_DEEP, sm(14, 70, depth)); if (ci2.ice) col = mixc(col, ICE, 0.85); return col; };
+      if (ci2.wa === 3 && ci2.wb === 3) { const col = waterCol(-ci2.hm); fillView(c, [a.vv, b.vv, d.vv, cc.vv], fogged([col[0] * wv, col[1] * wv, col[2] * wv], dist), true); }
+      else {
+        const foam = ci2.mixed ? 0.1 : 0;
+        if (ci2.wa >= 2) { const col = waterCol(2); fillView(c, [a.vv, b.vv, cc.vv], fogged([Math.min(255, col[0] * wv + foam * 255), Math.min(255, col[1] * wv + foam * 255), Math.min(255, col[2] * wv + foam * 255)], dist), true); }
+        else fillView(c, [a.vv, b.vv, cc.vv], fogged([ci2.ca[0] * ci2.sa, ci2.ca[1] * ci2.sa, ci2.ca[2] * ci2.sa], dist), true);
+        if (ci2.wb >= 2) { const col = waterCol(2); fillView(c, [d.vv, cc.vv, b.vv], fogged([Math.min(255, col[0] * wv + foam * 255), Math.min(255, col[1] * wv + foam * 255), Math.min(255, col[2] * wv + foam * 255)], dist), true); }
+        else fillView(c, [d.vv, cc.vv, b.vv], fogged([ci2.cb[0] * ci2.sb, ci2.cb[1] * ci2.sb, ci2.cb[2] * ci2.sb], dist), true);
+      }
+      const bk = buckets.get(ckey);
+      if (bk) { if (bk.length > 1) bk.sort((p, q) => q.d2 - p.d2); for (const o of bk) { if (o.isEnt) o.draw(c); else drawObject(c, o, o.dist); } }
+    }
+  }
+}
+export { project };
