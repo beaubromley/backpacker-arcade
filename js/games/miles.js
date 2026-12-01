@@ -469,7 +469,7 @@ function scene(c, g) {
 // The signs over the parking bays at home: a ? until that vehicle has been driven, then its name; green once it is parked there.
 function baySigns(c, g, w) {
   for (const b of BAYS) {
-    const d = Math.hypot(b.x - cam.x, b.z - cam.z); if (d > 300) continue;
+    const d = Math.hypot(b.x - cam.x, b.z - cam.z); if (d > 300 || Math.hypot(b.x - g.x, b.z - g.z) < 15) continue; // no sign poking through whatever is parked or driving off from the bay
     const gy = Math.max(w.height(b.x, b.z), 0), top = project(b.x, gy + (b.kind === 'air' ? 17 : 13), b.z), foot = project(b.x, gy + 0.5, b.z); if (!top || !foot || top[2] < 6) continue;
     const k = clamp(190 / top[2], 0.4, 1.9), known = g.disc.has(b.type), own = g.owned.has(b.type), name = VEH[b.type].name;
     c.strokeStyle = 'rgba(60,50,40,.8)'; c.lineWidth = Math.max(1, 1.6 * k); c.beginPath(); c.moveTo(foot[0], foot[1]); c.lineTo(top[0], top[1] + 8 * k); c.stroke();
