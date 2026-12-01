@@ -63,7 +63,7 @@ function sideCards(c, def, level, game, t, limit, off, bw, cw) {
   c.restore();
 }
 
-export function runGame({ def, index, up = {}, extra, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
+export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
   const level = def.levels[index];
   // The screen's shape: a landscape iPad is wide. Wide games stretch their board to it; every other game stays a portrait board
   // drawn in the middle, with its edges stretched out to the sides so there are no blank bars.
@@ -149,7 +149,8 @@ export function runGame({ def, index, up = {}, extra, seed = Math.floor(Math.ran
     stop();
     onEnd({ score: Math.round(game.score), win: game.win, failed: !!game.failed, summary: game.summary?.(), gems: Math.floor(game.gems || 0), seed });
   }
-  function quit() { stop(); onQuit?.(); }
+  // Quitting an endless game (Miles) keeps the trip, just like holding END TRIP: the distance, the gems and the record are banked first.
+  function quit() { if (def.single && !closed && running) { game.lock?.(); onSave?.({ score: Math.round(game.score), summary: game.summary?.() }); } stop(); onQuit?.(); }
   function stop() {
     closed = true; running = false; cancelAnimationFrame(raf); if (game.ambient) ambience(null);
     removeEventListener('keydown', keydown); removeEventListener('keyup', keyup);

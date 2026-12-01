@@ -148,7 +148,7 @@ function startLevel(id, index) {
   stopAll();
   const def = GAMES[id], level = def.levels[index];
   document.body.classList.add('playing');
-  running = runGame({ def, index, up: store.upgrades(id), extra: { kv: () => store.kv(id), setKv: o => store.setKv(id, o), addFeet: n => store.addTotal(id, n), addGems: n => { store.addGems(n); const gc = document.getElementById('gemcount'); if (gc) gc.textContent = store.gems(); }, total: () => store.total(id) }, onEnd: r => results(id, index, r), onQuit: () => gamePage(id) });
+  running = runGame({ def, index, up: store.upgrades(id), onSave: r => bankTrip(id, def, level, r), extra: { kv: () => store.kv(id), setKv: o => store.setKv(id, o), addFeet: n => store.addTotal(id, n), addGems: n => { store.addGems(n); const gc = document.getElementById('gemcount'); if (gc) gc.textContent = store.gems(); }, total: () => store.total(id) }, onEnd: r => results(id, index, r), onQuit: () => gamePage(id) });
   layer = el('div', { className: 'arcade' }, running.node);
   document.body.append(layer);
   count(def.single ? def.title : `Level ${index + 1}: ${level.name}`, def.how, () => running.start());
@@ -194,9 +194,13 @@ function results(id, index, r) {
 }
 
 // A trip in an endless game: no stars, just the distance, the running total and a little gem money.
-function singleResults(id, def, level, r) {
+// Pay out a finished trip: gems for how far you went, and the record. (The miles themselves are added to the total as you travel.)
+function bankTrip(id, def, level, r) {
   r.gems = gemsFor(r.score, level, 0, 0); if (r.gems) store.addGems(r.gems);
   store.record(id, 0, r.score, 0, true);
+}
+function singleResults(id, def, level, r) {
+  bankTrip(id, def, level, r);
   const ft = r.score, fmt = f => f < 5280 ? `${Math.round(f).toLocaleString('en-US')} ft` : `${(f / 5280).toFixed(2)} mi`;
   play('win'); stopAll(); document.title = `${def.title} | ${NAME}`;
   layer = el('div', { className: 'result', role: 'dialog', ariaLabel: 'Trip over' },
