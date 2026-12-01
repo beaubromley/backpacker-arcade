@@ -369,16 +369,19 @@ function drawSorted(c, sols) {
   const k = sols.map(s => ({ s, d: (s.x - cam.x) ** 2 + (s.y - cam.y) ** 2 + (s.z - cam.z) ** 2 })).sort((a, b) => b.d - a.d);
   for (const q of k) drawSolid(c, q.s);
 }
+// How far scenery is drawn. From a plane it reaches farther the higher you are, so the land below does not look bare.
+const REACH = { far: 2300, lo: 1400 };
 export function drawObject(c, o, dist) {
   if (dist < 9 && !o.lm && o.t !== 'cabin' && o.t !== 'hangar' && o.t !== 'dock' && o.t !== 'cave' && o.t !== 'decal') return; // too close to the camera to draw sensibly
   if (o.t === 'decal') { if (dist < 520) DEC(c, o); return; }
   const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock' || o.t === 'cave';
   const full = big ? 2200 : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 520 : o.t === 'rock' || o.t === 'cactus' ? 460 : o.t === 'bush' ? 340 : o.t === 'flower' || o.t === 'tuft' ? 260 : 0;
   if (dist < full) { o.sol ??= build(o); if (big || o.sol.length > 5) drawSorted(c, o.sol); else for (const s of o.sol) drawSolid(c, s); return; }
-  if (dist > 2300) return;
+  if (dist > REACH.far) return;
   if (big) return;
+  if (dist > 2300 && o.H < 16) return; // far out, only the taller things are worth drawing
   const lo = o.lo === undefined ? (o.lo = buildLow(o)) : o.lo;
-  if (lo && dist < 1400) { for (const s of lo) drawSolid(c, s); return; }
+  if (lo && dist < REACH.lo) { for (const s of lo) drawSolid(c, s); return; }
   if (lo || o.H > 12) { // a flat triangle, far away
     const top = toView(o.x, o.y + o.H, o.z, [0, 0, 0]), bot = toView(o.x, o.y, o.z, [0, 0, 0]);
     if (top[2] < NEAR || bot[2] < NEAR) return;
@@ -403,7 +406,8 @@ export const fogLevel = () => 0;
 
 // Draw the ground and everything standing on it. `ents` are things that move (vehicles, the boy): { x, z, draw(c) }.
 export function drawLand(c, w, t, ents) {
-  const frame = ++w.frame, buckets = new Map(), rad = 2300;
+  const alt = cam.y - Math.max(w.height(cam.x, cam.z), 0), extra = clamp(alt * 1.4, 0, 1500); REACH.far = 2300 + extra; REACH.lo = 1400 + extra * 0.6;
+  const frame = ++w.frame, buckets = new Map(), rad = REACH.far;
   const ci = STEPS.map(s => Math.floor(cam.x / s)), cj = STEPS.map(s => Math.floor(cam.z / s));
   const level = (x, z) => { for (let k = 0; k < LEVELS; k++) { const s = STEPS[k]; if (x >= (ci[k] - NH) * s && x < (ci[k] + NH) * s && z >= (cj[k] - NH) * s && z < (cj[k] + NH) * s) return k; } return -1; };
   const put = (o, dist) => {
