@@ -1,7 +1,7 @@
 // Wonders of the world for Miles, scattered a few miles from home: found by exploring, drawn on the map once found.
 // Each is a spot picked on flat land (so it is different in every world), reshaped terrain (the canyon, the mounds) and
 // buildings made from the same solids as everything else. The pyramids can be climbed: see `climb`.
-import { box, cyl } from './mini3d.js';
+import { box, cyl, pyramid } from './mini3d.js';
 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const dseg = (px, pz, pts) => { let best = 1e9; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); best = Math.min(best, Math.hypot(px - ax - dx * t, pz - az - dz * t)); } return best; };
@@ -40,7 +40,7 @@ const pyr = (W, ox, oz, half, hgt, name) => { W.climb.push({ x: W.x + ox, z: W.z
 const BUILD = {
   giza(W) {
     const P = [[0, 0, 120, 112, 'the Great Pyramid'], [-290, -190, 105, 98, 'a great pyramid'], [250, -250, 66, 60, 'a small pyramid']];
-    for (const [ox, oz, half, hgt, name] of P) { pyr(W, ox, oz, half, hgt, name); W.objs.push(obj(W.x + ox, W.z + oz, W.y, [cyl(W.x + ox, W.y - 2, W.z + oz, half * 1.4142, 0.4, hgt + 2, 4, '#dcc084', Math.PI / 4), cyl(W.x + ox, W.y + hgt * 0.62, W.z + oz, half * 1.4142 * 0.38, 0.4, hgt * 0.4, 4, '#ecd49a', Math.PI / 4)])); }
+    for (const [ox, oz, half, hgt, name] of P) { pyr(W, ox, oz, half, hgt, name); W.objs.push(obj(W.x + ox, W.z + oz, W.y, [pyramid(W.x + ox, W.y - 2, W.z + oz, half, hgt + 2, 0, '#dcc084', '#d3b676', '#ecd49a')])); }
     const sx = W.x - 380, sz = W.z + 130; W.objs.push(obj(sx, sz, W.y, [box(sx, W.y - 1, sz, 30, 24, 90, '#cdb078'), box(sx, W.y + 24, sz + 36, 20, 30, 22, '#d4b883'), box(sx - 9, W.y - 1, sz + 62, 8, 9, 40, '#cdb078'), box(sx + 9, W.y - 1, sz + 62, 8, 9, 40, '#cdb078')]));
     W.shape = (x, z, h, dx, dz) => flatten(W, h, dx, dz); W.tint = (x, z, h, sl) => (Math.hypot(x - W.x, z - W.z) < W.flat ? ((Math.floor((h - W.y) / 5) & 1) ? '#d9bd7e' : '#e3ca8f') : null);
   },

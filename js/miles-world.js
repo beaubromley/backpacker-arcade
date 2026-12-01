@@ -2,7 +2,7 @@
 // it is generated around you as you travel. Terrain is drawn as a "clipmap" (fine cells near you, coarse cells far away), and
 // scenery (trees, rocks, buildings) is grown per 48 foot cell and cached. One world unit is one foot.
 import { getWonders } from './miles-wonders.js';
-import { cam, toView, fillView, fogged, hex, mix, drawSolid, solid, box, cyl, strut, project, screenPoly, NEAR } from './mini3d.js';
+import { cam, toView, fillView, fogged, hex, mix, drawSolid, solid, box, cyl, strut, project, screenPoly, pyramid, NEAR } from './mini3d.js';
 
 export const SEA = 0, CELL = 48, VC = 700;
 // Three crossing swells; the game scales them by depth and by the storm.
@@ -495,7 +495,7 @@ function build(o) {
       for (let k = 0; k < 7; k++) { const a = -1.2 + k * 0.4, d = 22 + (k % 3) * 6; p = T(Math.sin(a) * d, 12 + Math.cos(a) * d * 0.7); out.push(cyl(p[0], y - 2, p[1], 3 + (k % 3) * 1.4, 1.6, 3.5 + (k % 2) * 2, 6, rk[k % 4], k)); }
       break; }
     case 'ruin': for (let k = 0; k < 6; k++) { const a = k * 1.05 + v * 4; out.push(cyl(x + Math.cos(a) * 14, y - 1, z + Math.sin(a) * 14, 2.2, 2, 8 + (k % 3) * 5, 6, '#c9bfa2')); if (k % 2) out.push(box(x + Math.cos(a) * 14, y + 8 + (k % 3) * 5, z + Math.sin(a) * 14, 7, 1.6, 3, '#bdb392')); } out.push(box(x, y - 1, z, 12, 1.4, 12, '#b9af92')); break;
-    case 'pyramid': out.push(cyl(x, y - 2, z, 95 * 1.4142, 0.4, 90, 4, '#d9b66a', Math.PI / 4 + yaw)); out.push(cyl(x, y + 54, z, 134 * 0.38, 0.4, 36, 4, '#e8c97c', Math.PI / 4 + yaw)); break;
+    case 'pyramid': out.push(pyramid(x, y - 2, z, 95, 92, yaw, '#d9b66a', '#cfa95f', '#e8c97c')); break;
     case 'igloo': out.push(cyl(x, y - 1, z, 10, 5, 6, 10, '#eef5f9')); out.push(cyl(x, y + 5, z, 5.2, 1.6, 3.6, 10, '#f6fafc')); out.push(box(x + Math.sin(yaw) * 10, y - 1, z + Math.cos(yaw) * 10, 5, 4.6, 6, '#e4eef3', yaw)); break;
     case 'lighthouse': out.push(cyl(x, y - 2, z, 7, 4.4, 30, 8, '#f4f1e6')); out.push(cyl(x, y + 10, z, 5.8, 5.2, 7, 8, '#d0432b')); out.push(cyl(x, y + 22, z, 5.0, 4.5, 7, 8, '#d0432b')); out.push(cyl(x, y + 28, z, 6.8, 6.8, 1.2, 8, '#3a4252')); out.push(cyl(x, y + 29, z, 3.4, 3.4, 4, 8, '#ffe9a0')); out.push(cyl(x, y + 33, z, 4.6, 0.3, 4, 8, '#d0432b')); break;
   }

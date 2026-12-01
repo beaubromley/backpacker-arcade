@@ -95,6 +95,16 @@ export function strut(a, b, w, color) {
   const A = at(a), B = at(b);
   return solid([[A[0], A[1], B[1], B[0]], [A[1], A[2], B[2], B[1]], [A[2], A[3], B[3], B[2]], [A[3], A[0], B[0], B[3]]], color);
 }
+// A square pyramid as ONE convex solid, its sides cut into stone courses of alternating colour (and a pale capstone).
+// Being a single solid there is nothing to sort or overlap, so it never flickers or tears when seen from a plane.
+export function pyramid(x, y0, z, half, hgt, a, c1, c2, cap, courses = 14) {
+  const R = half * Math.SQRT2, corner = (i, t) => { const ang = a + Math.PI / 4 + i * Math.PI / 2; return [x + Math.cos(ang) * R * (1 - t), y0 + hgt * t, z + Math.sin(ang) * R * (1 - t)]; };
+  const faces = [], tags = [];
+  for (let i = 0; i < 4; i++) for (let k = 0; k < courses; k++) { const t0 = k / courses, t1 = (k + 1) / courses; faces.push([corner(i, t0), corner(i + 1, t0), corner(i + 1, t1), corner(i, t1)]); tags.push(k >= courses - 2 ? cap : k & 1 ? c2 : c1); }
+  const sol = solid(faces, c1);
+  sol.faces.forEach((f, n) => { const nb = hex(tags[n]), r = f.rgb[0] / (f.base[0] || 1); f.base = nb; f.rgb = nb.map(ch => Math.min(255, ch * r)); });
+  return sol;
+}
 export function drawSolid(c, s) {
   const dx = s.x - cam.x, dy = s.y - cam.y, dz = s.z - cam.z, dist = Math.hypot(dx, dy, dz);
   for (const f of s.faces) {
