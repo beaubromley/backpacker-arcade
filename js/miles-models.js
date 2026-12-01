@@ -203,13 +203,23 @@ export function vehicleParts(type, a = {}) {
     ps.push(B(-0.6, 1.5, -0.2, 0.18, 0.18, 1.0, DARK), B(0.6, 1.5, -0.2, 0.18, 0.18, 1.0, DARK));
     if (rider) ps.push(...shift(boyParts({ sit: true, pedal: true, ph: a.ph ?? 0, lean: 0.5 }), 0, 0.85, -1.0));
   } else if (type === 'jeep') {
-    ps.push(B(0, 1.2, 0, 5.6, 0.9, 13.5, DARK), L(0, 2.0, -0.6, 6.4, 11.6, 6.2, 11.2, 1.7, col), L(0, 2.9, 4.9, 6.0, 5.2, 5.6, 4.8, 0.9, col), B(0, 2.0, 7.35, 5.0, 1.6, 0.4, DARK), B(-2.0, 2.7, 7.4, 1.1, 1.0, 0.35, '#fff2a0'), B(2.0, 2.7, 7.4, 1.1, 1.0, 0.35, '#fff2a0'));
-    ps.push(B(0, 1.5, 7.6, 6.4, 0.6, 0.8, '#9aa4b2'), B(0, 1.6, -7.1, 6.4, 0.6, 0.8, '#9aa4b2'), B(0, 2.8, -6.6, 6.2, 1.6, 0.4, col), B(-1.4, 3.6, -0.2, 1.8, 0.5, 2.0, '#3a3f4a'), B(1.4, 3.6, -0.2, 1.8, 0.5, 2.0, '#3a3f4a'), B(0, 4.0, -2.4, 4.4, 0.9, 1.2, '#3a3f4a'));
-    ps.push(L(0, 3.6, 2.4, 5.8, 0.35, 5.8, 0.35, 1.9, GLASS, -0.8));
-    for (const sd of [-1, 1]) ps.push(B(sd * 2.8, 3.6, -2.6, 0.35, 3.0, 0.35, '#3a3f4a'));
-    ps.push(B(0, 6.5, -2.6, 5.9, 0.35, 0.35, '#3a3f4a'), C('z', 0, 3.4, -7.4, 1.5, 0.8, 10, TIRE));
-    for (const [sx, sz, st] of [[-1, 4.4, 1], [1, 4.4, 1], [-1, -4.4, 0], [1, -4.4, 0]]) ps.push(...wheel('x', sx * 3.15, 1.9, sz, 1.95, 1.3, spin * sx, st ? steer * 0.45 : 0));
-    if (rider) ps.push(...shift(boyParts({ sit: true, nolegs: true }), -1.4, 1.5, -0.4));
+    // A lifted jeep: big tyres, a body raised on springs and shocks, flared arches and a spare mounted on the back.
+    const lift = 2.0, body = [];
+    body.push(B(0, 1.2, 0, 5.6, 0.9, 13.5, DARK), L(0, 2.0, -0.6, 6.4, 11.6, 6.2, 11.2, 1.7, col), L(0, 2.9, 4.9, 6.0, 5.2, 5.6, 4.8, 0.9, col), B(0, 2.0, 7.35, 5.0, 1.6, 0.4, DARK), B(-2.0, 2.7, 7.4, 1.1, 1.0, 0.35, '#fff2a0'), B(2.0, 2.7, 7.4, 1.1, 1.0, 0.35, '#fff2a0'));
+    body.push(B(0, 1.5, 7.6, 6.4, 0.6, 0.8, '#9aa4b2'), B(0, 1.6, -7.1, 6.4, 0.6, 0.8, '#9aa4b2'), B(0, 2.8, -6.6, 6.2, 1.6, 0.4, col), B(-1.4, 3.6, -0.2, 1.8, 0.5, 2.0, '#3a3f4a'), B(1.4, 3.6, -0.2, 1.8, 0.5, 2.0, '#3a3f4a'), B(0, 4.0, -2.4, 4.4, 0.9, 1.2, '#3a3f4a'));
+    body.push(L(0, 3.6, 2.4, 5.8, 0.35, 5.8, 0.35, 1.9, GLASS, -0.8));
+    for (const sd of [-1, 1]) body.push(B(sd * 2.8, 3.6, -2.6, 0.35, 3.0, 0.35, '#3a3f4a'));
+    body.push(B(0, 6.5, -2.6, 5.9, 0.35, 0.35, '#3a3f4a'));
+    ps.push(...shift(body, 0, lift, 0));
+    // axles, springs and shocks that hold the body up
+    for (const sz of [-4.7, 4.7]) { ps.push(B(0, 2.0, sz, 6.6, 0.55, 0.7, DARK)); for (const sx of [-1, 1]) ps.push(S([sx * 2.3, 2.3, sz], [sx * 2.3, 3.4 + lift, sz], 0.45, '#e0a526'), S([sx * 3.0, 2.2, sz + 0.5], [sx * 2.6, 3.6 + lift, sz + 0.5], 0.28, '#c9ced6')); }
+    // the spare, on a bracket at the back
+    ps.push(B(0, 3.0, -7.6, 1.0, 3.2, 0.9, DARK), C('z', 0, 6.2, -8.6, 2.9, 1.5, 14, TIRE), C('z', 0, 6.2, -9.4, 1.6, 0.2, 10, RIM), B(0, 3.2, -8.0, 2.4, 0.5, 1.4, DARK));
+    for (const [sx, sz, st] of [[-1, 4.7, 1], [1, 4.7, 1], [-1, -4.7, 0], [1, -4.7, 0]]) {
+      ps.push(...wheel('x', sx * 4.35, 2.95, sz, 2.95, 1.7, spin * sx, st ? steer * 0.45 : 0));
+      ps.push(rotY(B(sx * 4.35, 5.7, sz, 2.2, 0.45, 6.8, DARK), sx * 4.35, sz, st ? steer * 0.0 : 0));
+    }
+    if (rider) ps.push(...shift(boyParts({ sit: true, nolegs: true }), -1.4, 1.5 + lift, -0.4));
   } else if (type === 'snow') {
     for (const sd of [-1, 1]) ps.push(B(sd * 1.9, 0.2, 3.0, 0.8, 0.35, 6.4, '#cfd5df'), L(sd * 1.9, 0.4, 6.4, 0.8, 0.5, 0.8, 0.3, 0.9, '#cfd5df', 0.7));
     ps.push(B(0, 0.7, -2.2, 2.6, 1.5, 5.6, '#2b2f38'), L(0, 1.9, 0.6, 3.4, 6.4, 2.6, 4.2, 1.9, col, 0.8), L(0, 2.6, 3.7, 3.0, 3.0, 2.4, 2.2, 1.0, col, 0.2), B(0, 3.6, -1.7, 2.0, 0.7, 3.4, '#2b2f38'));

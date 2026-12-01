@@ -25,7 +25,7 @@ const VEH = {
   sports: { name: 'Sports car', kind: 'ground', miles: 15, maxS: 195, acc: 85, brk: 130, turn: 2.1, grip: 5.6, rad: 6, cam: [48, 16], climb: 0.65, wheel: 1.55, home: 140, desc: 'The fastest thing on the ground.' },
   van: { name: 'Van', kind: 'ground', miles: 3, maxS: 115, acc: 38, brk: 90, turn: 1.6, grip: 4.2, rad: 7, cam: [50, 20], climb: 0.75, wheel: 1.7, home: 55, desc: 'Roomy and steady.' },
   pickup: { name: 'Pickup truck', kind: 'ground', miles: 4, maxS: 130, acc: 52, brk: 105, turn: 1.85, grip: 4.4, rad: 7, cam: [48, 18], climb: 1.0, wheel: 2.0, home: 65, desc: 'Tough on rough ground.' },
-  jeep: { name: 'Jeep', kind: 'ground', miles: 4, maxS: 135, acc: 58, brk: 115, turn: 2.0, grip: 4.6, rad: 6, cam: [44, 16], climb: 0.9, wheel: 1.95, home: 60, desc: 'Goes almost anywhere.' },
+  jeep: { name: 'Jeep', kind: 'ground', miles: 4, maxS: 135, acc: 58, brk: 115, turn: 2.0, grip: 4.6, rad: 6.5, cam: [50, 19], climb: 1.2, wheel: 2.95, home: 60, desc: 'Goes almost anywhere.' },
   monster: { name: 'Monster truck', kind: 'ground', miles: 12, maxS: 110, acc: 50, brk: 90, turn: 1.7, grip: 3.8, rad: 9, cam: [66, 26], climb: 1.8, wheel: 4.4, crush: true, home: 120, desc: 'Climbs steep hills and flattens bushes, rocks and cacti.' },
   tractor: { name: 'Tractor', kind: 'ground', miles: 2, maxS: 46, acc: 22, brk: 60, turn: 1.6, grip: 6, rad: 6, cam: [42, 16], climb: 1.3, wheel: 3.0, home: 30, desc: 'Slow, steady and silly.' },
   bus: { name: 'School bus', kind: 'ground', miles: 6, maxS: 95, acc: 28, brk: 70, turn: 1.15, grip: 4, rad: 9, cam: [66, 24], climb: 0.6, wheel: 1.9, home: 80, desc: 'A very long vehicle.' },
@@ -83,7 +83,7 @@ export default {
     const g = base({
       skydive: false, chuteOpen: false, chuteK: 0,
       places, planet: null, gk: 1, homeP: { x: 0, z: 0 }, earth: null, pveh: {}, worlds: {}, inSpace: null, rk: null,
-      wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, showMap: false, mapZoom: 1, mapList: null, exploreAt: 0,
+      wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, showMap: false, probe: null, mapZoom: 1, mapList: null, exploreAt: 0,
       level, w, veh, disc, extra, spotted, chests, cavesSeen, animals: [], genA: new Set(), faunaAt: 0, chirpAt: 0, inCave: null, cave: null, caveCool: 0, caveHintAt: -9, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
       stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
@@ -224,7 +224,7 @@ export default {
         }
       },
       near() { // the vehicle Miles could get on
-        if (this.mode !== 'foot') return null;
+        if (this.mode !== 'foot' || this.inCave || this.inSpace || this.skydive) return null;
         let best = null, bd = 1e9; for (const v of this.veh) { const d = Math.hypot(v.x - this.x, v.z - this.z); if (d < VEH[v.type].rad + 22 && d < bd && Math.abs(v.y - this.y) < 14) { bd = d; best = v; } }
         return best;
       },
@@ -238,8 +238,8 @@ export default {
       },
       down(x, y, id) {
         if (this.inSpace) { this.spaceDown(x, y); return; }
-        if (this.showMap) { if (Math.hypot(x - 100, y - 440) < 26) { this.mapZoom = Math.max(0, this.mapZoom - 1); this.mapList = null; this.sfx('click'); } else if (Math.hypot(x - 260, y - 440) < 26) { this.mapZoom = Math.min(3, this.mapZoom + 1); this.mapList = null; this.sfx('click'); } else this.toggleMap(); return; }
-        if (Math.hypot(x - (W - 38), y - 48) < 32) { this.toggleMap(); return; }
+        if (this.showMap) { if (Math.hypot(x - 100, y - 440) < 26) { this.mapZoom = Math.max(0, this.mapZoom - 1); this.mapList = null; this.sfx('click'); } else if (Math.hypot(x - 260, y - 440) < 26) { this.mapZoom = Math.min(3, this.mapZoom + 1); this.mapList = null; this.sfx('click'); } else if (Math.abs(x - 180) < 165 && Math.abs(y - 255) < 165) { const ft = FT_PX[this.mapZoom], wx = this.x + (x - 180) * ft, wz = this.z - (y - 255) * ft; this.probe = { x: wx, z: wz, ft: this.w.heightR(wx, wz) }; this.sfx('click'); } else this.toggleMap(); return; }
+        if (Math.hypot(x - (W - 40), y - 50) < 34) { this.toggleMap(); return; }
         if (Math.hypot(x - ACT.x, y - ACT.y) < ACT.r + 14) { this.actId = id; this.act(); return; }
         if (Math.hypot(x - GAS.x, y - GAS.y) < GAS.r + 12) { this.gasId = id; return; }
         if (this.mode !== 'foot' && Math.hypot(x - BRK.x, y - BRK.y) < BRK.r + 12) { this.brkId = id; return; }
@@ -249,10 +249,11 @@ export default {
       move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
       up(x, y, from, id) { if (this.actId === id) this.actId = null; if (this.gasId === id) this.gasId = null; if (this.brkId === id) this.brkId = null; if (this.endId === id) { this.endId = null; this.ending = 0; } if (this.stick && this.stick.id === id) this.stick = null; },
       key(code, on) { if (on && code === 'KeyM') { this.toggleMap(); return; } if (on && this.showMap) { this.showMap = false; return; } if (on && (code === 'Space' || code === 'Enter' || code === 'KeyF')) this.act(); },
-      toggleMap() { if (this.planet || this.inSpace) { this.toast('There is no map out here', '#ffffff'); return; } this.showMap = !this.showMap; this.mapList = null; this.sfx('click'); if (this.showMap) this.saveMap(); },
+      toggleMap() { this.probe = null; if (this.planet || this.inSpace) { this.toast('There is no map out here', '#ffffff'); return; } this.showMap = !this.showMap; this.mapList = null; this.sfx('click'); if (this.showMap) this.saveMap(); },
       // The round button: get on a vehicle that is close, get off the one you are riding, or jump.
       act() {
-        if (this.final || this.inCave) return;
+        if (this.final) return;
+        if (this.inCave) { if (!this.cj) { this.cj = { h: 0, v: 22 }; this.sfx('click'); } return; }
         if (this.skydive) {
           if (this.now - (this.chuteAt ?? -9) < 0.6) return; this.chuteAt = this.now;
           if (!this.chuteOpen) this.openChute();
@@ -666,7 +667,7 @@ const FT_PX = [10, 26, 70, 190];
 const shadeCol = (col, h) => { const k = 0.82 + Math.min(0.3, h / 900), v = hex(col); return `rgb(${Math.min(255, v[0] * k) | 0},${Math.min(255, v[1] * k) | 0},${Math.min(255, v[2] * k) | 0})`; };
 function star(c, x, y, r) { c.fillStyle = '#ffd23c'; c.strokeStyle = '#7a5a10'; c.lineWidth = 1.2; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fill(); c.stroke(); }
 function drawMap(c, g) {
-  const w = g.w, ft = FT_PX[g.mapZoom], cx = 180, cy = 255, half = 165, X = wx => cx + (wx - g.x) / ft, Y = wz => cy + (wz - g.z) / ft;
+  const w = g.w, ft = FT_PX[g.mapZoom], cx = 180, cy = 255, half = 165, X = wx => cx + (wx - g.x) / ft, Y = wz => cy - (wz - g.z) / ft;
   c.fillStyle = 'rgba(8,12,24,.88)'; c.fillRect(0, 0, W, H);
   words(c, 'MAP', 180, 62, 24, '#fffaf0', '#1d1b16'); words(c, `${g.wonders.size} of ${w.wonders.length} wonders found`, 180, 84, 12, '#ffe9a0', '#1d1b16');
   c.save(); c.beginPath(); c.rect(cx - half, cy - half, half * 2, half * 2); c.clip(); c.fillStyle = '#0f1626'; c.fillRect(cx - half, cy - half, half * 2, half * 2);
@@ -674,15 +675,17 @@ function drawMap(c, g) {
     g.mapList = []; const span = half * ft + 400;
     for (const k of g.explored) { const i = Math.floor(k / 100000) - 50000, j = (k % 100000) - 50000, x = (i + 0.5) * 400, z = (j + 0.5) * 400; if (Math.abs(x - g.x) > span || Math.abs(z - g.z) > span) continue; const h = w.heightR(x, z), b = w.biomeAt(x, z, h); g.mapList.push([i * 400, j * 400, h > 0 && b !== 'ocean' && b !== 'lake' ? shadeCol(BCOL[b] ?? '#7fbf5a', h) : BCOL[b] ?? '#1f5f9e']); }
   }
-  const sz = Math.max(1.5, 400 / ft) + 0.6; for (const [x, z, col] of g.mapList) { c.fillStyle = col; c.fillRect(X(x), Y(z), sz, sz); }
+  const sz = Math.max(1.5, 400 / ft) + 0.6; for (const [x, z, col] of g.mapList) { c.fillStyle = col; c.fillRect(X(x), Y(z + 400), sz, sz); }
   c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1; for (let k = -3; k <= 3; k++) { c.beginPath(); c.moveTo(cx + k * 55, cy - half); c.lineTo(cx + k * 55, cy + half); c.moveTo(cx - half, cy + k * 55); c.lineTo(cx + half, cy + k * 55); c.stroke(); }
   { const hx = X(0), hy = Y(0); poly(c, '#fffaf0', [[hx - 6, hy + 5], [hx + 6, hy + 5], [hx + 6, hy - 1], [hx, hy - 7], [hx - 6, hy - 1]]); }
   for (const key of g.cavesSeen) { const m = /^c(-?\d+)_(-?\d+)$/.exec(key), cv = m && w.caveIn(+m[1], +m[2]); if (cv) { c.fillStyle = '#1d1b16'; c.beginPath(); c.arc(X(cv.mx), Y(cv.mz), 5, 0, 7); c.fill(); c.strokeStyle = '#ffe9a0'; c.lineWidth = 1.5; c.stroke(); } }
   for (const wd of w.wonders) { if (!g.wonders.has(wd.id)) continue; const sx = X(wd.x), sy = Y(wd.z); if (sx < cx - half - 40 || sx > cx + half + 40 || sy < cy - half - 20 || sy > cy + half + 20) continue; star(c, sx, sy, 8); words(c, wd.name, Math.min(cx + half - 40, Math.max(cx - half + 40, sx)), sy + 18, 9, '#ffe9a0', '#1d1b16'); }
-  { const px = cx, py = cy, a = g.yaw; poly(c, '#ff5a3c', [[px + Math.sin(a) * 9, py + Math.cos(a) * 9], [px + Math.sin(a + 2.5) * 7, py + Math.cos(a + 2.5) * 7], [px + Math.sin(a - 2.5) * 7, py + Math.cos(a - 2.5) * 7]]); }
+  { const px = cx, py = cy, a = g.yaw; poly(c, '#ff5a3c', [[px + Math.sin(a) * 9, py - Math.cos(a) * 9], [px + Math.sin(a + 2.5) * 7, py - Math.cos(a + 2.5) * 7], [px + Math.sin(a - 2.5) * 7, py - Math.cos(a - 2.5) * 7]]); }
+  words(c, 'N', cx, cy - half + 14, 13, '#ff6a4a', '#0f1626');
+  if (g.probe) { const px = X(g.probe.x), py = Y(g.probe.z); c.strokeStyle = '#ffffff'; c.lineWidth = 1.6; c.beginPath(); c.arc(px, py, 7, 0, 7); c.moveTo(px - 11, py); c.lineTo(px + 11, py); c.moveTo(px, py - 11); c.lineTo(px, py + 11); c.stroke(); }
   c.restore(); c.strokeStyle = '#fffaf0'; c.lineWidth = 2.5; c.strokeRect(cx - half, cy - half, half * 2, half * 2);
   for (const [bx, label] of [[100, '-'], [260, '+']]) { c.fillStyle = '#26324a'; c.beginPath(); c.arc(bx, 440, 22, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.stroke(); words(c, label, bx, 448, 24, '#fffaf0'); }
-  words(c, `${(half * 2 * ft / 5280).toFixed(1)} mi across`, 180, 446, 11, '#cfe0ff'); words(c, 'Tap the map to close', 180, 486, 12, '#fffaf0', '#1d1b16');
+  words(c, `${(half * 2 * ft / 5280).toFixed(1)} mi across`, 180, 446, 11, '#cfe0ff'); words(c, g.probe ? `That spot: ${g.probe.ft < 0 ? `${Math.round(-g.probe.ft).toLocaleString('en-US')} ft under water` : `${Math.round(g.probe.ft).toLocaleString('en-US')} ft elevation`}` : `You are at ${Math.round(g.y).toLocaleString('en-US')} ft elevation`, 180, 478, 13, '#ffe9a0', '#1d1b16'); words(c, 'Tap the map to check a spot. Tap outside to close', 180, 498, 11, '#fffaf0', '#1d1b16');
 }
 function sleepZ(c, g, a) {
   const base = a.y + heightOf(a.kind) * 0.55;
@@ -730,10 +733,12 @@ function hud(c, g) {
   if (ft < 5280) { c.fillStyle = soft; c.fillRect(14, 64, 110, 6); c.fillStyle = '#ffd45c'; c.fillRect(14, 64, 110 * clamp(ft / 5280, 0, 1), 6); c.font = '700 10px "Avenir Next", system-ui, sans-serif'; c.fillStyle = '#fffaf0'; c.fillText('to the first mile', 14, 82); }
   // The way home.
   if (!g.inCave && !g.inSpace) {
-  const hx = g.homeP.x - g.x, hz = g.homeP.z - g.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz) - cam.yaw, cx = W - 38, cy = 48;
-  c.fillStyle = soft; c.beginPath(); c.arc(cx, cy, 25, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.stroke();
-  poly(c, '#ffd45c', [[cx + Math.sin(a) * 19, cy - Math.cos(a) * 19], [cx + Math.sin(a + 2.5) * 11, cy - Math.cos(a + 2.5) * 11], [cx + Math.sin(a + Math.PI) * 4, cy - Math.cos(a + Math.PI) * 4], [cx + Math.sin(a - 2.5) * 11, cy - Math.cos(a - 2.5) * 11]]);
-  words(c, `${g.planet ? 'rocket' : 'home'} ${fmt(hd)}`, cx, cy + 40, 10, '#fffaf0', 'rgba(20,24,40,.7)'); words(c, 'tap: map', cx, cy + 52, 9, '#ffe9a0', 'rgba(20,24,40,.7)');
+  const hx = g.homeP.x - g.x, hz = g.homeP.z - g.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz) - cam.yaw, cx = W - 40, cy = 50, an = -cam.yaw; // north is straight ahead at the start (+z): up on the map
+  c.fillStyle = soft; c.beginPath(); c.arc(cx, cy, 28, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1.5; c.stroke();
+  for (let k = 1; k < 4; k++) { c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(cx + Math.sin(an + k * Math.PI / 2) * 22, cy - Math.cos(an + k * Math.PI / 2) * 22, 1.8, 0, 7); c.fill(); }
+  poly(c, '#ffd45c', [[cx + Math.sin(a) * 14, cy - Math.cos(a) * 14], [cx + Math.sin(a + 2.5) * 8, cy - Math.cos(a + 2.5) * 8], [cx + Math.sin(a + Math.PI) * 3, cy - Math.cos(a + Math.PI) * 3], [cx + Math.sin(a - 2.5) * 8, cy - Math.cos(a - 2.5) * 8]]);
+  words(c, 'N', cx + Math.sin(an) * 21, cy - Math.cos(an) * 21 + 4, 12, '#ff6a4a', 'rgba(20,24,40,.9)');
+  words(c, `${g.planet ? 'rocket' : 'home'} ${fmt(hd)}`, cx, cy + 44, 10, '#fffaf0', 'rgba(20,24,40,.7)'); words(c, `${Math.round(g.y).toLocaleString('en-US')} ft elev`, cx, cy + 57, 10, '#cfe9ff', 'rgba(20,24,40,.7)'); words(c, 'tap: map', cx, cy + 69, 9, '#ffe9a0', 'rgba(20,24,40,.7)');
   } else words(c, 'Walk back to the light to leave', 180, 118, 12, '#fff1c0', 'rgba(0,0,0,.8)');
   // End trip: hold to finish.
   c.fillStyle = soft; c.fillRect(END.x, END.y, END.w, END.h); c.fillStyle = '#e0604c'; c.fillRect(END.x, END.y, END.w * g.ending, END.h); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5; c.strokeRect(END.x, END.y, END.w, END.h); words(c, g.ending > 0 ? 'KEEP HOLDING' : 'HOLD: END TRIP', END.x + END.w / 2, END.y + 17, 10, '#fffaf0');

@@ -75,7 +75,7 @@ export function caveStep(g, dt, t, inp, runMax, runSpr) {
   if (m > 0.1) { let d = Math.atan2(wx, wz) - g.yaw; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; g.yaw += d * Math.min(1, 13 * dt); }
   const ox = g.x, oz = g.z; g.x += g.vx * dt; g.z += g.vz * dt;
   const cl = clearance(C.nodes, g.x, g.z); if (cl.c < 3.5) { const [px, pz, rr] = nearestOnPath(C.nodes, g.x, g.z, cl.seg), d = Math.hypot(g.x - px, g.z - pz) || 1, lim = Math.max(2, rr - 3.5); g.x = px + (g.x - px) / d * lim; g.z = pz + (g.z - pz) / d * lim; }
-  g.y += (floorAt(C.nodes, g.x, g.z) - g.y) * Math.min(1, 14 * dt); const sp = Math.hypot(g.vx, g.vz); g.speed = sp; g.ph += sp * dt * 0.62; if (sp < 0.5) g.sprintK *= 0.9; g.pitch = 0; g.roll = 0;
+  { const fy = floorAt(C.nodes, g.x, g.z); if (g.cj) { g.cj.v -= 72 * (g.gk ?? 1) * dt; g.cj.h = Math.max(0, g.cj.h + g.cj.v * dt); if (g.cj.h <= 0 && g.cj.v < 0) g.cj = null; } g.y += (fy + (g.cj ? g.cj.h : 0) - g.y) * Math.min(1, (g.cj ? 40 : 14) * dt); } const sp = Math.hypot(g.vx, g.vz); g.speed = sp; g.ph += sp * dt * 0.62; if (sp < 0.5) g.sprintK *= 0.9; g.pitch = 0; g.roll = 0;
   const step = Math.hypot(g.x - ox, g.z - oz); if (step < 40) g.dist += step;
   // Camera: behind and a little above, pulled in if it would end up in the rock.
   g.camYaw += ((() => { let d = g.yaw - g.camYaw; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; })()) * Math.min(1, (m > 0.3 ? 1.6 : 0.3) * dt);
