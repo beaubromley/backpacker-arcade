@@ -1,6 +1,7 @@
 // Miles: an endless, procedural world. Everything is a pure function of a seed and a position, so the land is never stored:
 // it is generated around you as you travel. Terrain is drawn as a "clipmap" (fine cells near you, coarse cells far away), and
 // scenery (trees, rocks, buildings) is grown per 48 foot cell and cached. One world unit is one foot.
+import { getWonders } from './miles-wonders.js';
 import { cam, toView, fillView, fogged, hex, mix, drawSolid, solid, box, cyl, strut, project, NEAR } from './mini3d.js';
 
 export const SEA = 0, CELL = 48, VC = 700;
@@ -61,7 +62,8 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     t = clamp((t - 0.5) * 2.7 + 0.5, 0, 1); w = clamp((w - 0.5) * 2.7 + 0.5, 0, 1);
     const hb = homeB(x, z); return [start.t + (t - start.t) * hb, start.w + (w - start.w) * hb];
   };
-  const height = (x, z) => {
+  const lmCache = new Map();
+  const height0 = (x, z) => {
     const hb = homeB(x, z);
     const ec = fbm(x / 7000, z / 7000, S + 1, 3);
     let h = (ec - 0.41) * 560;
@@ -77,6 +79,19 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     if (opts.runway) { const q = (1 - sm(RUN.w, RUN.w + 70, Math.abs(x - RUN.x))) * (1 - sm(RUN.z1, RUN.z1 + 80, Math.abs(z))); h += (6 - h) * q; }
     return h;
   };
+  // The land as drawn (with the canyon, the mounds and the flattened ground at the wonders), and the land as walked on, which also has
+  // the climbable pyramids in it. Keeping them apart lets the pyramids be drawn as proper solids that Miles walks up the sides of.
+  const slope0 = (x, z) => { const e = 6; return Math.hypot(height0(x + e, z) - height0(x - e, z), height0(x, z + e) - height0(x, z - e)) / (2 * e); };
+  const WON = getWonders(S, height0, slope0);
+  const heightR = (x, z) => { let h = height0(x, z); for (const wd of WON) { if (!wd.shape) continue; const dx = x - wd.x, dz = z - wd.z; if (dx * dx + dz * dz < wd.R2) h = wd.shape(x, z, h, dx, dz); } return h; };
+  const PH = 95, PT = 88;
+  const climbAt = (x, z) => {
+    let top = -1e9;
+    for (const wd of WON) for (const p of wd.climb) { const d = Math.max(Math.abs(x - p.x), Math.abs(z - p.z)); if (d < p.half) top = Math.max(top, p.y + p.hgt * (1 - d / p.half)); }
+    const lm = lmCache.get(Math.floor(x / LM) * 7919 + Math.floor(z / LM)); if (lm && lm.type === 'pyramid') { const d = Math.max(Math.abs(x - lm.x), Math.abs(z - lm.z)); if (d < PH) top = Math.max(top, lm.y + PT * (1 - d / PH)); }
+    return top;
+  };
+  const height = (x, z) => { const h = heightR(x, z), c = climbAt(x, z); return c > h ? c : h; };
   const slopeAt = (x, z) => { const e = 6; return Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e); };
   const biomeAt = (x, z, h = height(x, z)) => {
     if (h < -0.5) return h < -26 ? 'ocean' : 'lake';
@@ -90,6 +105,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     return w > 0.38 ? 'meadow' : 'plains';
   };
   const groundColor = (x, z, h, slope) => {
+    for (const wd of WON) { if (!wd.tint) continue; const dx = x - wd.x, dz = z - wd.z; if (dx * dx + dz * dz < wd.R2) { const c = wd.tint(x, z, h, slope); if (c) return hex(c); } }
     const [t, w] = clim(x, z), tt = clamp(sm(0.22, 0.42, t) + sm(0.56, 0.74, t), 0, 1.999), ti = Math.floor(tt), tf = tt - ti, ww = clamp(sm(0.12, 0.36, w) + sm(0.46, 0.7, w), 0, 1.999), wi = Math.floor(ww), wf = ww - wi;
     const row = (r) => mixc(GCOL[r][wi], GCOL[r][wi + 1], wf);
     let col = mixc(row(ti), row(ti + 1), tf);
@@ -103,7 +119,6 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   };
 
   // ---- Landmarks: a few special places, at most one in every 640 foot square.
-  const lmCache = new Map();
   const landmarkIn = (I, J) => {
     const key = I * 7919 + J; if (lmCache.has(key)) return lmCache.get(key);
     let out = null;
@@ -111,8 +126,8 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     if (r(0) < 0.4) {
       const x = I * LM + 90 + r(1) * (LM - 180), z = J * LM + 90 + r(2) * (LM - 180);
       if (Math.hypot(x, z) > 220) {
-        const h = height(x, z), b = biomeAt(x, z, h);
-        if (h > 4 && LM_FOR[b] && slopeAt(x, z) < 0.22) { const list = LM_FOR[b]; out = { type: list[Math.floor(r(3) * list.length)], x, z, y: h, yaw: Math.floor(r(4) * 4) * Math.PI / 2, key, found: false }; }
+        const h = heightR(x, z), b = biomeAt(x, z, h), sl = (() => { const e = 6; return Math.hypot(heightR(x + e, z) - heightR(x - e, z), heightR(x, z + e) - heightR(x, z - e)) / (2 * e); })();
+        if (h > 4 && LM_FOR[b] && sl < 0.22) { const list = LM_FOR[b]; out = { type: list[Math.floor(r(3) * list.length)], x, z, y: h, yaw: Math.floor(r(4) * 4) * Math.PI / 2, key, found: false }; }
       }
     }
     lmCache.set(key, out); return out;
@@ -138,9 +153,11 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   };
   const caveNear = (x, z, r) => { const I0 = Math.floor((x - r) / CV), I1 = Math.floor((x + r) / CV), J0 = Math.floor((z - r) / CV), J1 = Math.floor((z + r) / CV); for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const c = caveIn(I, J); if (c && Math.hypot(c.mx - x, c.mz - z) < r) return c; } return null; };
 
+  const wonCells = new Map(); for (const wd of WON) for (const o of wd.objs) { const k = Math.floor(o.x / CELL) * 100003 + Math.floor(o.z / CELL); (wonCells.get(k) ?? wonCells.set(k, []).get(k)).push(o); }
+  const summitNear = (x, z, y) => { for (const wd of WON) for (const p of wd.summits) if (Math.hypot(x - p.x, z - p.z) < 26 && y > p.y - 12) return { key: `${wd.id}:${p.name}`, name: p.name }; const lm = lmCache.get(Math.floor(x / LM) * 7919 + Math.floor(z / LM)); if (lm && lm.type === 'pyramid' && Math.hypot(x - lm.x, z - lm.z) < 26 && y > lm.y + PT - 12) return { key: `p${lm.key}`, name: 'a pyramid' }; return null; };
   // ---- Scenery.
   const cells = new Map();
-  const homeSpot = (x, z) => Math.hypot(x - home.x, z - home.z) < 70 || (Math.abs(x) < 118 && z > 60 && z < 168) || (opts.runway && Math.abs(x - RUN.x) < RUN.w + 25 && Math.abs(z) < RUN.z1 + 40) || Math.hypot(x - POND.x, z - POND.z) < POND.r + 25 || (opts.hangar && Math.hypot(x - (RUN.x - 70), z + 470) < 50);
+  const homeSpot = (x, z) => Math.hypot(x - home.x, z - home.z) < 70 || WON.some(wd => wd.flat && Math.hypot(x - wd.x, z - wd.z) < wd.flat + 30) || (Math.abs(x) < 118 && z > 60 && z < 168) || (opts.runway && Math.abs(x - RUN.x) < RUN.w + 25 && Math.abs(z) < RUN.z1 + 40) || Math.hypot(x - POND.x, z - POND.z) < POND.r + 25 || (opts.hangar && Math.hypot(x - (RUN.x - 70), z + 470) < 50);
   function gen(i, j) {
     const out = [], x0 = i * CELL, z0 = j * CELL, cx = x0 + CELL / 2, cz = z0 + CELL / 2;
     const r = k => ih(i, j, S + 100 + k * 7);
@@ -166,8 +183,9 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     }
     if (opts.dock && Math.floor((POND.x + POND.r - 8) / CELL) === i && Math.floor(POND.z / CELL) === j) out.push({ t: 'dock', x: POND.x + POND.r - 6, z: POND.z, y: 0.6, s: 1, v: 0, cr: 0, ch: 0, H: 2 });
     { const cv = caveIn(Math.floor(cx / CV), Math.floor(cz / CV)); if (cv && Math.floor(cv.x / CELL) === i && Math.floor(cv.z / CELL) === j) out.push({ t: 'cave', x: cv.x, z: cv.z, y: cv.y, s: 1, v: 0, yaw: cv.yaw, cr: 0, ch: 0, H: 40 }); }
+    { const wl = wonCells.get(i * 100003 + j); if (wl) out.push(...wl); }
     const lm = landmarkIn(Math.floor(cx / LM), Math.floor(cz / LM));
-    if (lm && Math.floor(lm.x / CELL) === i && Math.floor(lm.z / CELL) === j) out.push({ t: lm.type, x: lm.x, z: lm.z, y: lm.y, s: 1, v: ih(i, j, S + 5), yaw: lm.yaw, cr: lm.type === 'pyramid' ? 60 : lm.type === 'lighthouse' ? 8 : 18, ch: lm.type === 'tent' ? 6 : 20, H: lm.type === 'pyramid' ? 90 : 40, lm: lm.type });
+    if (lm && Math.floor(lm.x / CELL) === i && Math.floor(lm.z / CELL) === j) out.push({ t: lm.type, x: lm.x, z: lm.z, y: lm.y, s: 1, v: ih(i, j, S + 5), yaw: lm.yaw, cr: lm.type === 'pyramid' ? 0 : lm.type === 'lighthouse' ? 8 : 18, ch: lm.type === 'tent' ? 6 : 20, H: lm.type === 'pyramid' ? 90 : 40, lm: lm.type });
     const hc = height(cx, cz); if (hc < 1 || homeSpot(cx, cz)) return out;
     const b = biomeAt(cx, cz, hc), table = GROW[b]; if (!table) return out;
     for (let a = 0; a < 4; a++) {
@@ -246,7 +264,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
 
   // A common ride for a spot on foot: used when Miles has been walking a while with nothing to ride nearby.
   const helpType = (x, z, roll) => { const h = height(x, z); if (h < 3 || slopeAt(x, z) > 0.32) return null; const t = SPAWN[biomeAt(x, z, h)]; if (!t) return null; const easy = {}; for (const k in t) if (!['plane', 'biplane', 'airliner', 'bus', 'monster'].includes(k)) easy[k] = t[k]; return choose(easy, roll); };
-  const w = { caveNear, helpType, seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
+  const w = { caveIn, wonders: WON, summitNear, heightR, climbAt, caveNear, helpType, seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
   w.groundAt = (x, z) => Math.max(0, height(x, z));
   w.storm = 0;
   // How high the water stands at a point (relative to the calm surface). Shallow water and lakes are calmer than the open ocean.
@@ -343,7 +361,7 @@ function build(o) {
       for (let k = 0; k < 7; k++) { const a = -1.2 + k * 0.4, d = 22 + (k % 3) * 6; p = T(Math.sin(a) * d, 12 + Math.cos(a) * d * 0.7); out.push(cyl(p[0], y - 2, p[1], 3 + (k % 3) * 1.4, 1.6, 3.5 + (k % 2) * 2, 6, rk[k % 4], k)); }
       break; }
     case 'ruin': for (let k = 0; k < 6; k++) { const a = k * 1.05 + v * 4; out.push(cyl(x + Math.cos(a) * 14, y - 1, z + Math.sin(a) * 14, 2.2, 2, 8 + (k % 3) * 5, 6, '#c9bfa2')); if (k % 2) out.push(box(x + Math.cos(a) * 14, y + 8 + (k % 3) * 5, z + Math.sin(a) * 14, 7, 1.6, 3, '#bdb392')); } out.push(box(x, y - 1, z, 12, 1.4, 12, '#b9af92')); break;
-    case 'pyramid': out.push(cyl(x, y - 3, z, 78, 0.5, 98, 4, '#d9b66a', Math.PI / 4 + yaw)); out.push(cyl(x, y + 40, z, 30, 0.4, 56, 4, '#e8c97c', Math.PI / 4 + yaw)); break;
+    case 'pyramid': out.push(cyl(x, y - 2, z, 95 * 1.4142, 0.4, 90, 4, '#d9b66a', Math.PI / 4 + yaw)); out.push(cyl(x, y + 54, z, 134 * 0.38, 0.4, 36, 4, '#e8c97c', Math.PI / 4 + yaw)); break;
     case 'igloo': out.push(cyl(x, y - 1, z, 10, 5, 6, 10, '#eef5f9')); out.push(cyl(x, y + 5, z, 5.2, 1.6, 3.6, 10, '#f6fafc')); out.push(box(x + Math.sin(yaw) * 10, y - 1, z + Math.cos(yaw) * 10, 5, 4.6, 6, '#e4eef3', yaw)); break;
     case 'lighthouse': out.push(cyl(x, y - 2, z, 7, 4.4, 30, 8, '#f4f1e6')); out.push(cyl(x, y + 10, z, 5.8, 5.2, 7, 8, '#d0432b')); out.push(cyl(x, y + 22, z, 5.0, 4.5, 7, 8, '#d0432b')); out.push(cyl(x, y + 28, z, 6.8, 6.8, 1.2, 8, '#3a4252')); out.push(cyl(x, y + 29, z, 3.4, 3.4, 4, 8, '#ffe9a0')); out.push(cyl(x, y + 33, z, 4.6, 0.3, 4, 8, '#d0432b')); break;
   }
@@ -372,10 +390,10 @@ function drawSorted(c, sols) {
 // How far scenery is drawn. From a plane it reaches farther the higher you are, so the land below does not look bare.
 const REACH = { far: 2300, lo: 1400 };
 export function drawObject(c, o, dist) {
-  if (dist < 9 && !o.lm && o.t !== 'cabin' && o.t !== 'hangar' && o.t !== 'dock' && o.t !== 'cave' && o.t !== 'decal') return; // too close to the camera to draw sensibly
+  if (dist < 9 && !o.lm && o.t !== 'cabin' && o.t !== 'hangar' && o.t !== 'dock' && o.t !== 'cave' && o.t !== 'prebuilt' && o.t !== 'decal') return; // too close to the camera to draw sensibly
   if (o.t === 'decal') { if (dist < 520) DEC(c, o); return; }
-  const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock' || o.t === 'cave';
-  const full = big ? 2200 : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 520 : o.t === 'rock' || o.t === 'cactus' ? 460 : o.t === 'bush' ? 340 : o.t === 'flower' || o.t === 'tuft' ? 260 : 0;
+  const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock' || o.t === 'cave' || o.t === 'prebuilt';
+  const full = big ? Math.max(2600, REACH.far) : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 520 : o.t === 'rock' || o.t === 'cactus' ? 460 : o.t === 'bush' ? 340 : o.t === 'flower' || o.t === 'tuft' ? 260 : 0;
   if (dist < full) { o.sol ??= build(o); if (big || o.sol.length > 5) drawSorted(c, o.sol); else for (const s of o.sol) drawSolid(c, s); return; }
   if (dist > REACH.far) return;
   if (big) return;
@@ -427,7 +445,7 @@ export function drawLand(c, w, t, ents) {
   for (const e of ents) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); e.isEnt = true; put(e, d); }
   const getV = (k, i, j) => {
     const key = vkey(k, i, j); let v = vcache.get(key);
-    if (!v) { const s = STEPS[k], x = i * s, z = j * s, h = w.height(x, z); v = { x, z, h, y: h < 0 ? 0 : h, vv: [0, 0, 0], f: 0 }; vcache.set(key, v); if (vcache.size > 90000) vcache.clear(); }
+    if (!v) { const s = STEPS[k], x = i * s, z = j * s, h = (w.heightR ?? w.height)(x, z); v = { x, z, h, y: h < 0 ? 0 : h, vv: [0, 0, 0], f: 0 }; vcache.set(key, v); if (vcache.size > 90000) vcache.clear(); }
     if (v.f !== frame) { if (v.h < 0) { const d = -v.h; v.y = waveH(v.x, v.z, t) * (0.55 + 0.45 * sm(8, 40, d)) * (0.7 + 2.4 * w.storm) * sm(0, 5, d) * (k >= 3 ? 0.15 : k === 2 ? 0.4 : 1); } toView(v.x, v.y, v.z, v.vv); v.f = frame; }
     return v;
   };
