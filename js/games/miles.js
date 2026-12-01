@@ -660,28 +660,81 @@ function notice(c, text, y, size, color) {
   c.fillStyle = color; lines.forEach((l, i) => c.fillText(l, W / 2, y + i * lh));
 }
 function blob(c, x, y, z, rx, a = 0.28) { const p = project(x, y + 0.2, z); if (!p) return; c.fillStyle = `rgba(20,16,10,${a})`; c.beginPath(); c.ellipse(p[0], p[1], Math.max(1, rx * 330 / p[2]), Math.max(0.6, rx * 330 / p[2] * 0.3), 0, 0, 7); c.fill(); }
+
+// ---- Planet sprites: each is painted once, pixel by pixel, as a lit sphere with real surface detail, then scaled wherever it is drawn.
+const BODY_TEX = new Map();
+const n3 = (x, y, z, sd) => { const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = x - xi, fy = y - yi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w2 = fz * fz * (3 - 2 * fz);
+  const h = (a, b, c2) => hash(a * 73 + c2 * 311 + sd, b * 91 + sd * 7); const l = (a, b, f) => a + (b - a) * f;
+  return l(l(l(h(xi, yi, zi), h(xi + 1, yi, zi), u), l(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), u), v), l(l(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), l(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), v), w2); };
+const f3 = (x, y, z, sd, o = 4) => { let a = 0, m = 0.5, f = 1; for (let i = 0; i < o; i++) { a += m * n3(x * f, y * f, z * f, sd + i * 17); m *= 0.5; f *= 2.03; } return a; };
+function bodyTex(id) {
+  let cv = BODY_TEX.get(id); if (cv) return cv;
+  const S = 400, R = S / 2 - 3; cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d'), im = cx.createImageData(S, S), d = im.data;
+  const craters = []; for (let i = 0; i < (id === 'moon' ? 46 : 14); i++) { const a = hash(i, 301) * TAU, z0 = hash(i, 302) * 2 - 1, q = Math.sqrt(1 - z0 * z0), big = hash(i, 303); craters.push([Math.cos(a) * q, z0, Math.sin(a) * q, 0.05 + big * big * (id === 'moon' ? 0.2 : 0.14)]); }
+  const L = [-0.52, -0.42, 0.74], rot = id === 'earth' ? 0.5 : id === 'mars' ? 2.2 : 1.2;
+  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+    const sx = (px + 0.5 - S / 2) / R, sy = (py + 0.5 - S / 2) / R, rr = sx * sx + sy * sy; if (rr > 1.02) continue;
+    const nz = Math.sqrt(Math.max(0, 1 - rr)), nx = sx, ny = sy, cr = Math.cos(rot), sr = Math.sin(rot), X = nx * cr + nz * sr, Y = -ny, Z = -nx * sr + nz * cr;
+    let r = 0, g = 0, b = 0, haze = 0;
+    if (id === 'moon') {
+      const mare = f3(X * 1.7 + 4, Y * 1.7, Z * 1.7, 11, 3), isM = mare > 0.55 ? Math.min(1, (mare - 0.55) * 9) : 0, fine = f3(X * 9, Y * 9, Z * 9, 21, 3), base = 168 + (fine - 0.5) * 60 - isM * 62;
+      let cr2 = 0; for (const c2 of craters) { const dd = Math.acos(Math.max(-1, Math.min(1, X * c2[0] + Y * c2[1] + Z * c2[2]))) / c2[3]; if (dd < 1) cr2 -= (1 - dd * dd) * 0.5; else if (dd < 1.3) cr2 += (1.3 - dd) * 0.9; else if (dd < 2.6 && c2[3] > 0.16) cr2 += (2.6 - dd) * 0.05; }
+      const v = base * (1 + cr2 * 0.55); r = v; g = v * 0.99; b = v * 0.96;
+    } else if (id === 'mars') {
+      const big = f3(X * 2.2 + 7, Y * 2.2, Z * 2.2, 31, 4), mid = f3(X * 7, Y * 7, Z * 7, 41, 3), dark = Math.min(1, Math.max(0, (big - 0.5) * 5));
+      r = 196 - dark * 70 + (mid - 0.5) * 50; g = 106 - dark * 40 + (mid - 0.5) * 36; b = 64 - dark * 26 + (mid - 0.5) * 24;
+      const lat = Math.abs(Y), cap = (lat - 0.86 - (mid - 0.5) * 0.08) * 28; if (cap > 0) { const k2 = Math.min(1, cap); r += (246 - r) * k2; g += (240 - g) * k2; b += (236 - b) * k2; }
+      const vm = Math.exp(-(((Y + 0.12) * 14) ** 2)) * Math.max(0, 1 - Math.abs(X - 0.1) * 2.2) * 0.9 * (n3(X * 14, Y * 14, Z * 14, 5) > 0.35 ? 1 : 0.4); r *= 1 - vm * 0.4; g *= 1 - vm * 0.45; b *= 1 - vm * 0.45;
+      for (const c2 of craters) { const dd = Math.acos(Math.max(-1, Math.min(1, X * c2[0] + Y * c2[1] + Z * c2[2]))) / c2[3]; if (dd < 1) { r *= 0.88; g *= 0.88; b *= 0.88; } else if (dd < 1.25) { r *= 1.1; g *= 1.08; b *= 1.06; } }
+      haze = 0.5;
+    } else {
+      const cont = f3(X * 1.9 + 2, Y * 1.9, Z * 1.9, 51, 5), land = cont > 0.53 ? Math.min(1, (cont - 0.53) * 11) : 0, det = f3(X * 8, Y * 8, Z * 8, 61, 3);
+      if (land > 0) { const lat = Math.abs(Y), dry = Math.max(0, 1 - Math.abs(lat - 0.28) * 4) * (det > 0.45 ? 1 : 0.4), gr = 1 - dry; r = 60 + dry * 130 + (det - 0.5) * 40; g = 118 + gr * 16 + dry * 50 + (det - 0.5) * 36; b = 56 + dry * 40; r = r * land + 24 * (1 - land); g = g * land + 82 * (1 - land); b = b * land + 150 * (1 - land); }
+      else { const sh = f3(X * 3 + 9, Y * 3, Z * 3, 71, 2); r = 18 + sh * 20; g = 70 + sh * 36; b = 148 + sh * 40; }
+      const ice = (Math.abs(Y) - 0.88 - (det - 0.5) * 0.06) * 30; if (ice > 0) { const k2 = Math.min(1, ice); r += (240 - r) * k2; g += (246 - g) * k2; b += (250 - b) * k2; }
+      const cl = f3(X * 3.4 + Y * 0.8 + 20, Y * 3.4 * 1.4, Z * 3.4 + 3, 81, 5), clo = Math.min(1, Math.max(0, (cl - 0.56) * 3.2)) * 0.9; r += (252 - r) * clo; g += (252 - g) * clo; b += (255 - b) * clo;
+      haze = 1;
+    }
+    const lam = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]), lit = 0.14 + 0.92 * Math.pow(lam, 0.85) * (0.55 + 0.45 * nz), limb = 1 - Math.pow(rr, 4) * 0.35;
+    r *= lit * limb; g *= lit * limb; b *= lit * limb;
+    if (haze) { const rim = Math.pow(Math.max(0, rr), 6) * haze * (0.15 + 0.85 * lam), hc = id === 'earth' ? [120, 190, 255] : [255, 190, 150]; r += hc[0] * rim * 0.55; g += hc[1] * rim * 0.55; b += hc[2] * rim * 0.55; }
+    const o = (py * S + px) * 4, edge = Math.min(1, (1.02 - rr) * 40); d[o] = Math.min(255, r); d[o + 1] = Math.min(255, g); d[o + 2] = Math.min(255, b); d[o + 3] = 255 * Math.max(0, edge);
+  }
+  cx.putImageData(im, 0, 0); BODY_TEX.set(id, cv); return cv;
+}
+// The space station seen from outside: a long truss with big solar wings at both ends and the white modules in the middle.
+function drawStationIcon(c, x, y, r, t) {
+  c.save(); c.translate(x, y); c.rotate(-0.18 + Math.sin(t * 0.5) * 0.03); const u = r / 20, box = (x0, y0, w, h, col) => { c.fillStyle = col; c.fillRect(x0 * u, y0 * u, w * u, h * u); };
+  box(-52, -1.2, 104, 2.4, '#8b94a4'); // main truss
+  for (const sx of [-1, 1]) for (const [off, wing] of [[34, 1], [48, 1]]) { void wing;
+    for (const sy of [-1, 1]) { const px = sx * off, py = sy > 0 ? 1.5 : -25; box(px - 5.5, py, 11, 23.5, '#1f3f93'); c.strokeStyle = 'rgba(160,190,255,.55)'; c.lineWidth = Math.max(0.5, 0.5 * u); for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo((px - 5.5 + k * 2.75) * u, py * u); c.lineTo((px - 5.5 + k * 2.75) * u, (py + 23.5) * u); c.stroke(); } for (let k = 1; k < 6; k++) { c.beginPath(); c.moveTo((px - 5.5) * u, (py + k * 3.9) * u); c.lineTo((px + 5.5) * u, (py + k * 3.9) * u); c.stroke(); } box(px - 0.5, sy > 0 ? 0 : -1.4, 1, 1.4, '#cfd5de'); }
+  }
+  for (const sx of [-1, 1]) { box(sx * 20 - 4, -9, 8, 5, '#f4f6fa'); box(sx * 20 - 4, -8.2, 8, 0.6, '#c8d0dc'); } // radiators
+  box(-16, -3.4, 32, 6.8, '#e9edf3'); box(-16, -3.4, 32, 1.2, '#cdd5e0'); box(-3, -9, 6, 18, '#f1f3f7'); box(-3, -9, 6, 1.4, '#dfe4ec'); box(-7, -2.2, 4, 4.4, '#d6a93a'); box(3, -2.2, 4, 4.4, '#d6a93a'); // modules, gold foil
+  box(-22, -2.4, 6, 4.8, '#f8f9fb'); box(16, -2.4, 6, 4.8, '#f8f9fb'); box(-1, 9, 2, 6, '#f2c230'); box(-0.4, -14, 0.8, 5, '#9aa3b2'); // docking port, mast
+  c.strokeStyle = '#cfd5de'; c.lineWidth = Math.max(1, 1.2 * u); c.beginPath(); c.moveTo(8 * u, -3 * u); c.lineTo(15 * u, -11 * u); c.lineTo(23 * u, -7 * u); c.stroke(); // robot arm
+  c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(0, -14 * u, Math.max(0.8, 0.8 * u), 0, 7); c.fill();
+  c.restore();
+}
 // ---- Space: stars, Earth, the Moon, Mars and the station, with the rocket in front. Pick a place and fly there.
 function drawSpace(c, g) {
   const sp = g.inSpace, t = g.now, trip = sp.dest ? sp.trip : 0, ease = trip * trip * (3 - 2 * trip), from = sp.from, age = t - sp.t0, u = clamp(age / 2.8, 0, 1), k = u * u * (3 - 2 * u), streak = Math.max(sp.dest ? 0.25 + 0.75 * ease : 0, 1 - k), ui = clamp((age - 2.0) / 0.6, 0, 1);
   c.fillStyle = '#02030a'; c.fillRect(0, 0, W, H);
   for (let i = 0; i < 220; i++) { const x = hash(i, 71) * W, y0 = hash(i, 72) * H, sz = 0.6 + hash(i, 73) * 1.6, tw = 0.6 + 0.4 * Math.sin(t * 2 + i), len = streak * 110 * (0.35 + hash(i, 74)); c.fillStyle = `rgba(255,255,255,${tw})`; if (len > 3) { const y = (y0 + t * 420 * streak * (0.4 + hash(i, 74))) % H; c.fillRect(x, y, sz, sz + len); } else c.fillRect(x, y0, sz, sz); }
-  const BODY = { earth: { x: 292, y: 118, r: 26 }, station: { x: 188, y: 250, r: 20 }, moon: { x: 262, y: 168, r: 38 }, mars: { x: 74, y: 138, r: 32 } };
+  const BODY = { earth: { x: 280, y: 190, r: 34 }, station: { x: 72, y: 322, r: 15 }, moon: { x: 268, y: 214, r: 42 }, mars: { x: 82, y: 190, r: 38 } };
   const drawBody = (id, x, y, r, a) => {
     c.globalAlpha = a;
-    if (id === 'station') { c.fillStyle = '#cfd5de'; c.fillRect(x - r * 0.35, y - r * 0.6, r * 0.7, r * 1.2); c.fillRect(x - r * 1.2, y - r * 0.12, r * 2.4, r * 0.24); c.fillStyle = '#2a4fa8'; c.fillRect(x - r * 1.6, y - r * 0.45, r * 0.8, r * 0.9); c.fillRect(x + r * 0.8, y - r * 0.45, r * 0.8, r * 0.9); c.fillStyle = '#f2c230'; c.fillRect(x - r * 0.1, y + r * 0.6, r * 0.2, r * 0.3); }
-    else { const g1 = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r), cols = { earth: ['#a8dcff', '#2f78c8', '#14346a'], moon: ['#f2f2ee', '#a9a8a4', '#55545a'], mars: ['#f0a070', '#c0603a', '#6a2e1c'] }[id]; g1.addColorStop(0, cols[0]); g1.addColorStop(0.55, cols[1]); g1.addColorStop(1, cols[2]); c.fillStyle = g1; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
-      if (id === 'moon') { c.fillStyle = 'rgba(70,70,76,.35)'; for (const [dx, dy, rr] of [[-0.3, -0.2, 0.22], [0.25, 0.1, 0.16], [-0.05, 0.4, 0.13], [0.35, -0.35, 0.1]]) { c.beginPath(); c.arc(x + dx * r, y + dy * r, rr * r, 0, 7); c.fill(); } }
-      if (id === 'mars') { c.fillStyle = 'rgba(255,240,230,.6)'; c.beginPath(); c.ellipse(x, y - r * 0.9, r * 0.35, r * 0.12, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(90,40,24,.4)'; c.beginPath(); c.ellipse(x - r * 0.2, y + r * 0.1, r * 0.4, r * 0.18, 0.4, 0, 7); c.fill(); }
-      if (id === 'earth') { c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(x - r * 0.2, y - r * 0.1, r * 0.55, r * 0.13, 0.3, 0, 7); c.fill(); c.fillStyle = 'rgba(70,160,90,.7)'; c.beginPath(); c.ellipse(x + r * 0.25, y + r * 0.2, r * 0.3, r * 0.2, -0.4, 0, 7); c.fill(); } }
+    if (id === 'station') drawStationIcon(c, x, y, r, t);
+    else { const T = bodyTex(id); if (r > 16) { const gl = c.createRadialGradient(x, y, r * 0.92, x, y, r * 1.3), gc = id === 'earth' ? '110,180,255' : id === 'mars' ? '255,170,120' : '200,210,255'; gl.addColorStop(0, `rgba(${gc},${id === 'moon' ? 0.1 : 0.28})`); gl.addColorStop(1, `rgba(${gc},0)`); c.fillStyle = gl; c.beginPath(); c.arc(x, y, r * 1.3, 0, 7); c.fill(); } c.drawImage(T, x - r * 1.0094, y - r * 1.0094, r * 2.0188, r * 2.0188); }
     c.globalAlpha = 1;
   };
   // Where you came from sits big below, as a backdrop; the others are out ahead.
-  if (from === 'earth') { const R0 = 330 + (1 - k) * 900, cyE = 640 + (1 - k) * 420, gr = c.createRadialGradient(180, cyE, R0 * 0.6, 180, cyE, R0); gr.addColorStop(0, '#2f78c8'); gr.addColorStop(0.9, '#1c4c94'); gr.addColorStop(1, 'rgba(120,190,255,0)'); c.globalAlpha = 1 - ease; c.fillStyle = gr; c.beginPath(); c.arc(180, cyE, R0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.4)'; for (const [x, y, rx] of [[100, 340, 60], [250, 360, 50], [170, 420, 70]]) { c.beginPath(); c.ellipse(x, y, rx, 9, 0.1, 0, 7); c.fill(); } c.globalAlpha = 1; }
+  if (from === 'earth') drawBody('earth', 180, 640 + (1 - k) * 420, 330 + (1 - k) * 900, 1 - ease);
   else drawBody(from, 180, 640 + (1 - k) * 420, 330 + (1 - k) * 900, 1 - ease);
   for (const id of ['earth', 'station', 'moon', 'mars']) {
     if (id === from) continue; const B = BODY[id], dest = sp.dest === id, x = dest ? B.x + (180 - B.x) * ease : B.x, y = dest ? B.y + (230 - B.y) * ease : B.y, r = dest ? B.r + (id === 'station' ? 120 : 300) * ease : B.r;
     drawBody(id, x, y, r, sp.dest && !dest ? 1 - ease : 1);
-    if (!sp.dest) words(c, PLACE_NAME[id].replace('the ', '').toUpperCase(), x, y + B.r + 15, 10, '#cfe0ff', '#02030a');
+    if (!sp.dest) words(c, PLACE_NAME[id].replace('the ', '').toUpperCase(), x, y + (id === 'station' ? 28 : B.r + 16), 10, '#cfe0ff', '#02030a');
   }
   // The rocket, tilted, flying along.
   c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
@@ -691,7 +744,7 @@ function drawSpace(c, g) {
   c.restore();
   // Buttons.
   if (!sp.dest && ui > 0) {
-    c.globalAlpha = ui; words(c, 'IN SPACE', 180, 70, 22, '#fffaf0', '#02030a'); words(c, 'Where to?', 180, 92, 13, '#cfe0ff', '#02030a');
+    c.globalAlpha = ui; words(c, 'IN SPACE', 180, 98, 22, '#fffaf0', '#02030a'); words(c, 'Where to?', 180, 120, 13, '#cfe0ff', '#02030a');
     const opts = g.spaceOpts(), bw = (W - 24) / opts.length;
     opts.forEach((id, i) => { const x = 12 + i * bw; c.fillStyle = 'rgba(30,50,100,.85)'; c.fillRect(x + 3, 420, bw - 6, 44); c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.strokeRect(x + 3, 420, bw - 6, 44); words(c, PLACE_NAME[id].replace('the ', '').toUpperCase(), x + bw / 2, 447, opts.length > 3 ? 11 : 13, '#fffaf0'); });
     c.globalAlpha = 1;
