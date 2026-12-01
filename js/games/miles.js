@@ -579,7 +579,7 @@ function sceneWorld(c, g, hudOn) {
   cam.fog = hor.map(v => v | 0);
   const hy = clamp(horizonY(), -200, 700);
   const grad = c.createLinearGradient(0, 0, 0, Math.max(40, hy)); grad.addColorStop(0, rgb(top)); grad.addColorStop(1, rgb(hor)); c.fillStyle = grad; c.fillRect(0, 0, W, H);
-  c.fillStyle = rgb(hor, 0.96); c.fillRect(0, Math.max(0, hy), W, H);
+  c.fillStyle = rgb(g.planet ? hor : mix(hor, [96, 92, 78], 0.42 * (1 - clamp((cam.y - 400) / 1500, 0, 1))), 0.96); c.fillRect(0, Math.max(0, hy), W, H); // under the land: earthy, so hairline gaps between ground tiles do not flash pale
   // Stars, the sun and the moon.
   if (sk.stars > 0.02) { c.fillStyle = '#ffffff'; for (let i = 0; i < (g.planet ? 420 : 140); i++) { const a = hash(i, 5) * TAU, el = 0.05 + hash(i, 9) * 0.95, p = project(cam.x + Math.sin(a) * 4000, cam.y + el * 4000, cam.z + Math.cos(a) * 4000); if (p) { c.globalAlpha = Math.min(1, sk.stars * (0.55 + 0.6 * hash(i, 3))); const ss = hash(i, 4) > 0.9 ? 2.6 : 1.7; c.fillRect(p[0], p[1], ss, ss); } } c.globalAlpha = 1; }
   const sunDir = e => [Math.sin(0.9) * Math.cos(e), Math.sin(e), Math.cos(0.9) * Math.cos(e)], ang = Math.asin(clamp(sk.e, -1, 1)) * (g.tod < 0.5 ? 1 : 1);

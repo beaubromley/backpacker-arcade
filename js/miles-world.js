@@ -517,9 +517,22 @@ function buildLow(o) {
 const DEC = (c, o, w) => { c.fillStyle = o.col; c.beginPath(); let ok = true; const pts = []; for (const [px, pz] of o.pts) { const p = toView(o.x + px, o.y, o.z + pz, [0, 0, 0]); if (p[2] < NEAR) { ok = false; break; } pts.push(p); } if (!ok) return; fillView(c, pts, o.col); };
 // A building is several solids (walls, roof, door, windows). Drawn in a fixed order, the door on the far side would be painted over the near wall,
 // so they are drawn far to near from where the camera is now.
+// Draw a group of solids back to front. Sorting by centre distance alone goes wrong for big slabs, long walls and stacked tiers,
+// so first look for a face plane that separates each pair as seen from the camera, and order by that; centre distance only breaks ties.
 function drawSorted(c, sols) {
-  const k = sols.map(s => ({ s, d: (s.x - cam.x) ** 2 + (s.y - cam.y) ** 2 + (s.z - cam.z) ** 2 })).sort((a, b) => b.d - a.d);
-  for (const q of k) drawSolid(c, q.s);
+  const n = sols.length, d2 = sols.map(s => (s.x - cam.x) ** 2 + (s.y - cam.y) ** 2 + (s.z - cam.z) ** 2);
+  if (n < 2 || n > 140) { const k = sols.map((s, i) => ({ s, d: d2[i] })).sort((a, b) => b.d - a.d); for (const q of k) drawSolid(c, q.s); return; }
+  for (const s of sols) if (!s.vts) { const set = new Map(); for (const f of s.faces) for (const v of f.v) set.set(v.join(','), v); s.vts = [...set.values()]; for (const f of s.faces) f.d = f.n[0] * f.c[0] + f.n[1] * f.c[1] + f.n[2] * f.c[2]; }
+  const out = sols.map(s => s.faces.filter(f => f.n[0] * cam.x + f.n[1] * cam.y + f.n[2] * cam.z - f.d > 0.05)); // faces turned toward the camera
+  const behind = (a, b) => { for (const f of out[b]) { let ok = true; for (const v of sols[a].vts) if (f.n[0] * v[0] + f.n[1] * v[1] + f.n[2] * v[2] - f.d > 0.05) { ok = false; break; } if (ok) return true; } return false; }; // is a wholly behind a face of b?
+  const after = Array.from({ length: n }, () => []), need = new Array(n).fill(0);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { if (behind(i, j)) { after[i].push(j); need[j]++; } else if (behind(j, i)) { after[j].push(i); need[i]++; } }
+  const done = new Array(n).fill(false); let left = n;
+  while (left) {
+    let best = -1; for (let i = 0; i < n; i++) if (!done[i] && need[i] === 0 && (best < 0 || d2[i] > d2[best])) best = i;
+    if (best < 0) for (let i = 0; i < n; i++) if (!done[i] && (best < 0 || d2[i] > d2[best])) best = i; // a cycle: fall back to distance
+    done[best] = true; left--; drawSolid(c, sols[best]); for (const j of after[best]) need[j]--;
+  }
 }
 // How far scenery is drawn. From a plane it reaches farther the higher you are, so the land below does not look bare.
 const REACH = { far: 2300, lo: 1400 };
