@@ -5,6 +5,8 @@ import { W, H, base, clamp } from '../kit.js';
 import { cam, setCam, project, hex, mix } from '../mini3d.js';
 import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC, BAYS } from '../miles-world.js';
 import { boyParts, vehicleParts, drawParts } from '../miles-models.js';
+import { animalParts, birdParts, animalsIn, flocksIn, stepAnimal, NAME as ANIMAL_NAME, KINDS as ANIMAL_KINDS, AV, BV } from '../miles-animals.js';
+import { makeCave, caveStep, drawCave } from '../miles-cave.js';
 
 const STICK = 46, TAU = Math.PI * 2;
 const wrapA = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
@@ -48,7 +50,7 @@ export default {
   how: 'Drag anywhere like a joystick to run. Hold SPRINT to go faster until Miles runs out of breath. Tap the round button to get on or off a vehicle (or to jump). In a vehicle, steer with the stick and hold GAS to go and BRAKE to stop. In a plane, hold THROTTLE and it takes off by itself; then the stick climbs, dives and turns, and the throttle and brake set your speed. Hold END TRIP when you are done. The score is how far you travelled.',
   keys: 'Arrow keys or WASD to run and steer. X to sprint or hold the gas, Z to brake, Space, Enter or F to get on and off (or jump).',
   // One endless level: Miles keeps a running total of miles and the vehicles he has found, saved between trips.
-  single: true,
+  single: true, animalTotal: 17,
   levels: [
     { name: 'Home Sweet Home', start: { t: 0.5, w: 0.5 }, seed: 3, stars: [5280, 21120, 52800] },
   ],
@@ -57,31 +59,67 @@ export default {
     ...Object.entries(VEH).map(([id, P]) => ({ id, name: P.name, desc: P.desc, max: 1, cost: () => P.home, req: { miles: P.miles }, hidden: true })),
   ],
   make(level, rand, up = {}, extra) {
-    const mem = { discovered: [] }, saved = () => extra?.kv?.() ?? mem;
-    const disc = new Set(saved().discovered ?? []);
+    const mem = { discovered: [], animals: [], caves: [], cavesSeen: [] }, saved = () => extra?.kv?.() ?? mem;
+    const persist = patch => { const k = { ...saved(), ...patch }; Object.assign(mem, k); extra?.setKv?.(k); };
+    const disc = new Set(saved().discovered ?? []), spotted = new Set(saved().animals ?? []), chests = new Set(saved().caves ?? []), cavesSeen = new Set(saved().cavesSeen ?? []);
     const w = createWorld(level.seed, level.start, { runway: true, hangar: true, dock: true });
     const shoes = up.shoes ?? 0, runMax = 17 * (1 + 0.09 * shoes), runSpr = 31 * (1 + 0.09 * shoes);
     const gnd = (x, z) => Math.max(w.height(x, z), -0.8);
     const mkVeh = (id, type, x, z, yaw, color) => ({ id, type, x, z, yaw, color, y: VEH[type].kind === 'water' ? 0 : gnd(x, z), pitch: 0, roll: 0, spin: 0 });
     const veh = [];
     // Starter finds a few hundred feet from home, and whatever has been unlocked waits at home.
-    veh.push(mkVeh('s1', 'bike', 150, 300, 0.7, '#2f7fd6'), mkVeh('s2', 'jeep', -190, -430, 2.2, '#d0432b'));
+    veh.push(mkVeh('s1', 'bike', 150, 300, 0.7, '#2f7fd6'), mkVeh('s2', 'jeep', -190, -430, 2.2, '#d0432b'), mkVeh('s3', 'plane', 232, 330, 0, '#e0a526'));
     // Whatever has been bought is parked in its own bay at home.
     const cols = ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0'];
     BAYS.forEach((bay, k) => { if (up[bay.type]) veh.push(mkVeh('u_' + bay.type, bay.type, bay.x, bay.z, bay.yaw, cols[k % 5])); });
     const g = base({
-      level, w, veh, disc, extra, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
+      level, w, veh, disc, extra, spotted, chests, cavesSeen, animals: [], genA: new Set(), faunaAt: 0, chirpAt: 0, inCave: null, cave: null, caveCool: 0, caveHintAt: -9, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
       stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
       pendB: null, pendAt: 0, announced: null, seen: 0, tick: 0, fogTint: hex('#bfe3f7'), snowAmt: 0, shakeAt: -9, thudAt: -9, swim: false, final: false,
+      // The weather you hear: rain on the ground, wind in a sandstorm or blizzard, and a low rumble when the storm is big.
+      ambient() { const wx = this.wx, rain = this.wType === 'rain' ? wx : 0, wind = this.wType === 'rain' ? wx * 0.35 : wx; return this.inCave ? { wind: 0.04 } : { rain: rain > 0.12 ? rain : 0, wind: wx > 0.12 ? wind : 0, storm: this.wType === 'rain' && wx > 0.6 ? (wx - 0.6) / 0.4 : 0 }; },
       owned: new Set(BAYS.filter(b => up[b.type]).map(b => b.type)),
       hud() { const tot = ((extra?.total?.() ?? 0) + (this.dist - this.fed)) / 5280; return `${this.mode === 'foot' ? 'On foot' : VEH[this.mode].name} \u00b7 ${tot < 10 ? tot.toFixed(2) : tot.toFixed(1)} mi total`; },
       lock() { if (!this.final) this.final = true; this.score = Math.floor(this.dist); this.feed(true); },
       // Everything travelled is added to the running total as it goes, so nothing is lost if a trip is cut short.
       feed(force) { const d = this.dist - this.fed; if (d > 0 && (force || d > 60)) { this.fed = this.dist; extra?.addFeet?.(d); } },
-      discover(type) { if (this.disc.has(type)) return; this.disc.add(type); const k = { ...saved(), discovered: [...this.disc] }; extra?.setKv?.(k); mem.discovered = k.discovered; this.toast(`New vehicle found: ${VEH[type].name}! (${this.disc.size} of ${BAYS.length})`, '#ffe9a0'); this.sfx('win'); },
-      summary() { return `${fmt(this.dist)} travelled · ${this.vis.size} biome${this.vis.size === 1 ? '' : 's'} · ${this.found.size} discover${this.found.size === 1 ? 'y' : 'ies'} · ${this.usedV.size} vehicle type${this.usedV.size === 1 ? '' : 's'} · farthest from home ${fmt(this.far)}`; },
+      discover(type) { if (this.disc.has(type)) return; this.disc.add(type); persist({ discovered: [...this.disc] }); this.toast(`New vehicle found: ${VEH[type].name}! (${this.disc.size} of ${BAYS.length})`, '#ffe9a0'); this.sfx('win'); },
+      summary() { return `${this.spotted.size} animal kind${this.spotted.size === 1 ? '' : 's'} spotted · ${this.cavesSeen.size} cave${this.cavesSeen.size === 1 ? '' : 's'} · ${fmt(this.dist)} travelled · ${this.vis.size} biome${this.vis.size === 1 ? '' : 's'} · ${this.found.size} discover${this.found.size === 1 ? 'y' : 'ies'} · ${this.usedV.size} vehicle type${this.usedV.size === 1 ? '' : 's'} · farthest from home ${fmt(this.far)}`; },
       toast(text, color = '#ffffff') { this.banner = { text, color }; this.bannerAt = this.now; },
+      // Caves: walk in on foot. The inside is a separate place (miles-cave.js); the way out puts you back at the mouth.
+      enterCave(cv) {
+        this.cave = makeCave(cv.key, w.seed); this.inCave = { key: cv.key, ret: { x: cv.mx + Math.sin(cv.yaw) * 12, z: cv.mz + Math.cos(cv.yaw) * 12, yaw: cv.yaw } };
+        this.x = 0; this.z = 4; this.y = 0; this.yaw = 0; this.camYaw = 0; this.vx = this.vz = 0; this.grounded = true; this.sfx('enter');
+        if (!this.cavesSeen.has(cv.key)) { this.cavesSeen.add(cv.key); persist({ cavesSeen: [...this.cavesSeen] }); this.toast(`A cave! Find the treasure at the far end`, '#ffe9a0'); } else this.toast('Back in the cave', '#ffffff');
+      },
+      leaveCave() {
+        const r = this.inCave.ret; this.inCave = null; this.cave = null; this.x = r.x; this.z = r.z; this.y = gnd(r.x, r.z); this.yaw = r.yaw; this.camYaw = r.yaw; this.vx = this.vz = 0; this.cy = undefined; this.caveCool = this.now + 3;
+        this.camera(0.016, true); this.sfx('enter'); this.toast('Back outside', '#ffffff');
+      },
+      openChest() {
+        const key = this.inCave.key;
+        if (!this.chests.has(key)) { this.chests.add(key); persist({ caves: [...this.chests] }); extra?.addGems?.(25); this.toast('Treasure! +25 gems', '#ffe9a0'); this.sfx('win'); } else this.toast('The chest is empty. You took the treasure already', '#ffffff');
+      },
+      // Animals: ground animals and bird flocks appear around you as you travel, and go back when you leave.
+      faunaStep(dt, t) {
+        const me = { x: this.x, z: this.z, boost: this.mode === 'foot' ? 0 : Math.min(70, this.speed * 0.45) };
+        if (t - this.faunaAt > 0.5) {
+          this.faunaAt = t;
+          const gone = new Set(); this.animals = this.animals.filter(a => { const d = Math.hypot(a.x - this.x, a.z - this.z); if (d > (a.fly ? 2700 : 1500)) { gone.add(a.sq); return false; } return true; }); for (const k of gone) this.genA.delete(k);
+          if (this.animals.length < 170) {
+            for (let I = Math.floor((this.x - 800) / AV); I <= Math.floor((this.x + 800) / AV); I++) for (let J = Math.floor((this.z - 800) / AV); J <= Math.floor((this.z + 800) / AV); J++) { const k = `${I},${J}`; if (this.genA.has(k)) continue; this.genA.add(k); this.animals.push(...animalsIn(w, I, J)); }
+            for (let I = Math.floor((this.x - 1500) / BV); I <= Math.floor((this.x + 1500) / BV); I++) for (let J = Math.floor((this.z - 1500) / BV); J <= Math.floor((this.z + 1500) / BV); J++) { const k = `b${I},${J}`; if (this.genA.has(k)) continue; this.genA.add(k); this.animals.push(...flocksIn(w, I, J)); }
+          }
+          // The first time you see each kind, it goes in your notebook.
+          for (const a of this.animals) {
+            if (this.spotted.has(a.kind)) continue; const dx = a.x - this.x, dz = a.z - this.z, d = Math.hypot(dx, dz);
+            if (d < (a.fly ? 190 : 95) && dx * cam.fx + dz * cam.fz > 0) { this.spotted.add(a.kind); persist({ animals: [...this.spotted] }); this.toast(`Spotted: ${ANIMAL_NAME[a.kind]}! (${this.spotted.size} of ${ANIMAL_KINDS.length})`, '#ffe9a0'); this.sfx('ding'); break; }
+          }
+          if (t - this.chirpAt > 5 && this.animals.some(a => (a.kind === 'songbird' || a.kind === 'parrot') && Math.hypot(a.x - this.x, a.z - this.z) < 160)) { this.chirpAt = t + Math.random() * 3; this.sfx('chirp'); this.sfx('chirp', 0.35); }
+        }
+        for (const a of this.animals) { const dx = a.x - this.x, dz = a.z - this.z; if (dx * dx + dz * dz < 1100 * 1100) stepAnimal(a, dt, t, me, w); }
+      },
       near() { // the vehicle Miles could get on
         if (this.mode !== 'foot') return null;
         let best = null, bd = 1e9; for (const v of this.veh) { const d = Math.hypot(v.x - this.x, v.z - this.z); if (d < VEH[v.type].rad + 22 && d < bd && Math.abs(v.y - this.y) < 14) { bd = d; best = v; } }
@@ -107,7 +145,7 @@ export default {
       key(code, on) { if (on && (code === 'Space' || code === 'Enter' || code === 'KeyF')) this.act(); },
       // The round button: get on a vehicle that is close, get off the one you are riding, or jump.
       act() {
-        if (this.final) return;
+        if (this.final || this.inCave) return;
         if (this.mode === 'foot') {
           const v = this.near();
           if (v) {
@@ -277,7 +315,7 @@ export default {
         else if (this.wx < 0.2 && this.stormOn) { this.stormOn = false; this.toast('The weather is clearing', '#ffffff'); }
         if (this.wType === 'rain' && this.wx > 0.72 && t > this.nextFlash) {
           this.flash = 1; this.nextFlash = t + 3 + rand() * 8; const bx = W * (0.15 + rand() * 0.7); this.bolt = [[bx, 0]]; for (let y = 30, x = bx; y < 330; y += 36) { x += (rand() - 0.5) * 46; this.bolt.push([x, y]); }
-          this.sfx('crash', 0.7 + rand() * 2.4);
+          this.sfx('thunder', 0.4 + rand() * 2.2);
         }
         this.flash = Math.max(0, this.flash - dt * 3.2);
       },
@@ -346,8 +384,10 @@ export default {
       update(dt, t) {
         if (this.final) return;
         const inp = this.inputs(); this.inp = inp;
+        if (this.inCave) { this.tick++; caveStep(this, dt, t, inp, runMax, runSpr); this.score = Math.floor(this.dist); this.feed(false); return; }
         if (this.mode === 'foot') this.footStep(dt, t, inp); else if (air(this.mode)) this.planeStep(dt, t, inp); else this.driveStep(dt, t, inp);
-        this.watch(dt, t); this.camera(dt);
+        this.watch(dt, t); this.camera(dt); this.faunaStep(dt, t);
+        if (t > this.caveCool && this.tick % 4 === 0) { const cv = w.caveNear(this.x, this.z, this.mode === 'foot' ? 13 : 26); if (cv) { if (this.mode === 'foot' && !this.swim) this.enterCave(cv); else if (this.mode !== 'foot' && t - this.caveHintAt > 9) { this.caveHintAt = t; this.toast('A cave! Get off and walk in to explore it', '#ffe9a0'); } } }
       },
       draw(c) { scene(c, this); },
     });
@@ -366,6 +406,7 @@ const rgb = (a, k = 1) => `rgb(${Math.min(255, a[0] * k) | 0},${Math.min(255, a[
 function horizonY() { return 232 + 330 * Math.tan(cam.pitch); }
 
 function scene(c, g) {
+  if (g.inCave) { drawCave(c, g); hud(c, g); return; }
   const sk = skyState(g.tod), w = g.w, t = g.now;
   const tint = hex(TINT[g.curB] ?? '#bfe3f7'); for (let k = 0; k < 3; k++) g.fogTint[k] += (tint[k] - g.fogTint[k]) * 0.01;
   const hor0 = mix(sk.hor, [g.fogTint[0] * (0.3 + 0.7 * (1 - sk.dark / 0.62)), g.fogTint[1] * (0.3 + 0.7 * (1 - sk.dark / 0.62)), g.fogTint[2] * (0.3 + 0.7 * (1 - sk.dark / 0.62))], sk.e > 0.1 ? 0.28 : 0);
@@ -401,6 +442,7 @@ function scene(c, g) {
     if (Math.hypot(v.x - cam.x, v.z - cam.z) > 1500) continue;
     ents.push({ x: v.x, z: v.z, r: VEH[v.type].rad + 4, draw(cc) { drawVehicle(cc, g, v); } });
   }
+  for (const a of g.animals) { const d = Math.hypot(a.x - cam.x, a.z - cam.z); if (d > (a.fly ? 1500 : 850)) continue; ents.push({ x: a.x, z: a.z, r: a.fly ? 2 : 4, draw(cc) { drawAnimal(cc, g, a); } }); }
   ents.push({ x: g.x, z: g.z, r: g.mode === 'foot' ? 4 : VEH[g.mode].rad + 4, draw(cc) { drawMiles(cc, g); } });
   drawLand(c, w, t, ents);
   baySigns(c, g, w);
@@ -439,6 +481,11 @@ function baySigns(c, g, w) {
 }
 
 function blob(c, x, y, z, rx, a = 0.28) { const p = project(x, y + 0.2, z); if (!p) return; c.fillStyle = `rgba(20,16,10,${a})`; c.beginPath(); c.ellipse(p[0], p[1], Math.max(1, rx * 330 / p[2]), Math.max(0.6, rx * 330 / p[2] * 0.3), 0, 0, 7); c.fill(); }
+function drawAnimal(c, g, a) {
+  if (a.fly) { if (a.y - Math.max(g.w.height(a.x, a.z), 0) < 160) blob(c, a.x, Math.max(g.w.height(a.x, a.z), 0), a.z, 1.2, 0.12); drawParts(c, birdParts(a.kind, a.ph), { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: 0, roll: -a.w * 0.9 }); return; }
+  blob(c, a.x, a.y, a.z, a.kind === 'giraffe' || a.kind === 'camel' ? 3 : a.kind === 'bear' || a.kind === 'polar' ? 3.2 : a.kind === 'squirrel' || a.kind === 'rabbit' ? 0.9 : 2.2, 0.22);
+  drawParts(c, animalParts(a.kind, { ph: a.ph, mv: a.mv, graze: a.graze, t: g.now, biome: a.biome }), { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: 0 });
+}
 function drawVehicle(c, g, v) {
   const P = VEH[v.type], bob = P.kind === 'water' ? g.w.waveAt(v.x, v.z, g.now) : 0;
   if (P.kind !== 'water') blob(c, v.x, v.y, v.z, P.rad * 1.4, 0.25);
@@ -463,13 +510,15 @@ function hud(c, g) {
   const t = g.now, ft = g.dist, soft = 'rgba(20,24,40,.55)';
   // Distance, the big number.
   c.textAlign = 'left'; c.font = '800 28px "Avenir Next", system-ui, sans-serif'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(20,24,40,.7)'; c.lineWidth = 5; c.strokeText(fmt(ft), 14, 36); c.fillStyle = '#fffaf0'; c.fillText(fmt(ft), 14, 36);
-  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${BIOME_NAME[g.curB]}  ·  ${Math.round(g.speed * 0.682)} mph${g.wx > 0.3 ? (g.wType === 'snow' ? '  ·  Blizzard' : g.wType === 'sand' ? '  ·  Sandstorm' : g.wx > 0.7 ? '  ·  Thunderstorm' : '  ·  Rain') : ''}`; c.strokeText(sub, 15, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15, 56);
+  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${g.inCave ? 'Cave' : BIOME_NAME[g.curB]}  ·  ${Math.round(g.speed * 0.682)} mph${g.wx > 0.3 ? (g.wType === 'snow' ? '  ·  Blizzard' : g.wType === 'sand' ? '  ·  Sandstorm' : g.wx > 0.7 ? '  ·  Thunderstorm' : '  ·  Rain') : ''}`; c.strokeText(sub, 15, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15, 56);
   if (ft < 5280) { c.fillStyle = soft; c.fillRect(14, 64, 110, 6); c.fillStyle = '#ffd45c'; c.fillRect(14, 64, 110 * clamp(ft / 5280, 0, 1), 6); c.font = '700 10px "Avenir Next", system-ui, sans-serif'; c.fillStyle = '#fffaf0'; c.fillText('to the first mile', 14, 82); }
   // The way home.
+  if (!g.inCave) {
   const hx = -g.x, hz = -g.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz) - cam.yaw, cx = W - 38, cy = 48;
   c.fillStyle = soft; c.beginPath(); c.arc(cx, cy, 25, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.stroke();
   poly(c, '#ffd45c', [[cx + Math.sin(a) * 19, cy - Math.cos(a) * 19], [cx + Math.sin(a + 2.5) * 11, cy - Math.cos(a + 2.5) * 11], [cx + Math.sin(a + Math.PI) * 4, cy - Math.cos(a + Math.PI) * 4], [cx + Math.sin(a - 2.5) * 11, cy - Math.cos(a - 2.5) * 11]]);
   words(c, `home ${fmt(hd)}`, cx, cy + 40, 10, '#fffaf0', 'rgba(20,24,40,.7)');
+  } else words(c, 'Walk back to the light to leave', 180, 118, 12, '#fff1c0', 'rgba(0,0,0,.8)');
   // End trip: hold to finish.
   c.fillStyle = soft; c.fillRect(END.x, END.y, END.w, END.h); c.fillStyle = '#e0604c'; c.fillRect(END.x, END.y, END.w * g.ending, END.h); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5; c.strokeRect(END.x, END.y, END.w, END.h); words(c, g.ending > 0 ? 'KEEP HOLDING' : 'HOLD: END TRIP', END.x + END.w / 2, END.y + 17, 10, '#fffaf0');
   // The round button.

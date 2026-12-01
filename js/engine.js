@@ -1,7 +1,7 @@
 // Runs one level of one game on a canvas: fixed time steps, touch/mouse/keyboard input, pause, and the end of the round.
 import { el } from './dom.js';
 import { W, H, MIN_W, MAX_W, random, setWidth } from './kit.js';
-import { play, voice } from './sound.js';
+import { play, voice, ambience } from './sound.js';
 
 export const STEP = 1 / 120;
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'KeyF', 'KeyJ', 'KeyK', 'KeyL', 'Enter', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7']);
@@ -142,6 +142,7 @@ export function runGame({ def, index, up = {}, extra, seed = Math.floor(Math.ran
     c.fillStyle = '#1d2433'; c.fillRect(0, 0, cw, H);
     if (off) { c.save(); c.translate(off, 0); c.beginPath(); c.rect(0, 0, bw, H); c.clip(); game.paint(c); c.restore(); fillSides(c, canvas, scale, off, bw); sideCards(c, def, level, game, t, limit, off, bw, cw); } else game.paint(c);
     while (game.sounds.length) { const s = game.sounds.shift(); if (typeof s === 'string') play(s); else if (s.voice) voice(s.voice, s.freq, s.delay, s.len, s.vol); else play(s.name, s.delay); }
+    if (game.ambient) ambience(running && !paused && !closed ? game.ambient() : null);
     readout();
   }
   function finish() {
@@ -150,7 +151,7 @@ export function runGame({ def, index, up = {}, extra, seed = Math.floor(Math.ran
   }
   function quit() { stop(); onQuit?.(); }
   function stop() {
-    closed = true; running = false; cancelAnimationFrame(raf);
+    closed = true; running = false; cancelAnimationFrame(raf); if (game.ambient) ambience(null);
     removeEventListener('keydown', keydown); removeEventListener('keyup', keyup);
     document.removeEventListener('visibilitychange', hide); removeEventListener('blur', hide);
   }

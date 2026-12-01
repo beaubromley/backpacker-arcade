@@ -125,7 +125,7 @@ function gamePage(id) {
     el('a', { className: 'home', href: '#/', style: 'margin-top:10px' }, '← All games'),
     el('div', { className: 'gamehead' }, el('div', { className: 'text' },
       el('h1', {}, def.title), el('p', { className: 'blurb' }, def.blurb), el('p', { className: 'how' }, def.how), el('p', { className: 'keys' }, def.keys ?? ''), playBtn)),
-    def.single ? el('div', { className: 'tally' }, el('p', { className: 'bigmi' }, `${fmtMi(miTotal(id))} miles`), el('p', { className: 'note' }, `travelled in total, across every trip. ${foundSet(id).size} of ${secrets(def).length} vehicles found.`)) : el('h2', { className: 'section' }, 'Levels', el('small', {}, `${earned(def)} of ${totalOf(def)} stars`)),
+    def.single ? el('div', { className: 'tally' }, el('p', { className: 'bigmi' }, `${fmtMi(miTotal(id))} miles`), el('p', { className: 'note' }, `travelled in total, across every trip. ${foundSet(id).size} of ${secrets(def).length} vehicles found.${def.animalTotal ? ` ${(store.kv(id).animals ?? []).length} of ${def.animalTotal} animals spotted, ${(store.kv(id).cavesSeen ?? []).length} caves explored.` : ''}`)) : el('h2', { className: 'section' }, 'Levels', el('small', {}, `${earned(def)} of ${totalOf(def)} stars`)),
     def.single ? null : levelBox,
     def.upgrades && el('h2', { className: 'section' }, def.single ? 'The garage' : 'Upgrades', el('small', {}, def.single ? 'Every vehicle has a bay at home. Drive one to find out what it is, then buy it with gems and it waits there for you.' : 'Earn gems by playing. They carry over to every game.')),
     def.upgrades && shopBox,
@@ -148,7 +148,7 @@ function startLevel(id, index) {
   stopAll();
   const def = GAMES[id], level = def.levels[index];
   document.body.classList.add('playing');
-  running = runGame({ def, index, up: store.upgrades(id), extra: { kv: () => store.kv(id), setKv: o => store.setKv(id, o), addFeet: n => store.addTotal(id, n), total: () => store.total(id) }, onEnd: r => results(id, index, r), onQuit: () => gamePage(id) });
+  running = runGame({ def, index, up: store.upgrades(id), extra: { kv: () => store.kv(id), setKv: o => store.setKv(id, o), addFeet: n => store.addTotal(id, n), addGems: n => { store.addGems(n); const gc = document.getElementById('gemcount'); if (gc) gc.textContent = store.gems(); }, total: () => store.total(id) }, onEnd: r => results(id, index, r), onQuit: () => gamePage(id) });
   layer = el('div', { className: 'arcade' }, running.node);
   document.body.append(layer);
   count(def.single ? def.title : `Level ${index + 1}: ${level.name}`, def.how, () => running.start());

@@ -52,7 +52,7 @@ const HOOD = '#2a6f86', HOOD2 = '#1f5568', HOODL = '#3f8aa3', DRAW = '#eef0f2', 
 
 // Rounded shapes, so Miles is not a stack of boxes. An ellipsoid (centre, three radii) and a frustum with an oval cross-section.
 export const DETAIL = { v: 1.5 };
-const SP = (cx, cy, cz, rx, ry, rz, color, seg = 8, ring = 5) => {
+export const SP = (cx, cy, cz, rx, ry, rz, color, seg = 8, ring = 5) => {
   seg = Math.max(5, Math.round(seg * DETAIL.v)); ring = Math.max(3, Math.round(ring * DETAIL.v));
   const P = [], f = [];
   for (let j = 0; j <= ring; j++) { const v = Math.PI * j / ring, y = Math.cos(v), r = Math.sin(v), row = []; for (let i = 0; i < seg; i++) { const u = 2 * Math.PI * i / seg; row.push([cx + Math.cos(u) * r * rx, cy + y * ry, cz + Math.sin(u) * r * rz]); } P.push(row); }
@@ -60,7 +60,7 @@ const SP = (cx, cy, cz, rx, ry, rz, color, seg = 8, ring = 5) => {
   for (let j = 1; j < ring - 1; j++) for (let i = 0; i < seg; i++) { const k = (i + 1) % seg; f.push([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]]); }
   return { color, f };
 };
-const CF = (cx, y0, cz, rx0, rz0, rx1, rz1, h, sides, color, a0 = 0) => {
+export const CF = (cx, y0, cz, rx0, rz0, rx1, rz1, h, sides, color, a0 = 0) => {
   sides = Math.max(6, Math.round(sides * DETAIL.v));
   const lo = [], hi = [], f = [];
   for (let i = 0; i < sides; i++) { const a = a0 + i * 2 * Math.PI / sides, c = Math.cos(a), s = Math.sin(a); lo.push([cx + c * rx0, y0, cz + s * rz0]); hi.push([cx + c * rx1, y0 + h, cz + s * rz1]); }
@@ -68,7 +68,7 @@ const CF = (cx, y0, cz, rx0, rz0, rx1, rz1, h, sides, color, a0 = 0) => {
   f.push(lo.slice(), hi.slice()); return { color, f };
 };
 // Apply a chain of rotations ('x' about a (y, z) pivot, 'y' about an (x, z) pivot) and then a scale and lift to every vertex in one pass.
-const chain = (parts, ops, k, dy) => {
+export const chain = (parts, ops, k, dy) => {
   const o = ops.filter(q => q[3]).map(q => [q[0], q[1], q[2], Math.cos(q[3]), Math.sin(q[3])]);
   return parts.map(p => ({ color: p.color, bias: p.bias, f: p.f.map(face => face.map(v => {
     let x = v[0], y = v[1], z = v[2];

@@ -27,7 +27,7 @@ Everything is drawn in code with flat low-poly facets (no image files for the ga
 | Snip Shop | Skill | A salon with scissors, clippers, brush, dryer, curlers, sprayer and dye |
 | Polish Parlor | Skill | A nail salon, one nail at a time: file, brush on polish, hold the lamp, drag gems, buff to a shine |
 | Cupcake Cafe | Skill | A cupcake line: hold the right spout as each cupcake passes under it, two thumbs at once |
-| Miles | Explore, garage | One endless 3D world with nowhere to be. A running total of miles is saved between trips. Home has a parking bay for every vehicle (18): each shows a ? until Miles has driven that vehicle out in the world, then it can be bought with gems and waits in its bay (boats at the pond dock, planes by the runway) |
+| Miles | Explore, garage | One endless 3D world with nowhere to be. A running total of miles is saved between trips. Home has a parking bay for every vehicle (18): each shows a ? until Miles has driven that vehicle out in the world, then it can be bought with gems and waits in its bay. Rocky cave mouths in hillsides lead to dark caves with glowing crystals, bats and a treasure chest. Animals live in every biome (deer, bears, squirrels, zebras, camels, goats, polar bears, foxes and more, plus flocks of birds) and go in a notebook when spotted. Rain, wind and thunder have sound |
 | Bullseye | Skill | Archery with wind, sway and a breath meter |
 | Claw Grab | Skill | A claw machine where big prizes slip |
 | Deep Sea Haul | Skill | Fish from a boat, avoid jellyfish and sharks |

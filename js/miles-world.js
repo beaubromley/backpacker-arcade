@@ -120,6 +120,24 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   const landmarksNear = (x, z, rad = 700) => { const out = [], I0 = Math.floor((x - rad) / LM), I1 = Math.floor((x + rad) / LM), J0 = Math.floor((z - rad) / LM), J1 = Math.floor((z + rad) / LM); for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const l = landmarkIn(I, J); if (l) out.push(l); } return out; };
   const nearLandmark = (x, z, r) => { const l = landmarkIn(Math.floor(x / LM), Math.floor(z / LM)); return l && Math.hypot(l.x - x, l.z - z) < r ? l : null; };
 
+  // ---- Caves: a rocky mouth in a hillside, sometimes one in a 1,100 foot square. Walk in to explore inside (see miles-cave.js).
+  const CV = 1100, caveMemo = new Map();
+  const caveIn = (I, J) => {
+    const key = `c${I}_${J}`; if (caveMemo.has(key)) return caveMemo.get(key);
+    const r = k => ih(I, J, S + 700 + k * 11); let out = null;
+    if (r(0) < 0.5) for (let k = 0; k < 12 && !out; k++) {
+      const x = I * CV + 100 + r(10 + k) * (CV - 200), z = J * CV + 100 + r(30 + k) * (CV - 200), h = height(x, z);
+      if (h < 12 || h > 900 || Math.hypot(x, z) < 380) continue;
+      const gx = (height(x + 6, z) - height(x - 6, z)) / 12, gz = (height(x, z + 6) - height(x, z - 6)) / 12, sl = Math.hypot(gx, gz);
+      if (sl < 0.14 || sl > 0.7) continue;
+      const yaw = Math.atan2(-gx, -gz), mx = x + Math.sin(yaw) * 12, mz = z + Math.cos(yaw) * 12;
+      if (height(mx, mz) < 3 || nearLandmark(x, z, 60)) continue;
+      out = { key, x, z, y: h, yaw, mx, mz, my: height(mx, mz) };
+    }
+    caveMemo.set(key, out); return out;
+  };
+  const caveNear = (x, z, r) => { const I0 = Math.floor((x - r) / CV), I1 = Math.floor((x + r) / CV), J0 = Math.floor((z - r) / CV), J1 = Math.floor((z + r) / CV); for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const c = caveIn(I, J); if (c && Math.hypot(c.mx - x, c.mz - z) < r) return c; } return null; };
+
   // ---- Scenery.
   const cells = new Map();
   const homeSpot = (x, z) => Math.hypot(x - home.x, z - home.z) < 70 || (Math.abs(x) < 118 && z > 60 && z < 168) || (opts.runway && Math.abs(x - RUN.x) < RUN.w + 25 && Math.abs(z) < RUN.z1 + 40) || Math.hypot(x - POND.x, z - POND.z) < POND.r + 25 || (opts.hangar && Math.hypot(x - (RUN.x - 70), z + 470) < 50);
@@ -147,6 +165,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
       for (const [col, pts] of line) d(pts, air ? '#f2c230' : col);
     }
     if (opts.dock && Math.floor((POND.x + POND.r - 8) / CELL) === i && Math.floor(POND.z / CELL) === j) out.push({ t: 'dock', x: POND.x + POND.r - 6, z: POND.z, y: 0.6, s: 1, v: 0, cr: 0, ch: 0, H: 2 });
+    { const cv = caveIn(Math.floor(cx / CV), Math.floor(cz / CV)); if (cv && Math.floor(cv.x / CELL) === i && Math.floor(cv.z / CELL) === j) out.push({ t: 'cave', x: cv.x, z: cv.z, y: cv.y, s: 1, v: 0, yaw: cv.yaw, cr: 0, ch: 0, H: 40 }); }
     const lm = landmarkIn(Math.floor(cx / LM), Math.floor(cz / LM));
     if (lm && Math.floor(lm.x / CELL) === i && Math.floor(lm.z / CELL) === j) out.push({ t: lm.type, x: lm.x, z: lm.z, y: lm.y, s: 1, v: ih(i, j, S + 5), yaw: lm.yaw, cr: lm.type === 'pyramid' ? 60 : lm.type === 'lighthouse' ? 8 : 18, ch: lm.type === 'tent' ? 6 : 20, H: lm.type === 'pyramid' ? 90 : 40, lm: lm.type });
     const hc = height(cx, cz); if (hc < 1 || homeSpot(cx, cz)) return out;
@@ -188,13 +207,13 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   // ---- Vehicles lying around the world. Each 700 foot square may hold one; they are found, not placed by hand.
   // Weights by biome: the common ones (bikes, scooters, cars) turn up everywhere, the big or fast ones are rare.
   const SPAWN = {
-    meadow: { bike: 3, scooter: 2, skate: 2, sedan: 3, pickup: 2, jeep: 1.5, van: 1.5, tractor: 2, moto: 1, sports: 0.7, monster: 0.5, plane: 1, biplane: 0.8, airliner: 0.15, bus: 0.6 },
-    plains: { bike: 2, scooter: 1, sedan: 2, pickup: 3, jeep: 2, tractor: 2.5, moto: 1.5, van: 1, monster: 0.6, plane: 1.2, biplane: 1, airliner: 0.2, bus: 0.8 },
-    forest: { bike: 3, scooter: 1, skate: 1, jeep: 3, pickup: 2.5, sedan: 1.5, moto: 1.5, van: 0.8, monster: 0.5 },
+    meadow: { bike: 3, scooter: 2, skate: 2, sedan: 3, pickup: 2, jeep: 1.5, van: 1.5, tractor: 2, moto: 1, sports: 0.7, monster: 0.5, plane: 1.8, biplane: 1.5, airliner: 0.25, bus: 0.6 },
+    plains: { bike: 2, scooter: 1, sedan: 2, pickup: 3, jeep: 2, tractor: 2.5, moto: 1.5, van: 1, monster: 0.6, plane: 2.2, biplane: 1.8, airliner: 0.3, bus: 0.8 },
+    forest: { bike: 3, scooter: 1, skate: 1, jeep: 3, pickup: 2.5, sedan: 1.5, moto: 1.5, van: 0.8, monster: 0.5, plane: 0.8, biplane: 0.6 },
     jungle: { jeep: 3, bike: 2, moto: 2, monster: 0.8, pickup: 1 },
-    savanna: { jeep: 3, pickup: 2.5, moto: 2, bus: 1, plane: 1, biplane: 0.6, monster: 0.7, sedan: 1 },
-    desert: { jeep: 3, monster: 1.2, sports: 1.3, moto: 2, plane: 0.8, biplane: 0.8, airliner: 0.2, pickup: 1.5, sedan: 1 },
-    beach: { bike: 3, scooter: 2.5, skate: 2.5, sedan: 1.5, jeep: 1.5, moto: 1, van: 1 },
+    savanna: { jeep: 3, pickup: 2.5, moto: 2, bus: 1, plane: 2, biplane: 1.2, monster: 0.7, sedan: 1 },
+    desert: { jeep: 3, monster: 1.2, sports: 1.3, moto: 2, plane: 1.6, biplane: 1.4, airliner: 0.3, pickup: 1.5, sedan: 1 },
+    beach: { bike: 3, scooter: 2.5, skate: 2.5, sedan: 1.5, jeep: 1.5, moto: 1, van: 1, plane: 1, biplane: 1 },
     tundra: { snow: 5, jeep: 1.5, pickup: 1.5, moto: 0.5, plane: 0.4 },
     mountains: { jeep: 2, moto: 1, pickup: 1 },
   };
@@ -214,15 +233,20 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     if (h < 3 || slopeAt(x, z) > 0.3) return out;
     const table = SPAWN[biomeAt(x, z, h)]; if (!table) return out;
     let type = choose(table, r(4)); if (!type) return out;
-    if (type === 'plane' || type === 'biplane') { if (!flat(x, z, 38, 6)) type = 'jeep'; }
-    if (type === 'airliner') { if (!flat(x, z, 110, 7)) type = 'bus'; }
-    out.push({ id, type, x, z, yaw: r(8) * Math.PI * 2, color });
+    // Aircraft need level ground. Look around the spot for a flat one before giving up and leaving a jeep there instead.
+    let px = x, pz = z;
+    if (type === 'plane' || type === 'biplane' || type === 'airliner') {
+      const rad = type === 'airliner' ? 110 : 30, tol = type === 'airliner' ? 8 : 8; let ok = false;
+      for (let k = 0; k < 14 && !ok; k++) { const a2 = r(20 + k) * 6.283, d = k === 0 ? 0 : 60 + r(40 + k) * 260; px = x + Math.cos(a2) * d; pz = z + Math.sin(a2) * d; ok = height(px, pz) > 3 && flat(px, pz, rad, tol); }
+      if (!ok) { type = type === 'airliner' ? 'bus' : 'jeep'; px = x; pz = z; }
+    }
+    out.push({ id, type, x: px, z: pz, yaw: r(8) * Math.PI * 2, color });
     return out;
   };
 
   // A common ride for a spot on foot: used when Miles has been walking a while with nothing to ride nearby.
   const helpType = (x, z, roll) => { const h = height(x, z); if (h < 3 || slopeAt(x, z) > 0.32) return null; const t = SPAWN[biomeAt(x, z, h)]; if (!t) return null; const easy = {}; for (const k in t) if (!['plane', 'biplane', 'airliner', 'bus', 'monster'].includes(k)) easy[k] = t[k]; return choose(easy, roll); };
-  const w = { helpType, seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
+  const w = { caveNear, helpType, seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
   w.groundAt = (x, z) => Math.max(0, height(x, z));
   w.storm = 0;
   // How high the water stands at a point (relative to the calm surface). Shallow water and lakes are calmer than the open ocean.
@@ -309,6 +333,15 @@ function build(o) {
     case 'tent': { out.push(gable(x, y - 0.5, z, 9, 8, 7, v > 0.5 ? '#e0a526' : '#3a8a9a', yaw, 0)); out.push(cyl(x + 11, y - 1, z + 3, 2.4, 1.6, 1.4, 6, '#4a4a50')); out.push(cyl(x + 11, y + 0.4, z + 3, 1.4, 0.1, 3.2, 5, '#ff8a3c')); out.push(box(x - 8, y - 1, z + 8, 4, 1.4, 1.2, '#7a5a3a')); break; }
     case 'tower': { for (const [a, b] of [[-4, -4], [4, -4], [4, 4], [-4, 4]]) out.push(strut([x + a * 1.4, y - 1, z + b * 1.4], [x + a * 0.8, y + 36, z + b * 0.8], 1.6, '#7a5a3a')); out.push(box(x, y + 36, z, 12, 1.2, 12, '#8a6a46')); out.push(box(x, y + 37, z, 10, 6, 10, '#a07a52')); out.push(gable(x, y + 43, z, 10, 10, 5, '#8a3b2b', 0, 1.6)); break; }
     case 'hut': out.push(cyl(x, y - 1, z, 9, 8.4, 9, 8, '#c8a06a')); out.push(cyl(x, y + 8, z, 12, 0.5, 8, 8, '#a8863e')); out.push(box(x + Math.sin(yaw) * 8.4, y - 1, z + Math.cos(yaw) * 8.4, 3, 6, 1, '#5a3a24')); break;
+    case 'cave': { // a big rocky mouth in the hillside, facing downhill, with a dark opening
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), T = (a, b) => [x + a * cy + b * sy, z - a * sy + b * cy], ang = -yaw, rk = ['#7a776f', '#6a6760', '#8a867e', '#5f5c56'];
+      let p = T(0, -20); out.push(cyl(p[0], y - 8, p[1], 46, 16, 44, 9, rk[0], v));
+      p = T(-34, -2); out.push(cyl(p[0], y - 6, p[1], 22, 7, 30, 7, rk[1], 0.6)); p = T(34, -2); out.push(cyl(p[0], y - 6, p[1], 24, 7, 34, 7, rk[2], 1.3));
+      p = T(-16, 2); out.push(cyl(p[0], y - 3, p[1], 10, 6, 30, 7, rk[3], 0.2)); p = T(16, 2); out.push(cyl(p[0], y - 3, p[1], 10, 6, 30, 7, rk[1], 0.9));
+      p = T(0, 8); out.push(box(p[0], y + 24, p[1], 40, 9, 14, rk[2], ang));
+      p = T(0, 5); out.push(box(p[0], y - 1, p[1], 22, 24, 6, '#06060a', ang));
+      for (let k = 0; k < 7; k++) { const a = -1.2 + k * 0.4, d = 22 + (k % 3) * 6; p = T(Math.sin(a) * d, 12 + Math.cos(a) * d * 0.7); out.push(cyl(p[0], y - 2, p[1], 3 + (k % 3) * 1.4, 1.6, 3.5 + (k % 2) * 2, 6, rk[k % 4], k)); }
+      break; }
     case 'ruin': for (let k = 0; k < 6; k++) { const a = k * 1.05 + v * 4; out.push(cyl(x + Math.cos(a) * 14, y - 1, z + Math.sin(a) * 14, 2.2, 2, 8 + (k % 3) * 5, 6, '#c9bfa2')); if (k % 2) out.push(box(x + Math.cos(a) * 14, y + 8 + (k % 3) * 5, z + Math.sin(a) * 14, 7, 1.6, 3, '#bdb392')); } out.push(box(x, y - 1, z, 12, 1.4, 12, '#b9af92')); break;
     case 'pyramid': out.push(cyl(x, y - 3, z, 78, 0.5, 98, 4, '#d9b66a', Math.PI / 4 + yaw)); out.push(cyl(x, y + 40, z, 30, 0.4, 56, 4, '#e8c97c', Math.PI / 4 + yaw)); break;
     case 'igloo': out.push(cyl(x, y - 1, z, 10, 5, 6, 10, '#eef5f9')); out.push(cyl(x, y + 5, z, 5.2, 1.6, 3.6, 10, '#f6fafc')); out.push(box(x + Math.sin(yaw) * 10, y - 1, z + Math.cos(yaw) * 10, 5, 4.6, 6, '#e4eef3', yaw)); break;
@@ -331,9 +364,9 @@ function buildLow(o) {
 }
 const DEC = (c, o, w) => { c.fillStyle = o.col; c.beginPath(); let ok = true; const pts = []; for (const [px, pz] of o.pts) { const p = toView(o.x + px, o.y, o.z + pz, [0, 0, 0]); if (p[2] < NEAR) { ok = false; break; } pts.push(p); } if (!ok) return; fillView(c, pts, o.col); };
 export function drawObject(c, o, dist) {
-  if (dist < 9 && !o.lm && o.t !== 'cabin' && o.t !== 'hangar' && o.t !== 'dock' && o.t !== 'decal') return; // too close to the camera to draw sensibly
+  if (dist < 9 && !o.lm && o.t !== 'cabin' && o.t !== 'hangar' && o.t !== 'dock' && o.t !== 'cave' && o.t !== 'decal') return; // too close to the camera to draw sensibly
   if (o.t === 'decal') { if (dist < 520) DEC(c, o); return; }
-  const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock';
+  const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock' || o.t === 'cave';
   const full = big ? 2200 : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 520 : o.t === 'rock' || o.t === 'cactus' ? 460 : o.t === 'bush' ? 340 : o.t === 'flower' || o.t === 'tuft' ? 260 : 0;
   if (dist < full) { o.sol ??= build(o); for (const s of o.sol) drawSolid(c, s); return; }
   if (dist > 2300) return;

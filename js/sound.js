@@ -47,7 +47,22 @@ function noise(at, len, vol = 0.2, freq = 1200, q = 0.7) {
   g.gain.setValueAtTime(vol, s); g.gain.exponentialRampToValueAtTime(0.001, s + len);
   src.connect(f).connect(g).connect(ctx.destination); src.start(s); src.stop(s + Math.min(len, 0.5));
 }
+// Thunder: a sharp crack, then a long low rumble that rolls away.
+let rumbleBuf;
+function thunder(at) {
+  rumbleBuf ??= (() => { const b = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * 0.985 + (Math.random() * 2 - 1) * 0.12; d[i] = l; } return b; })();
+  const s = ctx.currentTime + at, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = rumbleBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(420, s); f.frequency.exponentialRampToValueAtTime(70, s + 3.4);
+  g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(1.4, s + 0.08); g.gain.exponentialRampToValueAtTime(0.5, s + 0.9); g.gain.exponentialRampToValueAtTime(0.001, s + 3.8);
+  src.connect(f).connect(g).connect(ctx.destination); src.start(s); src.stop(s + 4);
+  noise(at, 0.14, 0.22, 1800, 0.4); tone(70, at, 0.5, 'sine', 0.25, -30);
+}
 const FX = {
+  thunder,
+  chirp: a => { tone(2700, a, 0.05, 'sine', 0.035, 700); tone(3100, a + 0.09, 0.06, 'sine', 0.035, -600); tone(2500, a + 0.18, 0.05, 'sine', 0.03, 500); },
+  drip: a => { tone(1700, a, 0.09, 'sine', 0.05, -1000); tone(1300, a + 0.16, 0.12, 'sine', 0.02, -700); },
+  growl: a => { tone(80, a, 0.5, 'sawtooth', 0.07, -25); noise(a, 0.4, 0.05, 220, 0.8); },
+  enter: a => { tone(300, a, 0.5, 'sine', 0.1, -200); noise(a, 0.4, 0.08, 500, 0.6); },
   tick: a => tone(660, a, 0.07, 'square', 0.08),
   go: a => { tone(880, a, 0.3, 'square', 0.1); tone(1320, a + 0.05, 0.3, 'triangle', 0.1); },
   click: a => tone(520, a, 0.05, 'square', 0.06),
@@ -79,6 +94,20 @@ const FX = {
   note: a => tone(880, a, 0.12, 'triangle', 0.1),
 };
 // The audio clock in seconds, or 0 when sound is off or not unlocked yet. Songs use it to stay exactly on the beat.
+// Weather beds: looping noise through filters, turned up and down smoothly. levels = { rain, wind, storm } from 0 to 1.
+let amb;
+function ambBed() {
+  const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const mk = (type, freq, q) => { const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = buf; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; src.connect(f).connect(g).connect(ctx.destination); src.start(); return { f, g }; };
+  const wind = mk('lowpass', 520, 0.8), lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.17; lg.gain.value = 260; lfo.connect(lg).connect(wind.f.frequency); lfo.start();
+  return { rain: mk('bandpass', 3400, 0.35), patter: mk('bandpass', 1100, 0.6), wind, rumble: mk('lowpass', 110, 0.7) };
+}
+export function ambience(l) {
+  if (!ctx || ctx.state !== 'running' || !soundOn()) { if (amb) for (const k in amb) amb[k].g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); return; }
+  if (!l && !amb) return;
+  amb ??= ambBed(); const t = ctx.currentTime, set = (n, v) => n.g.gain.setTargetAtTime(v, t, 0.5);
+  set(amb.rain, (l?.rain ?? 0) * 0.15); set(amb.patter, (l?.rain ?? 0) * 0.12); set(amb.wind, (l?.wind ?? 0) * 0.2); set(amb.rumble, (l?.storm ?? 0) * 0.3);
+}
 export const clock = () => (ctx?.state === 'running' ? ctx.currentTime : 0);
 // How long the device says it takes sound to come out (about 0.02 s on the built-in speakers, a lot more on Bluetooth).
 export const outputLatency = () => (ctx ? (ctx.outputLatency || ctx.baseLatency || 0) : 0);
