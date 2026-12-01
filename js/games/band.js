@@ -166,16 +166,16 @@ export default {
     // Ad-lib stars float in the gaps between phrases: slide to one as it crosses the line for bonus points.
     const stars = []; if (vocals) for (let i = 0; i < notes.length - 1; i++) { const a = notes[i], b = notes[i + 1], gap = b.t - (a.t + a.d); if (gap >= vbeat * 0.9) stars.push({ t: a.t + a.d + gap / 2, p: clamp(a.p + (rand() - 0.5) * 0.7, 0.1, 0.9), got: false }); }
     // What plays by itself: everything except the part you are playing.
-    const autoDefs = { pad: { list: song.auto.pad, kind: 'pad', vol: 0.4 }, arp: { list: song.auto.arp, kind: 'arp', vol: 0.3 } };
-    // The rest of the band plays quietly under you, so the part you are playing is the one you hear.
-    const addAuto = (name, list, fn) => { autoDefs[name] = { list: list.map(fn), kind: null, vol: level.mode === 'band' ? 0.7 : 0.42 }; };
+    const autoDefs = { pad: { list: song.auto.pad, kind: 'pad', vol: 0.7 }, arp: { list: song.auto.arp, kind: 'arp', vol: 0.55 } };
+    // The rest of the band sits a little under you: your part stands out, but you can still hear the song.
+    const addAuto = (name, list, fn) => { autoDefs[name] = { list: list.map(fn), kind: null, vol: level.mode === 'band' ? 0.9 : 0.75 }; };
     const dm = e => ({ ...e, kind: e.k, freq: 0, len: 0.2 }), bm = e => ({ ...e, kind: 'bass', freq: midi(e.midi), len: e.d * 0.9 }), gm = e => ({ ...e, kind: 'guitar', freq: midi(e.midi), len: 0.5 }), vm = e => ({ ...e, kind: 'vox', freq: midi(e.midi), len: e.d * 0.95 });
     if (level.mode !== 'drums' && level.mode !== 'band') addAuto('drums', song.full.drums, dm);
     if (level.mode === 'band') addAuto('hats', song.full.drums.filter(e => e.k === 'hat' || e.k === 'crash'), dm);
     if (level.mode !== 'bass' && level.mode !== 'band') addAuto('bass', song.full.bass, bm);
     if (level.mode !== 'guitar' && level.mode !== 'band') addAuto('guitar', song.full.guitar, gm);
     if (level.mode !== 'vocals' && level.mode !== 'band') addAuto('vox', song.full.vox, vm);
-    if (chart?.dropped.length) autoDefs.spill = { list: chart.dropped, kind: null, vol: level.mode === 'band' ? 0.8 : 0.55 };
+    if (chart?.dropped.length) autoDefs.spill = { list: chart.dropped, kind: null, vol: level.mode === 'band' ? 0.95 : 0.85 };
     for (const a of Object.values(autoDefs)) { a.i = 0; a.j = 0; }
     const g = base({
       level, song, notes, stars, adlibs: 0, kit, n, vocals, autoDefs, health: 0.6, failed: false, savedAt: -9, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, t0: null, holds: new Map(), sync: Math.max(-0.3, Math.min(0.4, (store.syncMs() ?? Math.round(Math.min(0.25, outputLatency()) * 1000)) / 1000)), flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
@@ -234,7 +234,7 @@ export default {
         const perfect = bd < 0.07, pts = (perfect ? 10 : 5) * this.mult * (this.odUntil > this.now ? 2 : 1); this.score += pts; perfect ? this.perfects++ : this.goods++; this.heal(perfect ? 0.03 : 0.018);
         this.judge = how === 'slide' ? (perfect ? 'SLIDE!' : 'SLIDE') : perfect ? 'PERFECT' : 'GOOD'; this.judgeAt = this.now; if (this.odUntil < this.now) this.od = Math.min(1, this.od + (perfect ? 0.045 : 0.025));
         // The note you play is the sound you hear.
-        this.voice(best.kind, best.freq, this.delayFor(best.t, this.ta()), best.len, 1.55); this.anim[best.kind] = this.tt(); this.anim.lane = best.lane;
+        this.voice(best.kind, best.freq, this.delayFor(best.t, this.ta()), best.len, 1.2); this.anim[best.kind] = this.tt(); this.anim.lane = best.lane;
       },
       lock() { this.gems = 0; },
       update(dt, t) {
@@ -262,7 +262,7 @@ export default {
         this.activeNote = active;
         if (active) {
           const want = this.pitchAt(active, tt), on = Math.abs(this.pc - want) < 0.085;
-          if (on) { active.held += dt; this.score += Math.round(15 * dt * this.mult * (this.odUntil > t ? 2 : 1)); this.od = this.odUntil > t ? this.od : Math.min(1, this.od + dt * 0.06); this.sung = t; if (t - this.singAt > 0.17) { this.singAt = t; this.voice('vox', midi(active.midi + (want - active.p) * 22), 0, 0.28, 1.5); this.anim.vox = tt; } }
+          if (on) { active.held += dt; this.score += Math.round(15 * dt * this.mult * (this.odUntil > t ? 2 : 1)); this.od = this.odUntil > t ? this.od : Math.min(1, this.od + dt * 0.06); this.sung = t; if (t - this.singAt > 0.17) { this.singAt = t; this.voice('vox', midi(active.midi + (want - active.p) * 22), 0, 0.28, 1.2); this.anim.vox = tt; } }
         }
         for (const s of this.stars) if (!s.got && Math.abs(tt - s.t) < 0.1 && Math.abs(this.pc - s.p) < 0.13) { s.got = true; this.adlibs++; const pts = 25 * this.mult * (this.odUntil > t ? 2 : 1); this.score += pts; this.judge = `AD-LIB! +${pts}`; this.judgeAt = t; this.heal(0.03); this.sfx('coin'); this.voice('arp', midi(81 + Math.floor(s.p * 12)), 0, 0.25, 1); this.fx?.burst(t, PLAYHEAD, lerp(485, 240, s.p), ['#ffd45c', '#ffffff', '#e0508a'], { n: 14, speed: 170 }); }
         for (const nt of this.notes) if (!nt.hit && !nt.miss && tt > nt.t + nt.d) { if (nt.held / nt.d >= 0.65) { nt.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 4)); this.perfects++; this.heal(0.06); this.judge = nt.held / nt.d > 0.9 ? 'PERFECT' : 'GOOD'; this.judgeAt = t; } else { nt.miss = true; this.misses++; this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.12); } }
