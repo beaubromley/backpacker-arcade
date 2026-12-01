@@ -278,7 +278,7 @@ export default {
           this.y += clamp(ny - this.y, -90 * dt, 90 * dt); this.speed = sp;
           const L = 7; this.pitch += (clamp(Math.atan2(w.height(this.x + nfx * L, this.z + nfz * L) - w.height(this.x - nfx * L, this.z - nfz * L), L * 2), -0.3, 0.3) - this.pitch) * Math.min(1, 6 * dt); this.roll += (0 - this.roll) * Math.min(1, 6 * dt);
           this.spin += along * dt / 1.0;
-          if ((inp.gas || inp.fwd > 0.4) && along > P.rot * (onWater ? 1.15 : 1)) { this.onGround = false; this.along = along; this.pitch = 0.14; this.assist = 6; this.sfx('click'); this.toast('Take-off! Drag the stick to climb, dive and turn', '#ffe9a0'); }
+          if ((inp.gas || inp.fwd > 0.4) && along > P.rot * (onWater ? 1.15 : 1) && t - (this.landAt ?? -9) > 1.2) { this.onGround = false; this.airAt = t; this.along = along; this.pitch = 0.14; this.assist = 6; this.sfx('click'); this.toast('Take-off! Drag the stick to climb, dive and turn', '#ffe9a0'); }
           this.prop += dt * (20 + along * 0.3);
         } else {
           this.roll += Math.sin(t * 2.7) * 0.6 * this.wx * dt; this.pitch += Math.sin(t * 3.3 + 1) * 0.3 * this.wx * dt;
@@ -296,9 +296,11 @@ export default {
           if (this.y > 3600) { this.y = 3600; this.pitch = Math.min(this.pitch, 0); }
           const g2 = Math.max(w.height(this.x, this.z), 0);
           for (const o of w.solidsNear(this.x, this.z, 40 + P.rad, this.solids)) { if (this.y < o.y + o.ch + 3 && Math.hypot(this.x - o.x, this.z - o.z) < o.cr + P.rad * 0.7) { this.y = o.y + o.ch + 5; this.pitch = Math.max(this.pitch, 0.25); this.bump(1, 60); } }
+          // Just after take-off the wheels are still within a couple of feet of the ground: that is not a landing.
+          if (this.y <= g2 + 2 && t - (this.airAt ?? -9) < 1.6 && this.pitch >= -0.02) this.y = g2 + 2.2;
           if (this.y <= g2 + 2) {
             const sink = -Math.sin(this.pitch) * sp;
-            if (sink < 30 + P.rad && this.pitch > -0.3 && Math.abs(this.roll) < 0.5) { this.onGround = true; this.y = g2; this.pitch = 0; this.roll = 0; this.toast('Touchdown!', '#ffe9a0'); this.sfx('ding'); }
+            if (sink < 30 + P.rad && this.pitch > -0.3 && Math.abs(this.roll) < 0.5) { this.onGround = true; this.landAt = t; this.y = g2; this.pitch = 0; this.roll = 0; this.toast('Touchdown!', '#ffe9a0'); this.sfx('ding'); }
             else { this.y = g2 + 6; this.pitch = Math.max(this.pitch, 0.3); this.along *= 0.7; this.bump(1, 60); this.hintNow('Pull up! Come in gently'); }
           }
           this.prop += dt * 70; this.spin += sp * dt;

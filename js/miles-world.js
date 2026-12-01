@@ -159,7 +159,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     if (opts.runway && Math.floor(RUN.x / CELL) === i && (j === Math.floor(-505 / CELL) || j === Math.floor(505 / CELL))) for (let k = -3; k <= 3; k++) out.push({ t: 'decal', x: RUN.x + k * 5, z: j === Math.floor(-505 / CELL) ? -503 : 503, y: 6.3, pts: [[-1, -7], [1, -7], [1, 7], [-1, 7]], col: '#f4f1e6', cr: 0, ch: 0, H: 0 });
     for (const b of BAYS) {
       if (Math.floor(b.x / CELL) !== i || Math.floor(b.z / CELL) !== j || b.kind === 'water') continue;
-      const y = height(b.x, b.z) + 0.3, d = (pts, col) => out.push({ t: 'decal', x: b.x, z: b.z, y, pts, col, cr: 15, ch: 0, H: 0 }), air = b.kind === 'air', hw = air ? 14 : 10.5, hl = air ? 16 : 13;
+      const y = height(b.x, b.z) + 0.3, d = (pts, col) => out.push({ t: 'decal', x: b.x, z: b.z, y, pts, col, cr: 0, fr: 15, ch: 0, H: 0 }), air = b.kind === 'air', hw = air ? 14 : 10.5, hl = air ? 16 : 13;
       if (!air) d([[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]], '#5d636d');
       const line = [['#f4f1e6', [[-hw, -hl], [-hw + 0.7, -hl], [-hw + 0.7, hl], [-hw, hl]]], ['#f4f1e6', [[hw - 0.7, -hl], [hw, -hl], [hw, hl], [hw - 0.7, hl]]], ['#f4f1e6', [[-hw, -hl], [hw, -hl], [hw, -hl + 0.7], [-hw, -hl + 0.7]]]];
       for (const [col, pts] of line) d(pts, air ? '#f2c230' : col);
@@ -402,7 +402,7 @@ export function drawLand(c, w, t, ents) {
   const level = (x, z) => { for (let k = 0; k < LEVELS; k++) { const s = STEPS[k]; if (x >= (ci[k] - NH) * s && x < (ci[k] + NH) * s && z >= (cj[k] - NH) * s && z < (cj[k] + NH) * s) return k; } return -1; };
   const put = (o, dist) => {
     // Ground cells nearer the camera are drawn later, so a big thing must be filed under the nearest cell it touches or they paint over it.
-    const r = o.isEnt ? Math.max(o.r ?? 6, 17) : (o.cr ?? 0), px = o.x + clamp(cam.x - o.x, -r, r), pz = o.z + clamp(cam.z - o.z, -r, r); // things standing on painted bays are filed at least as near as the paint, so they are drawn after it
+    const r = o.isEnt ? Math.max(o.r ?? 6, 17) : (o.fr ?? o.cr ?? 0), px = o.x + clamp(cam.x - o.x, -r, r), pz = o.z + clamp(cam.z - o.z, -r, r); // things standing on painted bays are filed at least as near as the paint, so they are drawn after it
     const k = level(px, pz); if (k < 0) return;
     const s = STEPS[k], key = vkey(k, Math.floor(px / s), Math.floor(pz / s)); let b = buckets.get(key); if (!b) buckets.set(key, b = []); o.d2 = dist * dist; o.dist = dist; b.push(o);
   };
