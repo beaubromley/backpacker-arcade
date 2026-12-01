@@ -566,7 +566,7 @@ function hud(c, g) {
   const t = g.now, ft = g.dist, soft = 'rgba(20,24,40,.55)';
   // Distance, the big number.
   c.textAlign = 'left'; c.font = '800 28px "Avenir Next", system-ui, sans-serif'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(20,24,40,.7)'; c.lineWidth = 5; c.strokeText(fmt(ft), 14, 36); c.fillStyle = '#fffaf0'; c.fillText(fmt(ft), 14, 36);
-  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${g.inCave ? 'Cave' : BIOME_NAME[g.curB]}  ·  ${Math.round(g.speed * 0.682)} mph${g.wx > 0.3 ? (g.wType === 'snow' ? '  ·  Blizzard' : g.wType === 'sand' ? '  ·  Sandstorm' : g.wx > 0.7 ? '  ·  Thunderstorm' : '  ·  Rain') : ''}`; c.strokeText(sub, 15, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15, 56);
+  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${g.inCave ? `Cave \u00b7 ${Math.max(0, Math.round(-g.y))} ft deep` : BIOME_NAME[g.curB]}  ·  ${Math.round(g.speed * 0.682)} mph${g.wx > 0.3 ? (g.wType === 'snow' ? '  ·  Blizzard' : g.wType === 'sand' ? '  ·  Sandstorm' : g.wx > 0.7 ? '  ·  Thunderstorm' : '  ·  Rain') : ''}`; c.strokeText(sub, 15, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15, 56);
   if (ft < 5280) { c.fillStyle = soft; c.fillRect(14, 64, 110, 6); c.fillStyle = '#ffd45c'; c.fillRect(14, 64, 110 * clamp(ft / 5280, 0, 1), 6); c.font = '700 10px "Avenir Next", system-ui, sans-serif'; c.fillStyle = '#fffaf0'; c.fillText('to the first mile', 14, 82); }
   // The way home.
   if (!g.inCave) {
