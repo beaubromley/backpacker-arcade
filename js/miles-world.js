@@ -2,7 +2,7 @@
 // it is generated around you as you travel. Terrain is drawn as a "clipmap" (fine cells near you, coarse cells far away), and
 // scenery (trees, rocks, buildings) is grown per 48 foot cell and cached. One world unit is one foot.
 import { getWonders } from './miles-wonders.js';
-import { cam, toView, fillView, fogged, hex, mix, drawSolid, solid, box, cyl, strut, project, NEAR } from './mini3d.js';
+import { cam, toView, fillView, fogged, hex, mix, drawSolid, solid, box, cyl, strut, project, screenPoly, NEAR } from './mini3d.js';
 
 export const SEA = 0, CELL = 48, VC = 700;
 // Three crossing swells; the game scales them by depth and by the storm.
@@ -73,10 +73,16 @@ function planetHeight(PL, x, z, S) {
   h = Math.max(3, h); const q = 1 - sm(60, 140, Math.hypot(x, z)); return h * (1 - q) + 40 * q;
 }
 function planetColor(PL, x, z, h, slope, S) {
-  const n = ih(Math.floor(x / 30), Math.floor(z / 30), S + 3), k = 0.86 + n * 0.26;
-  if (PL === 'station') { if (Math.hypot(x, z) > 342) return [6, 8, 14]; return (Math.floor(x / 20) + Math.floor(z / 20)) & 1 ? [112, 120, 134] : [132, 140, 154]; }
-  const dark = 1 - Math.min(0.35, slope * 0.4);
-  return PL === 'moon' ? [150 * k * dark, 148 * k * dark, 143 * k * dark] : [184 * k * dark, 102 * k * dark, 64 * k * dark];
+  const n = ih(Math.floor(x / 24), Math.floor(z / 24), S + 3), n2 = ih(Math.floor(x / 96), Math.floor(z / 96), S + 4);
+  if (PL === 'station') {
+    if (Math.hypot(x, z) > 352) return [5, 7, 13];
+    const tx = Math.floor(x / 48), tz = Math.floor(z / 48), v = ih(tx, tz, S + 9) * 7;
+    return (tx + tz) & 1 ? [108 + v, 116 + v, 130 + v] : [128 + v, 136 + v, 150 + v];
+  }
+  const k = 0.88 + n * 0.2, dark = 1 - Math.min(0.35, slope * 0.4), blot = 0.9 + n2 * 0.18, low = 1 - sm(44, 22, h) * 0.18; // craters and low ground are a little darker
+  if (PL === 'moon') { const q = k * dark * blot * (h < 26 ? 0.9 : 1); return [150 * q, 148 * q, 143 * q + 2]; }
+  const q = k * dark * low, rust = n2 > 0.72 ? 0.8 : 1, pale = sm(70, 120, h) * 0.18;
+  return [(184 + 40 * pale) * q * rust, (102 + 28 * pale) * q * (n2 > 0.72 ? 0.9 : 1), (64 + 20 * pale) * q * (n2 > 0.72 ? 0.95 : 1)];
 }
 
 export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
@@ -195,17 +201,54 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   };
   const caveNear = (x, z, r) => { const I0 = Math.floor((x - r) / CV), I1 = Math.floor((x + r) / CV), J0 = Math.floor((z - r) / CV), J1 = Math.floor((z + r) / CV); for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const c = caveIn(I, J); if (c && Math.hypot(c.mx - x, c.mz - z) < r) return c; } return null; };
 
+  // Flat paint on the ground (pads, lines, footprints). It is painted cell by cell as the ground is, so it always sits under what stands on it.
+  const DK = 96, decalIdx = new Map(); let decalStamp = 0; const decalOut = [];
+  const addDecal = (pts, y, col) => {
+    const sh = { pts, y, col, st: 0 }; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+    for (let i = Math.floor(x0 / DK); i <= Math.floor(x1 / DK); i++) for (let j = Math.floor(z0 / DK); j <= Math.floor(z1 / DK); j++) { const k = i * 100003 + j; (decalIdx.get(k) ?? decalIdx.set(k, []).get(k)).push(sh); }
+  };
+  const dDisc = (x, z, r, y, col, n = 40) => addDecal(Array.from({ length: n }, (_, i) => [x + Math.cos(i * 2 * Math.PI / n) * r, z + Math.sin(i * 2 * Math.PI / n) * r]), y, col);
+  const dRing = (x, z, r0, r1, y, col, n = 48) => { for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n, b = (i + 1.04) * 2 * Math.PI / n; addDecal([[x + Math.cos(a) * r0, z + Math.sin(a) * r0], [x + Math.cos(a) * r1, z + Math.sin(a) * r1], [x + Math.cos(b) * r1, z + Math.sin(b) * r1], [x + Math.cos(b) * r0, z + Math.sin(b) * r0]], y, col); } };
+  const dRect = (x, z, w2, d2, yaw, y, col) => { const c0 = Math.cos(yaw), s0 = Math.sin(yaw); addDecal([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => { const px = sx * w2 / 2, pz = sz * d2 / 2; return [x + px * c0 - pz * s0, z + px * s0 + pz * c0]; }), y, col); };
+  const dPad = (x, z, y, base, mark) => {
+    dDisc(x, z, 40, y, [58, 62, 70]); dDisc(x, z, 37, y + 0.02, base); dRing(x, z, 33, 35.4, y + 0.04, mark); dRing(x, z, 25, 26, y + 0.04, [235, 235, 235], 36);
+    dDisc(x, z, 7, y + 0.05, [52, 54, 60], 24); dRect(x, z, 1.8, 40, 0, y + 0.06, mark); dRect(x, z, 40, 1.8, 0, y + 0.06, mark);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8; dRect(x + Math.cos(a) * 30, z + Math.sin(a) * 30, 3.4, 1.2, a, y + 0.06, [255, 255, 255]); }
+  };
+  const decalsIn = (x0, z0, x1, z1) => {
+    decalOut.length = 0; if (!decalIdx.size) return decalOut; const st = ++decalStamp;
+    for (let i = Math.floor(x0 / DK); i <= Math.floor((x1 - 0.01) / DK); i++) for (let j = Math.floor(z0 / DK); j <= Math.floor((z1 - 0.01) / DK); j++) { const l = decalIdx.get(i * 100003 + j); if (l) for (const sh of l) if (sh.st !== st) { sh.st = st; decalOut.push(sh); } }
+    return decalOut;
+  };
   // The launch pad: a round concrete pad with a gantry tower beside it.
   const padCells = new Map(), planetObjs = new Map();
   const addTo = (map, o) => { const k = Math.floor(o.x / CELL) * 100003 + Math.floor(o.z / CELL); (map.get(k) ?? map.set(k, []).get(k)).push(o); };
   if (!PL) {
     const gy = 5, px = LAUNCH.x, pz = LAUNCH.z;
-    addTo(padCells, { t: 'prebuilt', x: px, z: pz, y: gy, s: 1, v: 0, cr: 0, ch: 0, H: 40, sol: [cyl(px, gy - 0.6, pz, 38, 38, 1.2, 16, '#6e7480'), cyl(px, gy + 0.2, pz, 30, 30, 0.6, 16, '#8a909c')] });
+    dPad(px, pz, gy + 0.05, [138, 144, 156], [236, 200, 60]);
     addTo(padCells, { t: 'prebuilt', x: px + 34, z: pz, y: gy, s: 1, v: 0, cr: 0, ch: 0, H: 70, sol: [box(px + 34, gy - 1, pz, 5, 62, 5, '#c43d2b'), box(px + 22, gy + 44, pz, 24, 2.6, 2.6, '#c43d2b'), box(px + 34, gy + 60, pz, 9, 3, 9, '#9aa3b2')] });
   }
   if (PL === 'moon' || PL === 'mars') {
-    const fx = 14, fz = 8, g = height(fx, fz);
-    addTo(planetObjs, { t: 'prebuilt', x: fx, z: fz, y: g, s: 1, v: 0, cr: 0, ch: 0, H: 20, sol: [box(fx, g - 1, fz, 0.6, 15, 0.6, '#cfd4dc'), box(fx + 2.4, g + 9.5, fz, 4.4, 1.6, 0.3, '#d0432b'), box(fx + 2.4, g + 11.1, fz, 4.4, 1.6, 0.3, '#f4f4f4'), box(fx + 2.4, g + 12.7, fz, 4.4, 1.6, 0.3, '#2f5fb0')] });
+    const fx = 14, fz = 8, g = height(fx, fz), pre = (x, z, sol, H = 20, cr = 0) => addTo(planetObjs, { t: 'prebuilt', x, z, y: height(x, z), s: 1, v: 0, cr, ch: cr ? 20 : 0, H, sol });
+    pre(fx, fz, [box(fx, g - 1, fz, 0.6, 15, 0.6, '#cfd4dc'), box(fx + 2.4, g + 9.5, fz, 4.4, 1.6, 0.3, '#d0432b'), box(fx + 2.4, g + 11.1, fz, 4.4, 1.6, 0.3, '#f4f4f4'), box(fx + 2.4, g + 12.7, fz, 4.4, 1.6, 0.3, '#2f5fb0')]);
+    dPad(0, 0, height(0, 0) + 0.05, PL === 'moon' ? [118, 118, 114] : [150, 96, 70], [236, 236, 236]);
+    // The explorers' footprints, from the pad toward the flag and out toward the site.
+    for (let k = 0; k < 26; k++) { const t0 = k / 26, x = 40 - t0 * 30 + Math.sin(k) * 0.4, z = 36 - t0 * 28 + (k % 2 ? 0.9 : -0.9); dRect(x, z, 1.1, 2.2, 0.8, height(x, z) + 0.06, PL === 'moon' ? [96, 96, 92] : [128, 78, 52]); }
+    if (PL === 'moon') {
+      // An Apollo-style lander: gold descent stage on four legs and a grey crew cabin on top.
+      const lx = -52, lz = -30, ly = height(lx, lz), legs = [];
+      for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { legs.push(strut([lx + sx * 3, ly + 5, lz + sz * 3], [lx + sx * 9, ly + 0.3, lz + sz * 9], 0.9, '#d9d4c8'), cyl(lx + sx * 9, ly - 0.2, lz + sz * 9, 2, 2, 0.5, 8, '#e9e4d8')); }
+      pre(lx, lz, [cyl(lx, ly + 3, lz, 6.4, 6.4, 5, 8, '#d9b54a', 0.3), cyl(lx, ly + 8, lz, 4.6, 4.2, 5, 8, '#c9c9c2', 0.3), box(lx, ly + 13, lz, 2.4, 1.8, 2.4, '#d9d4c8'), cyl(lx + 7.5, ly + 9.5, lz, 0.2, 0.2, 5, 5, '#d9d4c8'), ...legs, box(lx + 8.5, ly + 1.2, lz, 3, 0.3, 1.4, '#cfcab8'), box(lx - 7, ly + 7.5, lz, 0.4, 0.4, 7, '#d9d4c8')], 22, 8);
+      dRect(lx, lz, 26, 26, 0.3, ly + 0.05, [128, 126, 120]); // blast scorch under it
+      pre(46, -46, [box(46, height(46, -46) - 0.5, -46, 9, 0.8, 5, '#2a3f7a'), box(46, height(46, -46) + 3.6, -46, 9, 0.5, 5, '#2a3f7a'), cyl(46 - 6, height(46, -46) - 0.3, -46 + 6, 0.5, 0.5, 6, 5, '#cfd4dc'), box(46 + 6, height(46, -46) - 0.3, -46, 0.5, 7, 0.5, '#cfd4dc')], 12, 0); // a small science station
+    } else {
+      // A Mars habitat: white dome, solar panels, a comms dish and a mast with a red light.
+      const hx = -58, hz = -34, hy = height(hx, hz);
+      pre(hx, hz, [cyl(hx, hy - 0.5, hz, 12, 12, 3.6, 14, '#dcd8d0', 0.1), cyl(hx, hy + 3, hz, 12, 7, 5, 14, '#f2efe8'), cyl(hx, hy + 8, hz, 7, 0.8, 3.4, 14, '#f7f5ef'), box(hx + 12.4, hy, hz, 2.6, 4.4, 4.4, '#9aa3b2'),
+        box(hx - 22, hy + 3.2, hz + 4, 14, 0.5, 8, '#1d3a82'), box(hx - 22, hy + 3.2, hz - 6, 14, 0.5, 8, '#1d3a82'), box(hx - 22, hy - 0.4, hz - 1, 0.7, 3.6, 0.7, '#9aa3b2'),
+        cyl(hx + 2, hy + 11, hz - 5, 3.4, 0.6, 1.2, 10, '#e8eef6'), cyl(hx + 2, hy + 8.4, hz - 5, 0.4, 0.4, 3, 5, '#9aa3b2'), cyl(hx - 6, hy + 4, hz + 8, 0.35, 0.35, 12, 5, '#9aa3b2'), cyl(hx - 6, hy + 15.5, hz + 8, 0.9, 0.9, 1, 6, '#e0402c')], 24, 13);
+      for (const [rx, rz] of [[-30, 60], [70, -70], [96, 26]]) pre(rx, rz, [box(rx, height(rx, rz) - 0.3, rz, 5, 3.2, 2.6, '#c8c2b6'), cyl(rx + 3, height(rx, rz), rz, 0.6, 0.6, 3.8, 5, '#9aa3b2')], 10, 3);
+    }
   }
   if (PL === 'station') {
     const y = 6, add = (x, z, sol, H = 30, cr = 0) => addTo(planetObjs, { t: 'prebuilt', x, z, y, s: 1, v: 0, cr, ch: cr ? 30 : 0, H, sol });
@@ -215,12 +258,23 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
       const mx = dx / 2, mz = dz / 2; add(mx, mz, [box(mx, y - 1, mz, dx ? 106 : 20, 14, dx ? 20 : 106, '#b8c0cc')], 20, 0);
     }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const px = sx * 250, pz = sz * 105; add(px, pz, [box(px, y + 4, pz, 2, 50, 96, '#1d3a82'), box(px, y + 4, pz, 2.6, 52, 2.4, '#9aa3b2'), box(px - sx * 14, y - 1, pz, 3, 16, 3, '#9aa3b2')], 50, 0); }
-    add(0, 220, [cyl(0, y - 0.4, 220, 38, 38, 1, 18, '#3a4252'), cyl(0, y + 0.5, 220, 35, 35, 0.4, 18, '#f2c230'), cyl(0, y + 0.9, 220, 31, 31, 0.4, 18, '#3a4252')], 8, 0);
+    dPad(0, 220, y + 0.05, [74, 82, 98], [242, 194, 48]);
+    for (let k = 0; k < 6; k++) { dRect(0, 60 + k * 26, 3, 12, 0, y + 0.05, [242, 194, 48]); } // the yellow line from the hub to the pad
+    for (const [dx, dz] of [[150, 0], [-150, 0], [0, -150]]) { dRect(dx / 2, dz / 2, dx ? 96 : 3, dx ? 3 : 96, 0, y + 0.05, [242, 194, 48]); dRing(dx, dz, 38, 42, y + 0.04, [236, 236, 236], 24); }
+    dRing(0, 0, 58, 62, y + 0.04, [242, 194, 48], 40); dRing(0, 0, 120, 121.4, y + 0.04, [150, 160, 176], 60); dRing(0, 0, 240, 241.4, y + 0.04, [150, 160, 176], 80);
+    dRing(0, 0, 332, 348, y + 0.04, [40, 46, 60], 90); dRing(0, 0, 336, 338, y + 0.06, [242, 194, 48], 90);
+    for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; add(Math.cos(a) * 38, 220 + Math.sin(a) * 38, [box(Math.cos(a) * 38, y, 220 + Math.sin(a) * 38, 1.4, 1.2, 1.4, k % 2 ? '#ff7a2f' : '#fff2b0')], 2, 0); }
+    // The hub: a ring of windows, a docking ring on top and antennas.
+    add(0, 0, [...Array.from({ length: 16 }, (_, k) => { const a = k * Math.PI / 8; return box(Math.cos(a) * 46.5, y + 14, Math.sin(a) * 46.5, 1.2, 5, 6, '#1b3358', a); }), cyl(0, y + 30, 0, 9, 9, 3, 12, '#9aa3b2'), cyl(0, y + 33, 0, 6, 6, 1.2, 12, '#e0402c'), box(0, y + 58, 0, 18, 0.8, 0.8, '#cfd5de'), box(0, y + 58, 0, 0.8, 0.8, 18, '#cfd5de'), cyl(14, y + 36, 0, 0.4, 0.4, 14, 5, '#cfd5de'), cyl(-14, y + 36, 0, 0.4, 0.4, 20, 5, '#cfd5de')], 4, 0);
+    for (const [dx, dz] of [[150, 0], [-150, 0], [0, -150]]) { const ws = []; for (let k = -2; k <= 2; k++) { ws.push(box(dx + k * 10, y + 18, dz + 28.2, 6, 4, 0.6, '#1b3358'), box(dx + k * 10, y + 18, dz - 28.2, 6, 4, 0.6, '#1b3358')); } ws.push(cyl(dx + 14, y + 38, dz, 0.5, 0.5, 14, 5, '#cfd5de'), cyl(dx + 14, y + 52, dz, 5, 0.5, 1.4, 10, '#e8eef6'), box(dx, y + 12, dz + 28.4, 40, 1.4, 0.4, '#e0402c')); add(dx, dz, ws, 4, 0); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const px = sx * 250, pz = sz * 105, bars = []; for (let k = -3; k <= 3; k++) bars.push(box(px + sx * 1.6, y + 4, pz + k * 14, 0.6, 50, 0.8, '#8fa3d6')); for (let k = 1; k < 4; k++) bars.push(box(px + sx * 1.6, y + 4 + k * 12.5, pz, 0.6, 0.8, 96, '#8fa3d6')); add(px, pz, bars, 4, 0); }
     for (let k = 0; k < 240; k++) { const a = k * Math.PI * 2 / 240, px = Math.cos(a) * 346, pz = Math.sin(a) * 346; add(px, pz, [cyl(px, y - 1, pz, 1.8, 1.8, 16, 6, k % 8 === 0 ? '#f2c230' : '#9aa3b2')], 16, 5.5); }
   }
   const planetGen = (i, j) => {
     const out = [...(planetObjs.get(i * 100003 + j) ?? [])]; if (PL === 'station') return out;
     const x0 = i * CELL, z0 = j * CELL, r = k => ih(i, j, S + 500 + k * 7);
+    // Pebbles and small stones scattered about, in little clusters.
+    if (r(20) < 0.55) { const cx = x0 + r(21) * CELL, cz = z0 + r(22) * CELL; for (let k = 0; k < 3 + Math.floor(r(23) * 4); k++) { const x = cx + (r(30 + k) - 0.5) * 16, z = cz + (r(40 + k) - 0.5) * 16; if (Math.hypot(x, z) < 44) continue; const s2 = 0.18 + r(50 + k) * 0.4; out.push({ t: 'rock', x, z, y: height(x, z), s: s2, v: r(60 + k), snow: false, red: PL === 'mars', cr: 0, ch: 0, H: 2 }); } }
     if (r(1) < 0.22) for (let k = 0; k < (r(2) < 0.3 ? 2 : 1); k++) { const x = x0 + r(3 + k) * CELL, z = z0 + r(6 + k) * CELL; if (Math.hypot(x, z) < 70) continue; const s2 = (0.6 + r(9 + k) * 1.8) * 1.1; out.push({ t: 'rock', x, z, y: height(x, z), s: s2, v: r(12 + k), snow: false, red: PL === 'mars', cr: 3 * s2, ch: 5 * s2, H: 5 * s2 }); }
     return out;
   };
@@ -338,7 +392,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
 
   // A common ride for a spot on foot: used when Miles has been walking a while with nothing to ride nearby.
   const helpType = (x, z, roll) => { if (PL) return null; const h = height(x, z); if (h < 3 || slopeAt(x, z) > 0.32) return null; const t = SPAWN[biomeAt(x, z, h)]; if (!t) return null; const easy = {}; for (const k in t) if (!['plane', 'biplane', 'airliner', 'bus', 'monster'].includes(k)) easy[k] = t[k]; return choose(easy, roll); };
-  const w = { caveIn, wonders: WON, summitNear, heightR, climbAt, caveNear, helpType, seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
+  const w = { decalsIn, caveIn, wonders: WON, summitNear, heightR, climbAt, caveNear, helpType, seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
   w.groundAt = (x, z) => Math.max(0, height(x, z));
   w.storm = 0;
   // How high the water stands at a point (relative to the calm surface). Shallow water and lakes are calmer than the open ocean.
@@ -542,7 +596,8 @@ export function drawLand(c, w, t, ents) {
         const hm = (a.h + b.h + cc.h + d.h) / 4, [tt] = w.clim(mx, mz), lk = (p, q, r) => lightOf([p.x, p.y, p.z], [q.x, q.y, q.z], [r.x, r.y, r.z]);
         const sl = Math.max(Math.abs(a.h - b.h), Math.abs(a.h - cc.h), Math.abs(d.h - b.h), Math.abs(d.h - cc.h)) / s;
         const ta = (a.h + b.h + cc.h) / 3, tb = (d.h + b.h + cc.h) / 3;
-        ci2 = { sa: lk(a, b, cc), sb: lk(d, cc, b), ca: w.groundColor(x0 + s * 0.3, z0 + s * 0.3, ta, sl), cb: w.groundColor(x0 + s * 0.7, z0 + s * 0.7, tb, sl), wa: (a.h < 0) + (b.h < 0) + (cc.h < 0), wb: (d.h < 0) + (b.h < 0) + (cc.h < 0), ice: tt < 0.22, hm, mixed: Math.min(a.h, b.h, cc.h, d.h) < 0 && Math.max(a.h, b.h, cc.h, d.h) > 0 };
+        const soft = w.opts.planet ? (k >= 1 ? 0.5 : 0.75) : 1, sA = 1 + (lk(a, b, cc) - 1) * soft, sB = 1 + (lk(d, cc, b) - 1) * soft;
+        ci2 = { sa: sA, sb: sB, ca: w.groundColor(x0 + s * 0.3, z0 + s * 0.3, ta, sl), cb: w.groundColor(x0 + s * 0.7, z0 + s * 0.7, tb, sl), wa: (a.h < 0) + (b.h < 0) + (cc.h < 0), wb: (d.h < 0) + (b.h < 0) + (cc.h < 0), ice: tt < 0.22, hm, mixed: Math.min(a.h, b.h, cc.h, d.h) < 0 && Math.max(a.h, b.h, cc.h, d.h) > 0 };
         ccache.set(ckey, ci2); if (ccache.size > 70000) ccache.clear();
       }
       const wvh = waveH(mx, mz, t), wv = 1 + 0.07 * wvh * (1 + w.storm * 1.5), crest = w.storm * 0.22 * sm(0.45, 1.0, wvh);
@@ -554,6 +609,16 @@ export function drawLand(c, w, t, ents) {
         else fillView(c, [a.vv, b.vv, cc.vv], fogged([ci2.ca[0] * ci2.sa, ci2.ca[1] * ci2.sa, ci2.ca[2] * ci2.sa], dist), true);
         if (ci2.wb >= 2) { const col = waterCol(2); fillView(c, [d.vv, cc.vv, b.vv], fogged([Math.min(255, col[0] * wv + foam * 255), Math.min(255, col[1] * wv + foam * 255), Math.min(255, col[2] * wv + foam * 255)], dist), true); }
         else fillView(c, [d.vv, cc.vv, b.vv], fogged([ci2.cb[0] * ci2.sb, ci2.cb[1] * ci2.sb, ci2.cb[2] * ci2.sb], dist), true);
+      }
+      if (w.decalsIn && k <= 2) {
+        const dl = w.decalsIn(x0, z0, x0 + s, z0 + s);
+        if (dl.length) {
+          const sp = screenPoly([a.vv, b.vv, d.vv, cc.vv]);
+          if (sp) { let mx2 = 0, my2 = 0; for (const q of sp) { mx2 += q[0]; my2 += q[1]; } mx2 /= sp.length; my2 /= sp.length;
+            c.save(); c.beginPath(); sp.forEach((q, n) => { const dx2 = q[0] - mx2, dy2 = q[1] - my2, l = Math.hypot(dx2, dy2) || 1, x = q[0] + dx2 / l * 0.8, y = q[1] + dy2 / l * 0.8; n ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); c.clip();
+            for (const sh of dl) fillView(c, sh.pts.map(q => toView(q[0], sh.y, q[1], [0, 0, 0])), fogged(sh.col, dist), false);
+            c.restore(); }
+        }
       }
       const bk = buckets.get(ckey);
       if (bk) { if (bk.length > 1) bk.sort((p, q) => (p.t === 'decal' ? 0 : 1) - (q.t === 'decal' ? 0 : 1) || q.d2 - p.d2); for (const o of bk) { if (o.isEnt) o.draw(c); else drawObject(c, o, o.dist); } }

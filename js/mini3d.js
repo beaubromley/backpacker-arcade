@@ -43,6 +43,16 @@ export function fillView(c, vs, style, seam = false) {
   if (maxx - minx > 9000 || maxy - miny > 9000) return;
   c.fillStyle = style; c.fill(); if (seam) { c.strokeStyle = style; c.lineWidth = 1; c.stroke(); }
 }
+// The screen outline of a view-space polygon, clipped to the near plane (null if nothing is in front of the camera).
+export function screenPoly(vs) {
+  let pts = vs;
+  if (vs.some(v => v[2] < NEAR)) {
+    const out = [];
+    for (let i = 0; i < vs.length; i++) { const a = vs[i], b = vs[(i + 1) % vs.length], ain = a[2] >= NEAR, bin = b[2] >= NEAR; if (ain) out.push(a); if (ain !== bin) { const t = (NEAR - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]); } }
+    if (out.length < 3) return null; pts = out;
+  }
+  return pts.map(p => [W / 2 + F * p[0] / p[2], CY - F * p[1] / p[2]]);
+}
 export const project = (x, y, z) => { toView(x, y, z); return tmp[2] < NEAR ? null : [W / 2 + F * tmp[0] / tmp[2], CY - F * tmp[1] / tmp[2], tmp[2]]; };
 
 // ---- Solids: each is a convex set of faces, lit once when built.
