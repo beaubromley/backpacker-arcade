@@ -83,7 +83,7 @@ export default {
     const g = base({
       skydive: false, chuteOpen: false, chuteK: 0,
       places, planet: null, gk: 1, homeP: { x: 0, z: 0 }, earth: null, pveh: {}, worlds: {}, inSpace: null, rk: null,
-      wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, showMap: false, pex: {}, probe: null, mapZoom: 1, mapList: null, exploreAt: 0,
+      wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, showMap: false, mp: new Map(), pinch: null, mz: 26, mcx: 0, mcz: 0, mkey: null, pex: {}, probe: null, mapZoom: 1, mapList: null, exploreAt: 0,
       level, w, veh, disc, extra, spotted, chests, cavesSeen, animals: [], genA: new Set(), faunaAt: 0, chirpAt: 0, inCave: null, cave: null, caveCool: 0, caveHintAt: -9, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
       stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
@@ -241,7 +241,10 @@ export default {
       },
       down(x, y, id) {
         if (this.inSpace) { this.spaceDown(x, y); return; }
-        if (this.showMap) { if (Math.hypot(x - 100, y - 440) < 26) { this.mapZoom = Math.max(0, this.mapZoom - 1); this.mapList = null; this.sfx('click'); } else if (Math.hypot(x - 260, y - 440) < 26) { this.mapZoom = Math.min(3, this.mapZoom + 1); this.mapList = null; this.sfx('click'); } else if (Math.abs(x - 180) < 165 && Math.abs(y - 255) < 165) { const ft = FT_PX[this.mapZoom] * (this.planet ? 0.5 : 1), wx = this.x + (x - 180) * ft, wz = this.z - (y - 255) * ft; this.probe = { x: wx, z: wz, ft: this.w.heightR(wx, wz) }; this.sfx('click'); } else this.toggleMap(); return; }
+        if (this.showMap) {
+          if (Math.hypot(x - (W - 30), y - 30) < 26) { this.toggleMap(); return; }
+          this.mp.set(id, { x, y, sx: x, sy: y, moved: false }); if (this.mp.size === 2) { const [a, b] = [...this.mp.values()]; this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mz: this.mz }; } return;
+        }
         if (Math.hypot(x - (W - 40), y - 50) < 34) { this.toggleMap(); return; }
         if (Math.hypot(x - ACT.x, y - ACT.y) < ACT.r + 14) { this.actId = id; this.act(); return; }
         if (Math.hypot(x - GAS.x, y - GAS.y) < GAS.r + 12) { this.gasId = id; return; }
@@ -249,10 +252,19 @@ export default {
         if (x >= END.x - 6 && x <= END.x + END.w + 6 && y >= END.y - 6 && y <= END.y + END.h + 6) { this.endId = id; this.endAt = this.now; return; }
         if (!this.stick) this.stick = { id, x0: x, y0: y, x, y };
       },
-      move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
-      up(x, y, from, id) { if (this.actId === id) this.actId = null; if (this.gasId === id) this.gasId = null; if (this.brkId === id) this.brkId = null; if (this.endId === id) { this.endId = null; this.ending = 0; } if (this.stick && this.stick.id === id) this.stick = null; },
+      move(x, y, id) {
+        const m = this.mp.get(id);
+        if (this.showMap && m) {
+          const dx = x - m.x, dy = y - m.y; m.x = x; m.y = y; if (Math.hypot(x - m.sx, y - m.sy) > 8) m.moved = true;
+          if (this.mp.size >= 2 && this.pinch) { const [a, b] = [...this.mp.values()]; this.mz = clamp(this.pinch.mz * this.pinch.d / (Math.hypot(a.x - b.x, a.y - b.y) || 1), this.planet ? 3 : 6, this.planet ? 200 : 400); }
+          else if (m.moved) { this.mcx -= dx * this.mz; this.mcz += dy * this.mz; }
+          return;
+        } if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
+      up(x, y, from, id) {
+        const m = this.mp.get(id);
+        if (m) { if (!m.moved && this.mp.size === 1 && Math.abs(x - 180) < 165 && Math.abs(y - 255) < 165) { const wx = this.mcx + (x - 180) * this.mz, wz = this.mcz - (y - 255) * this.mz; this.probe = { x: wx, z: wz, ft: this.w.heightR(wx, wz) }; this.sfx('click'); } this.mp.delete(id); this.pinch = null; if (this.mp.size === 1) for (const q of this.mp.values()) q.moved = true; return; } if (this.actId === id) this.actId = null; if (this.gasId === id) this.gasId = null; if (this.brkId === id) this.brkId = null; if (this.endId === id) { this.endId = null; this.ending = 0; } if (this.stick && this.stick.id === id) this.stick = null; },
       key(code, on) { if (on && code === 'KeyM') { this.toggleMap(); return; } if (on && this.showMap) { this.showMap = false; return; } if (on && (code === 'Space' || code === 'Enter' || code === 'KeyF')) this.act(); },
-      toggleMap() { this.probe = null; if (this.inSpace) return; this.showMap = !this.showMap; this.mapList = null; this.sfx('click'); if (this.showMap) this.saveMap(); },
+      toggleMap() { this.probe = null; if (this.inSpace) return; this.showMap = !this.showMap; this.mapList = null; this.mp.clear(); this.pinch = null; this.mcx = this.x; this.mcz = this.z; this.mz = this.planet ? 13 : 26; this.sfx('click'); if (this.showMap) this.saveMap(); },
       // The round button: get on a vehicle that is close, get off the one you are riding, or jump.
       act() {
         if (this.final) return;
@@ -681,13 +693,13 @@ const FT_PX = [10, 26, 70, 190];
 const shadeCol = (col, h) => { const k = 0.82 + Math.min(0.3, h / 900), v = hex(col); return `rgb(${Math.min(255, v[0] * k) | 0},${Math.min(255, v[1] * k) | 0},${Math.min(255, v[2] * k) | 0})`; };
 function star(c, x, y, r) { c.fillStyle = '#ffd23c'; c.strokeStyle = '#7a5a10'; c.lineWidth = 1.2; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fill(); c.stroke(); }
 function drawMap(c, g) {
-  const w = g.w, ft = FT_PX[g.mapZoom] * (g.planet ? 0.5 : 1), CELL = g.planet ? 100 : 400, EX = g.planet ? (g.pex[g.planet] ??= new Set()) : g.explored, cx = 180, cy = 255, half = 165, X = wx => cx + (wx - g.x) / ft, Y = wz => cy - (wz - g.z) / ft;
+  const w = g.w, ft = g.mz, CELL = g.planet ? 100 : 400, EX = g.planet ? (g.pex[g.planet] ??= new Set()) : g.explored, cx = 180, cy = 255, half = 165, X = wx => cx + (wx - g.mcx) / ft, Y = wz => cy - (wz - g.mcz) / ft;
   c.fillStyle = 'rgba(8,12,24,.88)'; c.fillRect(0, 0, W, H);
   words(c, 'MAP', 180, 62, 24, '#fffaf0', '#1d1b16'); words(c, g.planet ? PLACE_NAME[g.planet].replace('the ', '').toUpperCase() + ' MAP' : `${g.wonders.size} of ${w.wonders.length} wonders found`, 180, 84, 12, '#ffe9a0', '#1d1b16');
   c.save(); c.beginPath(); c.rect(cx - half, cy - half, half * 2, half * 2); c.clip(); c.fillStyle = '#0f1626'; c.fillRect(cx - half, cy - half, half * 2, half * 2);
-  if (!g.mapList) {
-    g.mapList = []; const span = half * ft + CELL;
-    for (const k of EX) { const i = Math.floor(k / 100000) - 50000, j = (k % 100000) - 50000, x = (i + 0.5) * CELL, z = (j + 0.5) * CELL; if (Math.abs(x - g.x) > span || Math.abs(z - g.z) > span) continue; const h = w.heightR(x, z); if (g.planet) { const gc = w.groundColor(x, z, h, 0.1); g.mapList.push([i * CELL, j * CELL, shadeCol(`#${gc.map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0')).join('')}`, h * 0.4)]); continue; } const b = w.biomeAt(x, z, h); g.mapList.push([i * CELL, j * CELL, h > 0 && b !== 'ocean' && b !== 'lake' ? shadeCol(BCOL[b] ?? '#7fbf5a', h) : BCOL[b] ?? '#1f5f9e']); }
+  const mk = g.mkey; if (!g.mapList || !mk || Math.abs(mk.ft - ft) > ft * 0.12 || Math.hypot(mk.x - g.mcx, mk.z - g.mcz) > half * ft * 0.5) {
+    g.mkey = { ft, x: g.mcx, z: g.mcz }; g.mapList = []; const span = half * ft * 2 + CELL;
+    for (const k of EX) { const i = Math.floor(k / 100000) - 50000, j = (k % 100000) - 50000, x = (i + 0.5) * CELL, z = (j + 0.5) * CELL; if (Math.abs(x - g.mcx) > span || Math.abs(z - g.mcz) > span) continue; const h = w.heightR(x, z); if (g.planet) { const gc = w.groundColor(x, z, h, 0.1); g.mapList.push([i * CELL, j * CELL, shadeCol(`#${gc.map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0')).join('')}`, h * 0.4)]); continue; } const b = w.biomeAt(x, z, h); g.mapList.push([i * CELL, j * CELL, h > 0 && b !== 'ocean' && b !== 'lake' ? shadeCol(BCOL[b] ?? '#7fbf5a', h) : BCOL[b] ?? '#1f5f9e']); }
   }
   const sz = Math.max(1.5, CELL / ft) + 0.6; for (const [x, z, col] of g.mapList) { c.fillStyle = col; c.fillRect(X(x), Y(z + CELL), sz, sz); }
   if (g.planet) for (const v of g.veh) { const vx = X(v.x), vy = Y(v.z); c.fillStyle = '#ffd45c'; c.fillRect(vx - 3, vy - 3, 6, 6); }
@@ -695,12 +707,13 @@ function drawMap(c, g) {
   { const hx = X(g.homeP.x), hy = Y(g.homeP.z); poly(c, '#fffaf0', [[hx - 6, hy + 5], [hx + 6, hy + 5], [hx + 6, hy - 1], [hx, hy - 7], [hx - 6, hy - 1]]); }
   for (const key of g.cavesSeen) { const m = /^c(-?\d+)_(-?\d+)$/.exec(key), cv = m && w.caveIn(+m[1], +m[2]); if (cv) { c.fillStyle = '#1d1b16'; c.beginPath(); c.arc(X(cv.mx), Y(cv.mz), 5, 0, 7); c.fill(); c.strokeStyle = '#ffe9a0'; c.lineWidth = 1.5; c.stroke(); } }
   for (const wd of w.wonders) { if (!g.wonders.has(wd.id)) continue; const sx = X(wd.x), sy = Y(wd.z); if (sx < cx - half - 40 || sx > cx + half + 40 || sy < cy - half - 20 || sy > cy + half + 20) continue; star(c, sx, sy, 8); words(c, wd.name, Math.min(cx + half - 40, Math.max(cx - half + 40, sx)), sy + 18, 9, '#ffe9a0', '#1d1b16'); }
-  { const px = cx, py = cy, a = g.yaw; poly(c, '#ff5a3c', [[px + Math.sin(a) * 9, py - Math.cos(a) * 9], [px + Math.sin(a + 2.5) * 7, py - Math.cos(a + 2.5) * 7], [px + Math.sin(a - 2.5) * 7, py - Math.cos(a - 2.5) * 7]]); }
+  { const px = X(g.x), py = Y(g.z), a = g.yaw; poly(c, '#ff5a3c', [[px + Math.sin(a) * 9, py - Math.cos(a) * 9], [px + Math.sin(a + 2.5) * 7, py - Math.cos(a + 2.5) * 7], [px + Math.sin(a - 2.5) * 7, py - Math.cos(a - 2.5) * 7]]); }
   words(c, 'N', cx, cy - half + 14, 13, '#ff6a4a', '#0f1626');
   if (g.probe) { const px = X(g.probe.x), py = Y(g.probe.z); c.strokeStyle = '#ffffff'; c.lineWidth = 1.6; c.beginPath(); c.arc(px, py, 7, 0, 7); c.moveTo(px - 11, py); c.lineTo(px + 11, py); c.moveTo(px, py - 11); c.lineTo(px, py + 11); c.stroke(); }
   c.restore(); c.strokeStyle = '#fffaf0'; c.lineWidth = 2.5; c.strokeRect(cx - half, cy - half, half * 2, half * 2);
-  for (const [bx, label] of [[100, '-'], [260, '+']]) { c.fillStyle = '#26324a'; c.beginPath(); c.arc(bx, 440, 22, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.stroke(); words(c, label, bx, 448, 24, '#fffaf0'); }
-  words(c, `${(half * 2 * ft / 5280).toFixed(1)} mi across`, 180, 446, 11, '#cfe0ff'); words(c, g.probe ? `That spot: ${g.probe.ft < 0 ? `${Math.round(-g.probe.ft).toLocaleString('en-US')} ft under water` : `${Math.round(g.probe.ft).toLocaleString('en-US')} ft elevation`}` : `You are at ${Math.round(g.y).toLocaleString('en-US')} ft elevation`, 180, 478, 13, '#ffe9a0', '#1d1b16'); words(c, 'Tap the map to check a spot. Tap outside to close', 180, 498, 11, '#fffaf0', '#1d1b16');
+  { const bx = W - 30, by = 30; c.fillStyle = '#26324a'; c.beginPath(); c.arc(bx, by, 20, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.stroke(); c.beginPath(); c.moveTo(bx - 7, by - 7); c.lineTo(bx + 7, by + 7); c.moveTo(bx + 7, by - 7); c.lineTo(bx - 7, by + 7); c.lineWidth = 3; c.stroke(); }
+
+  words(c, `${(half * 2 * ft / 5280).toFixed(1)} mi across`, 180, 446, 11, '#cfe0ff'); words(c, g.probe ? `That spot: ${g.probe.ft < 0 ? `${Math.round(-g.probe.ft).toLocaleString('en-US')} ft under water` : `${Math.round(g.probe.ft).toLocaleString('en-US')} ft elevation`}` : `You are at ${Math.round(g.y).toLocaleString('en-US')} ft elevation`, 180, 478, 13, '#ffe9a0', '#1d1b16'); words(c, 'Drag to move \u00b7 pinch to zoom \u00b7 tap a spot', 180, 498, 11, '#fffaf0', '#1d1b16');
 }
 function sleepZ(c, g, a) {
   const base = a.y + heightOf(a.kind) * 0.55;
@@ -724,7 +737,7 @@ function drawVehicle(c, g, v) {
 function drawMiles(c, g) {
   const m = g.mode;
   if (m === 'foot') {
-    if (!g.swim) blob(c, g.x, g.y, g.z, 3, g.grounded ? 0.3 : 0.15);
+    if (!g.swim) { const gy = g.w.height(g.x, g.z), hi = g.y - gy; blob(c, g.x, hi > 1 ? gy : g.y, g.z, 3, hi > 1 ? Math.max(0.1, 0.3 - hi / 900) : 0.3); }
     const sp = clamp(g.speed / 17, 0, 1.25), air2 = !g.grounded && !g.swim;
     if (g.skydive && g.chuteK < 0.35) drawParts(c, skydiverParts(g.now), { x: g.x, y: g.y + 3.4, z: g.z, yaw: g.yaw, pitch: -Math.PI / 2 });
     else drawParts(c, boyParts({ ph: g.ph, sp, sprint: g.sprintK, air: air2 || g.skydive, swim: g.swim, t: g.now }), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
@@ -733,7 +746,7 @@ function drawMiles(c, g) {
     return;
   }
   const P = VEH[m], v = g.cur;
-  if (!water(m) && (!air(m) || g.onGround || g.y < w_ground(g) + 80)) blob(c, g.x, air(m) && !g.onGround ? w_ground(g) : g.y, g.z, P.rad * 1.4, 0.25);
+  if (!water(m) && !(P.kind === 'ground' && !['skate', 'scooter', 'bike', 'moto'].includes(m)) && (!air(m) || g.onGround || g.y < w_ground(g) + 80)) blob(c, g.x, air(m) && !g.onGround ? w_ground(g) : g.y, g.z, P.rad * 1.4, 0.25);
   // On a skateboard Miles kicks off the ground every few seconds, more often when he is slow.
   const per = g.speed < 14 ? 1.7 : 3.6, u = (g.now % per) / 0.95, push = m === 'skate' && g.speed > 1.5 && g.speed < 34 && u < 1 ? Math.sin(Math.PI * u) : 0;
   drawParts(c, vehicleParts(m, { color: v.color, spin: g.spin, steer: g.steerVis, ph: g.ph, prop: g.prop, rider: true, push, flame: m === 'rocket' ? (g.rk?.flame ?? 0) : 0, t: g.now }), { x: g.x, y: g.y + (m === 'boat' ? 0 : 0), z: g.z, yaw: g.yaw, pitch: g.pitch, roll: g.roll });
