@@ -135,10 +135,10 @@ function template(smirk) {
 // a: { ph: stride phase, sp: 0..1.3 how fast he moves, sprint: 0..1, sit, pedal, reach (hands forward), wave, lean, nolegs, swim, air, crouch, t: time }
 export function boyParts(a = {}) {
   const t = a.t ?? 0, sp = a.sp ?? 0, spr = a.sprint ?? 0, ph = a.ph ?? 0, sit = a.sit, ps = [];
-  const still = sp < 0.08 && !sit && !a.air && !a.swim && !a.crouch;
-  const bob = still ? Math.sin(t * 2.2) * 0.04 : sit ? 0 : Math.abs(Math.sin(ph)) * (0.1 + 0.28 * sp) - 0.08 * sp, lean = a.lean ?? (a.crouch ? 0.32 : sit ? 0.1 : (still ? 0 : 0.05 + sp * 0.2 + spr * 0.24)), twist = still ? 0 : Math.sin(ph) * 0.15 * Math.min(1, sp);
-  const smirk = !!(a.air || spr > 0.4), T = template(smirk), lookY = still ? Math.sin(t * 0.7) * 0.5 : 0;
-  const k = 0.78, dy = (sit ? 2.6 - H * k : 0) + bob * k - (a.crouch ? 0.45 * k : 0);
+  const sk = !!a.skate, pu = a.push ?? 0, still = sp < 0.08 && !sit && !a.air && !a.swim && !a.crouch && !sk;
+  const bob = still ? Math.sin(t * 2.2) * 0.04 : sit ? 0 : Math.abs(Math.sin(ph)) * (0.1 + 0.28 * sp) - 0.08 * sp, lean = a.lean ?? (a.crouch ? 0.32 : sit ? 0.1 : (still ? 0 : 0.05 + sp * 0.2 + spr * 0.24)), twist = sk ? -0.5 : still ? 0 : Math.sin(ph) * 0.15 * Math.min(1, sp);
+  const smirk = !!(a.air || spr > 0.4), T = template(smirk), lookY = sk ? -0.55 : still ? Math.sin(t * 0.7) * 0.5 : 0;
+  const k = 0.78, dy = (sit ? 2.6 - H * k : 0) + bob * k - (a.crouch ? 0.45 * k : 0) - (sk ? (0.95 + 0.14 * pu) * k : 0);
   const body = [['x', H, 0, lean], ['y', 0, 0, twist]];
   ps.push(...chain(T.tors, body, k, dy), ...chain(T.head, [['x', hy, 0, -lean * 0.8 + (a.air ? -0.25 : 0)], ['y', 0, 0, lookY], ...body], k, dy));
   for (const sd of [-1, 1]) {
@@ -149,9 +149,10 @@ export function boyParts(a = {}) {
     if (a.air) { b1 = -2.5 + sd * 0.3; b2 = -0.3; }
     if (a.swim) { b1 = -1.6 + Math.sin(ph + (sd > 0 ? 0 : Math.PI)) * 1.5; b2 = -0.5; }
     if (a.wave && sd > 0) { b1 = -2.7; b2 = -0.5 + Math.sin(t * 9) * 0.5; }
+    if (sk) { b1 = -0.25 + sd * 0.3 * pu; b2 = -0.55; }
     const sy = H + 1.7, ey = sy - 1.9, sx = sd * 1.48;
     // Relaxed arms hang a little away from the body with a soft bend at the elbow; the swing takes over as he speeds up.
-    const free = !(a.reach || sit || a.air || a.swim || a.wave), abd = free ? sd * (0.13 + 0.04 * Math.min(1, sp)) : 0;
+    const free = !(a.reach || sit || a.air || a.swim || a.wave), abd = sk ? sd * (sd > 0 ? 0.95 - 0.3 * pu : 0.95) : free ? sd * (0.13 + 0.04 * Math.min(1, sp)) : 0;
     if (free && sp < 0.5) b2 = Math.min(b2, -0.34 + sp * 0.3);
     ps.push(...chain(A.shoulder, body, k, dy), ...chain(A.upper, [['x', sy, 0, b1], ['z', sx, sy, abd], ...body], k, dy), ...chain(A.lower, [['x', ey, 0, b2], ['x', sy, 0, b1], ['z', sx, sy, abd], ...body], k, dy));
     // legs
@@ -161,7 +162,11 @@ export function boyParts(a = {}) {
       if (sit) { a1 = -1.5 + (a.pedal ? Math.sin(phi) * 0.45 : 0); a2 = 1.5 - (a.pedal ? Math.sin(phi) * 0.3 : 0); }
       if (a.air) { a1 = sd > 0 ? -1.0 : -0.4; a2 = sd > 0 ? 1.3 : 0.6; }
       if (a.crouch) { a1 = -0.62 - sd * 0.06; a2 = 1.18; }
-      ps.push(...chain(L.thigh, [['x', H, 0, a1]], k, dy), ...chain(L.shin, [['x', KN, 0, a2], ['x', H, 0, a1]], k, dy));
+      // Standing sideways on a skateboard: feet apart along the board, knees bent; now and then the back foot kicks off the ground.
+      const back = sd > 0; let abl = 0;
+      if (sk) { a1 = -0.5 + (back ? 0.6 * pu : 0); a2 = 1.0 - (back ? 0.85 * pu : 0); abl = sd * ((back ? 0.62 + 0.55 * pu : 0.5)); }
+      const hx = sd * 0.72, z = sk ? [['z', hx, H, abl]] : [];
+      ps.push(...chain(L.thigh, [['x', H, 0, a1], ...z], k, dy), ...chain(L.shin, [['x', KN, 0, a2], ['x', H, 0, a1], ...z], k, dy));
     }
   }
   return ps;
@@ -215,7 +220,7 @@ export function vehicleParts(type, a = {}) {
   } else if (type === 'skate') {
     ps.push(B(0, 0.95, 0, 2.0, 0.3, 6.2, col), B(0, 1.05, 3.4, 1.8, 0.28, 0.7, col), B(0, 1.05, -3.4, 1.8, 0.28, 0.7, col));
     for (const z of [-2.2, 2.2]) for (const sd of [-1, 1]) ps.push(C('x', sd * 0.85, 0.6, z, 0.6, 0.45, 8, '#e8e8ee', spin), B(sd * 0.55, 0.7, z, 0.1, 0.25, 0.1, '#6a7280'));
-    if (rider) ps.push(...shift(boyParts({ sp: 0, lean: 0.12, t: a.t }), 0, 1.2, -0.2));
+    if (rider) ps.push(...shift(boyParts({ skate: true, push: a.push ?? 0, lean: 0.1 + 0.2 * (a.push ?? 0), t: a.t }).map(p => rotY(p, 0, 0, Math.PI / 2)), 0, 1.15, 0));
   } else if (type === 'scooter') {
     const fr = [...wheel('x', 0, 0.9, 2.5, 0.9, 0.3, spin, 0, TIRE), S([0, 5.0, 1.9], [0, 0.9, 2.5], 0.3, '#9aa4b2'), B(0, 5.1, 1.9, 2.4, 0.26, 0.3, DARK)].map(p => rotY(p, 0, 1.9, steer * 0.5));
     ps.push(...fr, B(0, 0.8, -0.4, 1.5, 0.3, 4.2, col), ...wheel('x', 0, 0.9, -2.7, 0.9, 0.3, spin, 0, TIRE), B(0, 1.2, -2.5, 1.5, 0.12, 1.2, '#2b2f38'));

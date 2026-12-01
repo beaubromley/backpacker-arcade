@@ -252,8 +252,8 @@ export default {
           pt = Math.atan2(wa(this.x + fx * L, this.z + fz * L) - wa(this.x - fx * L, this.z - fz * L), L * 2) - al * 0.0006;
           rl = Math.atan2(wa(this.x + rx * L * 0.7, this.z + rz * L * 0.7) - wa(this.x - rx * L * 0.7, this.z - rz * L * 0.7), L * 1.4) - inp.side * clamp(spd / 100, 0, 1) * 0.12; }
         else if (this.grounded) { const L = P.rad * 1.4, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw); pt = Math.atan2(w.height(this.x + fx * L, this.z + fz * L) - w.height(this.x - fx * L, this.z - fz * L), L * 2); rl = Math.atan2(w.height(this.x + rx * L * 0.7, this.z + rz * L * 0.7) - w.height(this.x - rx * L * 0.7, this.z - rz * L * 0.7), L * 1.4) * 0.8 - (this.mode === 'bike' || this.mode === 'moto' ? inp.side * clamp(spd / 40, 0, 1) * 0.35 : 0); }
-        else { pt = clamp(this.vy * 0.01, -0.5, 0.5); }
-        this.pitch += (pt - this.pitch) * Math.min(1, 9 * dt); this.roll += (rl - this.roll) * Math.min(1, 9 * dt);
+        else { pt = clamp(this.vy * 0.0045, -0.22, 0.22); }
+        this.pitch += (pt - this.pitch) * Math.min(1, (this.grounded ? 9 : 3.5) * dt); this.roll += (rl - this.roll) * Math.min(1, (this.grounded ? 9 : 3.5) * dt);
         // Spray and dust.
         if (spd > 22 && this.grounded && Math.floor(t * 18) !== Math.floor((t - dt) * 18)) {
           if (boat) this.puff(this.x - fx * 8, 0.2, this.z - fz * 8, 2, '#ffffff', 3);
@@ -502,7 +502,9 @@ function drawMiles(c, g) {
   }
   const P = VEH[m], v = g.cur;
   if (!water(m) && (!air(m) || g.onGround || g.y < w_ground(g) + 80)) blob(c, g.x, air(m) && !g.onGround ? w_ground(g) : g.y, g.z, P.rad * 1.4, 0.25);
-  drawParts(c, vehicleParts(m, { color: v.color, spin: g.spin, steer: g.steerVis, ph: g.ph, prop: g.prop, rider: true, t: g.now }), { x: g.x, y: g.y + (m === 'boat' ? 0 : 0), z: g.z, yaw: g.yaw, pitch: g.pitch, roll: g.roll });
+  // On a skateboard Miles kicks off the ground every few seconds, more often when he is slow.
+  const per = g.speed < 14 ? 1.7 : 3.6, u = (g.now % per) / 0.95, push = m === 'skate' && g.speed > 1.5 && g.speed < 34 && u < 1 ? Math.sin(Math.PI * u) : 0;
+  drawParts(c, vehicleParts(m, { color: v.color, spin: g.spin, steer: g.steerVis, ph: g.ph, prop: g.prop, rider: true, push, t: g.now }), { x: g.x, y: g.y + (m === 'boat' ? 0 : 0), z: g.z, yaw: g.yaw, pitch: g.pitch, roll: g.roll });
 }
 const w_ground = g => Math.max(g.w.height(g.x, g.z), 0);
 
