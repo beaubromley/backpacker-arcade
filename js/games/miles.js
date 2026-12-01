@@ -5,7 +5,7 @@ import { W, H, base, clamp } from '../kit.js';
 import { cam, setCam, project, hex, mix } from '../mini3d.js';
 import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC, BAYS } from '../miles-world.js';
 import { boyParts, vehicleParts, drawParts, chuteParts, skydiverParts } from '../miles-models.js';
-import { animalParts, birdParts, animalsIn, flocksIn, stepAnimal, NAME as ANIMAL_NAME, KINDS as ANIMAL_KINDS, AV, BV } from '../miles-animals.js';
+import { animalParts, birdParts, animalsIn, flocksIn, stepAnimal, heightOf, NAME as ANIMAL_NAME, KINDS as ANIMAL_KINDS, AV, BV } from '../miles-animals.js';
 import { makeCave, caveStep, drawCave } from '../miles-cave.js';
 
 const STICK = 46, TAU = Math.PI * 2;
@@ -143,7 +143,13 @@ export default {
           }
           if (t - this.chirpAt > 5 && this.animals.some(a => (a.kind === 'songbird' || a.kind === 'parrot') && Math.hypot(a.x - this.x, a.z - this.z) < 160)) { this.chirpAt = t + Math.random() * 3; this.sfx('chirp'); this.sfx('chirp', 0.35); }
         }
-        for (const a of this.animals) { const dx = a.x - this.x, dz = a.z - this.z; if (dx * dx + dz * dz < 1100 * 1100) stepAnimal(a, dt, t, me, w); }
+        // Bump into an animal, on foot at a run or in a vehicle, and it falls asleep for a while (zZz).
+        const hitR = this.mode === 'foot' ? 3 : VEH[this.mode].rad, hitV = this.mode === 'foot' ? 11 : 6;
+        for (const a of this.animals) {
+          const dx = a.x - this.x, dz = a.z - this.z, d2 = dx * dx + dz * dz;
+          if (d2 < 1100 * 1100) stepAnimal(a, dt, t, me, w);
+          if (!a.fly && a.state !== 'sleep' && this.speed > hitV && !this.skydive && d2 < (hitR + 2.6) ** 2) { a.state = 'sleep'; a.until = t + 12 + Math.random() * 5; a.slp = 0; this.sfx('thud'); this.sfx('click', 0.25); }
+        }
       },
       near() { // the vehicle Miles could get on
         if (this.mode !== 'foot') return null;
@@ -518,10 +524,19 @@ function baySigns(c, g, w) {
 }
 
 function blob(c, x, y, z, rx, a = 0.28) { const p = project(x, y + 0.2, z); if (!p) return; c.fillStyle = `rgba(20,16,10,${a})`; c.beginPath(); c.ellipse(p[0], p[1], Math.max(1, rx * 330 / p[2]), Math.max(0.6, rx * 330 / p[2] * 0.3), 0, 0, 7); c.fill(); }
+function sleepZ(c, g, a) {
+  const base = a.y + heightOf(a.kind) * 0.55;
+  for (let i = 0; i < 3; i++) {
+    const u = (g.now * 0.55 + i / 3) % 1, p = project(a.x + Math.sin(u * 5 + i) * 1.2, base + u * 11, a.z); if (!p || p[2] > 420) continue;
+    c.globalAlpha = Math.min(1, u * 5) * (1 - u) * 1.1; words(c, i % 2 ? 'Z' : 'z', p[0] + u * 6, p[1], Math.max(8, (9 + u * 10) * 130 / p[2] * 0.8), '#ffffff', 'rgba(40,50,90,.9)');
+  }
+  c.globalAlpha = 1;
+}
 function drawAnimal(c, g, a) {
   if (a.fly) { if (a.y - Math.max(g.w.height(a.x, a.z), 0) < 160) blob(c, a.x, Math.max(g.w.height(a.x, a.z), 0), a.z, 1.2, 0.12); drawParts(c, birdParts(a.kind, a.ph), { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: 0, roll: -a.w * 0.9 }); return; }
   blob(c, a.x, a.y, a.z, a.kind === 'giraffe' || a.kind === 'camel' ? 3 : a.kind === 'bear' || a.kind === 'polar' ? 3.2 : a.kind === 'squirrel' || a.kind === 'rabbit' ? 0.9 : 2.2, 0.22);
-  drawParts(c, animalParts(a.kind, { ph: a.ph, mv: a.mv, graze: a.graze, t: g.now, biome: a.biome }), { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: 0 });
+  drawParts(c, animalParts(a.kind, { ph: a.ph, mv: a.mv, graze: a.graze, slp: a.slp ?? 0, t: g.now, biome: a.biome }), { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: 0 });
+  if ((a.slp ?? 0) > 0.55 && a.state === 'sleep') sleepZ(c, g, a);
 }
 function drawVehicle(c, g, v) {
   const P = VEH[v.type], bob = P.kind === 'water' ? g.w.waveAt(v.x, v.z, g.now) : 0;

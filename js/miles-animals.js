@@ -38,7 +38,7 @@ const quad = s => low(() => {
   if (s.horns) for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) head.push(SP(sd * hr * 0.4, headTop + hr * (0.8 + i * 0.28), hz + hr * 0.2 - i * hr * 0.36, hr * 0.1, hr * 0.26, hr * 0.14, '#3a3028', 4, 3));
   if (s.mane) head.push(SP(0, ny0 + neck * 0.5, nz0 - nw * 1.1, nw * 0.35, neck * 0.55, nw * 0.4, dark, 4, 3));
   if (s.spots) for (let i = 0; i < 6; i++) head.push(SP((i % 2 ? 1 : -1) * nw * 1.05, ny0 + neck * (0.15 + i * 0.14), nz0, nw * 0.3, nw * 0.5, nw * 0.5, '#8a5a2a', 4, 3));
-  return { body, legs, head, ny0, nz0, headTop, hz, k, neckAng: s.neckAng ?? 0.55, tailUp: !!s.tailUp };
+  return { body, legs, head, ny0, nz0, headTop, hz, k, cy: bodyY, bx, top: topY + neck + hr * 2, neckAng: s.neckAng ?? 0.55, tailUp: !!s.tailUp };
 });
 const SPEC = {
   deer: { c: '#a9743f', c2: '#ecd8b0', bx: 1.2, by: 1.3, bz: 2.8, legH: 3.4, legW: 0.3, neck: 2.2, nw: 0.5, hr: 0.7, ears: 'point', antlers: true, tail: [0.7, 0.35, '#f2e8d4'], neckAng: 0.6 },
@@ -59,13 +59,16 @@ const tpl = kind => TPL[kind] ??= quad(SPEC[kind === 'monkey' ? 'monkey' : kind]
 const ang = (a, b, t) => a + (b - a) * t;
 
 // A walking animal at one moment. o: { ph: stride, mv: 0..1 how fast, graze: 0..1, t, biome }
+export const heightOf = kind => tpl(kind).top;
 export function animalParts(kind, o = {}) {
-  const T = tpl(kind), k = T.k, ph = o.ph ?? 0, mv = o.mv ?? 0, bob = mv > 0.05 ? Math.abs(Math.sin(ph)) * 0.08 * (SPEC[kind].legH + 1) * mv : 0, ps = [];
+  const T = tpl(kind), k = T.k, ph = o.ph ?? 0, mv = o.mv ?? 0, slp = o.slp ?? 0, bob = (mv > 0.05 ? Math.abs(Math.sin(ph)) * 0.08 * (SPEC[kind].legH + 1) * mv : 0) + slp * (T.bx - T.cy), ps = [];
+  // Asleep: rolled over onto one side, legs a little folded, head resting.
+  const lie = slp > 0.01 ? [['z', 0, T.cy, slp * 1.5]] : [];
   const sc = kind === 'monkey' ? 1 : 1;
-  ps.push(...chain(T.body, [], k * sc, bob));
-  for (const L of T.legs) { const swing = Math.sin(ph + (L.sx * L.sz > 0 ? 0 : Math.PI)) * 0.75 * mv; ps.push(...chain(L.parts, [['x', L.hy, L.hz, swing]], k * sc, bob)); }
-  const dip = (o.graze ?? 0) * 0.85, th = T.neckAng + dip + Math.sin((o.t ?? 0) * 1.3 + ph) * 0.03;
-  ps.push(...chain(T.head, [['x', T.headTop, T.hz, -th * 0.7 - dip * 0.1], ['x', T.ny0, T.nz0, th]], k * sc, bob));
+  ps.push(...chain(T.body, lie, k * sc, bob));
+  for (const L of T.legs) { const swing = Math.sin(ph + (L.sx * L.sz > 0 ? 0 : Math.PI)) * 0.75 * mv; ps.push(...chain(L.parts, [['x', L.hy, L.hz, swing + slp * 0.6 * L.sz], ...lie], k * sc, bob)); }
+  const dip = Math.max((o.graze ?? 0) * 0.85, slp * 0.7), th = T.neckAng + dip + Math.sin((o.t ?? 0) * 1.3 + ph) * 0.03;
+  ps.push(...chain(T.head, [['x', T.headTop, T.hz, -th * 0.7 - dip * 0.1], ['x', T.ny0, T.nz0, th], ...lie], k * sc, bob));
   if (o.biome && GCOL[kind]?.[o.biome]) { const col = GCOL[kind][o.biome]; for (const p of ps) if (p.color === '#f1f4f6' || p.color === '#ffffff') p.color = col; }
   return ps;
 }
@@ -114,8 +117,10 @@ export function flocksIn(w, I, J) {
 // ---- Behaviour, one animal for one frame. `me` is where Miles is (or null); `water(x, z)` says whether a spot is too wet to walk on.
 export function stepAnimal(a, dt, t, me, w) {
   if (a.fly) { a.a += a.w * dt; a.x = a.cx + Math.cos(a.a) * a.cr; a.z = a.cz + Math.sin(a.a) * a.cr; a.y = a.alt + Math.sin(t * 0.5 + a.ph) * 4; a.yaw = Math.atan2(-Math.sin(a.a) * a.w, Math.cos(a.a) * a.w); a.ph += dt * (a.kind === 'eagle' || a.kind === 'vulture' ? 3 : 11); return; }
+  if (a.state === 'sleep') { a.slp = Math.min(1, (a.slp ?? 0) + dt * 1.1); a.mv += (0 - a.mv) * Math.min(1, 8 * dt); a.graze = 0; if (t > a.until) { a.state = 'idle'; a.until = t + 2; } a.y = Math.max(w.height(a.x, a.z), 0); return; }
+  if (a.slp > 0) a.slp = Math.max(0, a.slp - dt * 1.3);
   const L = LIFE[a.kind], dx = me ? me.x - a.x : 1e9, dz = me ? me.z - a.z : 1e9, real = Math.hypot(dx, dz) || 1, d = real - (me?.boost ?? 0);
-  if (L.flee && d < L.flee && a.state !== 'flee') { a.state = 'flee'; a.until = t + 2.2 + Math.random() * 1.5; a.tx = a.x - dx / real * 160; a.tz = a.z - dz / real * 160; }
+  if (L.flee && d < L.flee && a.state !== 'flee' && a.slp <= 0.01) { a.state = 'flee'; a.until = t + 2.2 + Math.random() * 1.5; a.tx = a.x - dx / real * 160; a.tz = a.z - dz / real * 160; }
   if (a.state === 'idle') { a.mv += (0 - a.mv) * Math.min(1, 6 * dt); a.graze += ((a.until % 6 < 4 ? 1 : 0) - a.graze) * Math.min(1, 2 * dt); if (t > a.until) { a.state = 'walk'; a.until = t + 3 + Math.random() * 5; const ang = Math.random() * 6.283, dd = 20 + Math.random() * 50; a.tx = a.x + Math.cos(ang) * dd; a.tz = a.z + Math.sin(ang) * dd; } }
   else { a.graze += (0 - a.graze) * Math.min(1, 6 * dt); const run = a.state === 'flee', sp = run ? L.run : L.walk, bx = a.tx - a.x, bz = a.tz - a.z, bd = Math.hypot(bx, bz);
     if (bd < 3 || t > a.until) { a.state = 'idle'; a.until = t + 2 + Math.random() * 6; }
