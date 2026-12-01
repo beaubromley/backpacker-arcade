@@ -93,19 +93,30 @@ function playerNotes(level, song, rand) {
       const seq = [];
       if (type === 'double') { const pairs = nl === 5 ? [[0, 2], [1, 3], [2, 4], [0, 3]] : [[0, 2], [1, 3], [0, 3], [1, 2]]; for (let i = 0; i < Math.floor(count / 2); i++) seq.push(pairs[(i + Math.floor(rand() * 4)) % 4]); }
       else for (let i = 0; i < count; i++) seq.push([type === 'up' ? i % nl : type === 'down' ? nl - 1 - (i % nl) : type === 'zig' ? (() => { const m = i % (2 * nl - 2); return m < nl ? m : 2 * nl - 2 - m; })() : SKIPS[bar % SKIPS.length][i % SKIPS[0].length]]);
-      seq.forEach((lanes, i) => { const t = type === 'double' ? w0 + i * step * 2 * song.beat : w0 + i * step * song.beat; for (const lane of lanes) out.push({ ...noteFor(bar, Math.min(lane, nl - 1), t), hit: false, miss: false }); });
+      seq.forEach((lanes, i) => { const t = type === 'double' ? w0 + i * step * 2 * song.beat : w0 + i * step * song.beat; for (const lane of lanes) out.push({ ...noteFor(bar, Math.min(lane, nl - 1), t), run: true, hit: false, miss: false }); });
     }
   }
   out.sort((a, b) => a.t - b.t);
   // Easy songs: one note at a time, at least `easy` beats apart so there is always time to recover. The band plays the rest for you.
   const easyDrop = [];
   if (level.easy) { const gap = level.easy * song.beat - 0.01, keepE = []; let last = -9; for (const nt of out) { if (nt.t - last >= gap) { keepE.push(nt); last = nt.t; } else easyDrop.push(nt); } out.length = 0; out.push(...keepE); }
+  // Two thumbs: the left thumb takes the left lanes and the right thumb the right ones. A thumb gets a plain note at most every `thumbGap`
+  // seconds (runs and solos are slides, so they are left alone), and two notes at once only if they are on opposite sides of the screen.
+  const nl2 = level.mode === 'guitar' ? 5 : 4, side = l => nl2 === 5 ? (l <= 1 ? 0 : l >= 3 ? 1 : 2) : (l < 2 ? 0 : 1), gapT = level.thumbGap ?? 0.13, lastSide = [-9, -9], thumbDrop = [], paced = [], gapAll = level.minGap ?? 0; let lastAny = -9, lastKept = -9;
+  for (const nt of out) {
+    const sd = side(nt.lane), plain = !nt.run && !nt.solo;
+    if (plain && sd !== 2 && nt.t - lastSide[sd] < gapT) { thumbDrop.push(nt); continue; }
+    if (plain && gapAll && nt.t - lastKept < gapAll && nt.t - lastKept > 0.05) { thumbDrop.push(nt); continue; }
+    if (sd !== 2) lastSide[sd] = nt.t; lastKept = nt.t; paced.push(nt);
+  }
+  out.length = 0; out.push(...paced);
   // We play with two thumbs, so never more than two notes at once. The extras are not thrown away: the band plays them for you.
-  const PRI = { crash: 0, kick: 1, snare: 2, bass: 3, vox: 4, guitar: 5, hat: 6 }, dropped = [...easyDrop], kept = [];
+  const PRI = { crash: 0, kick: 1, snare: 2, bass: 3, vox: 4, guitar: 5, hat: 6 }, dropped = [...easyDrop, ...thumbDrop], kept = [];
   for (let i = 0; i < out.length;) {
     let j = i; while (j < out.length && out[j].t - out[i].t < 0.05) j++;
     const cluster = out.slice(i, j).sort((a, b) => (PRI[a.kind] ?? 9) - (PRI[b.kind] ?? 9));
-    kept.push(...cluster.slice(0, 2)); dropped.push(...cluster.slice(2)); i = j;
+    const first = cluster[0], second = cluster.slice(1).find(n => side(n.lane) !== side(first.lane) || side(n.lane) === 2 || side(first.lane) === 2);
+    kept.push(first); if (second) kept.push(second); dropped.push(...cluster.slice(1).filter(n => n !== second)); i = j;
   }
   kept.sort((a, b) => a.t - b.t);
   // Streaks you can slide across: four or more quick notes in neighbouring lanes are linked. Tap the first one, then slide your finger along the lanes.
@@ -131,13 +142,21 @@ export default {
     { name: 'Low Voltage', mode: 'bass', bpm: 108, bars: 18, density: 0.85, groove: 1, seed: 1, runs: ['up', 'down', 'zig'], runStep: 0.5, runEvery: 3, stars: [1650, 2950, 4200] },
     { name: 'Six-String Circuit', mode: 'guitar', bpm: 116, bars: 20, density: 0.8, groove: 1, prog: 1, seed: 2, runs: ['up', 'down', 'zig', 'skip', 'double'], runStep: 0.25, runEvery: 2, stars: [3100, 5600, 8000] },
     { name: 'Voice Box', mode: 'vocals', bpm: 104, bars: 16, density: 1, groove: 0, seed: 0, stars: [800, 1500, 2250] },
-    { name: 'Full Circuit', mode: 'band', bpm: 116, bars: 20, density: 0.7, groove: 2, prog: 1, seed: 1, stars: [3300, 5900, 8500] },
-    { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [4700, 8300, 12000] },
+    { name: 'Full Circuit', mode: 'band', bpm: 116, bars: 20, density: 0.7, groove: 2, prog: 1, seed: 1, stars: [2700, 4800, 6900] },
+    { name: 'Encore', mode: 'band', bpm: 132, bars: 22, density: 0.85, groove: 2, seed: 2, stars: [3500, 6200, 9000] },
     { name: 'Turbo Beat', mode: 'drums', bpm: 116, bars: 28, density: 0.65, groove: 1, prog: 2, seed: 3, stars: [4300, 7700, 11200] },
     { name: 'Solo Spotlight', mode: 'guitar', bpm: 126, bars: 28, density: 0.8, groove: 1, prog: 2, seed: 4, solo: { from: 2, period: 4, len: 2, step: 0.5 }, stars: [3100, 5600, 8000] },
     { name: 'Shred Alley', mode: 'guitar', bpm: 150, bars: 34, density: 0.9, groove: 4, prog: 3, seed: 5, solo: { from: 1, period: 4, len: 3, step: 0.5 }, stars: [4600, 8200, 11700] },
-    { name: 'Overdrive Finale', mode: 'band', bpm: 164, bars: 40, density: 0.85, groove: 3, prog: 3, seed: 6, stars: [9000, 16000, 23000] },
-  ].map(l => ({ ...l, seconds: Math.ceil(LEAD + l.bars * 4 * 60 / l.bpm + 1.8) })),
+    { name: 'Overdrive Finale', mode: 'band', bpm: 150, bars: 40, density: 0.88, groove: 3, prog: 3, seed: 6, thumbGap: 0.2, minGap: 0.15, stars: [6300, 11200, 16000] },
+    // More songs like Six-String Circuit: guitar front and centre, stair-step and zig-zag runs, some solos. Each opens after the one before it.
+    { name: 'Neon Strings', mode: 'guitar', bpm: 112, bars: 22, density: 0.8, groove: 1, prog: 0, seed: 7, runs: ['up', 'down', 'zig'], runStep: 0.25, runEvery: 2, after: 5, stars: [3000, 5300, 7600] },
+    { name: 'Fretboard Fever', mode: 'guitar', bpm: 120, bars: 24, density: 0.8, groove: 1, prog: 2, seed: 8, runs: ['zig', 'skip', 'up', 'down'], runStep: 0.25, runEvery: 2, after: 13, stars: [3700, 6600, 9400] },
+    { name: 'Riff Rider', mode: 'guitar', bpm: 124, bars: 26, density: 0.85, groove: 2, prog: 3, seed: 9, runs: ['up', 'down', 'zig', 'skip', 'double'], runStep: 0.25, runEvery: 2, after: 14, stars: [3700, 6600, 9500] },
+    { name: 'String Storm', mode: 'guitar', bpm: 132, bars: 28, density: 0.85, groove: 2, prog: 1, seed: 10, runs: ['up', 'down', 'zig', 'skip', 'double'], runStep: 0.5, runEvery: 2, solo: { from: 3, period: 6, len: 1, step: 0.5 }, after: 15, stars: [3300, 6000, 8500] },
+    { name: 'Cosmic Shred', mode: 'guitar', bpm: 138, bars: 30, density: 0.85, groove: 3, prog: 2, seed: 11, runs: ['zig', 'skip', 'double', 'up'], runStep: 0.5, runEvery: 2, solo: { from: 2, period: 5, len: 2, step: 0.5 }, after: 16, stars: [3800, 6800, 9700] },
+    { name: 'Lightning Licks', mode: 'guitar', bpm: 144, bars: 32, density: 0.9, groove: 3, prog: 3, seed: 12, runs: ['zig', 'skip', 'double', 'up', 'down'], runStep: 0.5, runEvery: 2, solo: { from: 1, period: 4, len: 2, step: 0.5 }, after: 17, stars: [4000, 7100, 10200] },
+    { name: 'Final Riff', mode: 'guitar', bpm: 150, bars: 36, density: 0.9, groove: 4, prog: 0, seed: 13, runs: ['zig', 'skip', 'double', 'up', 'down'], runStep: 0.5, runEvery: 2, solo: { from: 1, period: 4, len: 3, step: 0.5 }, after: 18, stars: [4900, 8800, 12500] },
+  ].map(l => ({ ...l, label: { drums: 'Drums', bass: 'Bass', guitar: 'Guitar', vocals: 'Vocals', band: 'Full band' }[l.mode], seconds: Math.ceil(LEAD + l.bars * 4 * 60 / l.bpm + 1.8) })),
   make(level, rand) {
     const song = compose(level, rand), vocals = level.mode === 'vocals', kit = KITS[level.mode] ?? KITS.band, n = kit.length;
     const chart = vocals ? null : playerNotes(level, song, rand);
@@ -147,15 +166,16 @@ export default {
     // Ad-lib stars float in the gaps between phrases: slide to one as it crosses the line for bonus points.
     const stars = []; if (vocals) for (let i = 0; i < notes.length - 1; i++) { const a = notes[i], b = notes[i + 1], gap = b.t - (a.t + a.d); if (gap >= vbeat * 0.9) stars.push({ t: a.t + a.d + gap / 2, p: clamp(a.p + (rand() - 0.5) * 0.7, 0.1, 0.9), got: false }); }
     // What plays by itself: everything except the part you are playing.
-    const autoDefs = { pad: { list: song.auto.pad, kind: 'pad', vol: 1 }, arp: { list: song.auto.arp, kind: 'arp', vol: 0.8 } };
-    const addAuto = (name, list, fn) => { autoDefs[name] = { list: list.map(fn), kind: null, vol: 1 }; };
+    const autoDefs = { pad: { list: song.auto.pad, kind: 'pad', vol: 0.4 }, arp: { list: song.auto.arp, kind: 'arp', vol: 0.3 } };
+    // The rest of the band plays quietly under you, so the part you are playing is the one you hear.
+    const addAuto = (name, list, fn) => { autoDefs[name] = { list: list.map(fn), kind: null, vol: level.mode === 'band' ? 0.7 : 0.42 }; };
     const dm = e => ({ ...e, kind: e.k, freq: 0, len: 0.2 }), bm = e => ({ ...e, kind: 'bass', freq: midi(e.midi), len: e.d * 0.9 }), gm = e => ({ ...e, kind: 'guitar', freq: midi(e.midi), len: 0.5 }), vm = e => ({ ...e, kind: 'vox', freq: midi(e.midi), len: e.d * 0.95 });
     if (level.mode !== 'drums' && level.mode !== 'band') addAuto('drums', song.full.drums, dm);
     if (level.mode === 'band') addAuto('hats', song.full.drums.filter(e => e.k === 'hat' || e.k === 'crash'), dm);
     if (level.mode !== 'bass' && level.mode !== 'band') addAuto('bass', song.full.bass, bm);
     if (level.mode !== 'guitar' && level.mode !== 'band') addAuto('guitar', song.full.guitar, gm);
     if (level.mode !== 'vocals' && level.mode !== 'band') addAuto('vox', song.full.vox, vm);
-    if (chart?.dropped.length) autoDefs.spill = { list: chart.dropped, kind: null, vol: 1 };
+    if (chart?.dropped.length) autoDefs.spill = { list: chart.dropped, kind: null, vol: level.mode === 'band' ? 0.8 : 0.55 };
     for (const a of Object.values(autoDefs)) { a.i = 0; a.j = 0; }
     const g = base({
       level, song, notes, stars, adlibs: 0, kit, n, vocals, autoDefs, health: 0.6, failed: false, savedAt: -9, combo: 0, best: 0, perfects: 0, goods: 0, misses: 0, mult: 1, od: 0, odUntil: -1, t0: null, holds: new Map(), sync: Math.max(-0.3, Math.min(0.4, (store.syncMs() ?? Math.round(Math.min(0.25, outputLatency()) * 1000)) / 1000)), flash: new Array(5).fill(-9), judge: '', judgeAt: -9, ptrs: new Map(), pc: 0.5, py: 360, trail: [], anim: { kick: -9, snare: -9, hat: -9, crash: -9, bass: -9, guitar: -9, vox: -9, lane: 2 }, sung: 0, singAt: -9, over: false,
@@ -214,7 +234,7 @@ export default {
         const perfect = bd < 0.07, pts = (perfect ? 10 : 5) * this.mult * (this.odUntil > this.now ? 2 : 1); this.score += pts; perfect ? this.perfects++ : this.goods++; this.heal(perfect ? 0.03 : 0.018);
         this.judge = how === 'slide' ? (perfect ? 'SLIDE!' : 'SLIDE') : perfect ? 'PERFECT' : 'GOOD'; this.judgeAt = this.now; if (this.odUntil < this.now) this.od = Math.min(1, this.od + (perfect ? 0.045 : 0.025));
         // The note you play is the sound you hear.
-        this.voice(best.kind, best.freq, this.delayFor(best.t, this.ta()), best.len, 1); this.anim[best.kind] = this.tt(); this.anim.lane = best.lane;
+        this.voice(best.kind, best.freq, this.delayFor(best.t, this.ta()), best.len, 1.55); this.anim[best.kind] = this.tt(); this.anim.lane = best.lane;
       },
       lock() { this.gems = 0; },
       update(dt, t) {
@@ -242,7 +262,7 @@ export default {
         this.activeNote = active;
         if (active) {
           const want = this.pitchAt(active, tt), on = Math.abs(this.pc - want) < 0.085;
-          if (on) { active.held += dt; this.score += Math.round(15 * dt * this.mult * (this.odUntil > t ? 2 : 1)); this.od = this.odUntil > t ? this.od : Math.min(1, this.od + dt * 0.06); this.sung = t; if (t - this.singAt > 0.17) { this.singAt = t; this.voice('vox', midi(active.midi + (want - active.p) * 22), 0, 0.28, 1); this.anim.vox = tt; } }
+          if (on) { active.held += dt; this.score += Math.round(15 * dt * this.mult * (this.odUntil > t ? 2 : 1)); this.od = this.odUntil > t ? this.od : Math.min(1, this.od + dt * 0.06); this.sung = t; if (t - this.singAt > 0.17) { this.singAt = t; this.voice('vox', midi(active.midi + (want - active.p) * 22), 0, 0.28, 1.5); this.anim.vox = tt; } }
         }
         for (const s of this.stars) if (!s.got && Math.abs(tt - s.t) < 0.1 && Math.abs(this.pc - s.p) < 0.13) { s.got = true; this.adlibs++; const pts = 25 * this.mult * (this.odUntil > t ? 2 : 1); this.score += pts; this.judge = `AD-LIB! +${pts}`; this.judgeAt = t; this.heal(0.03); this.sfx('coin'); this.voice('arp', midi(81 + Math.floor(s.p * 12)), 0, 0.25, 1); this.fx?.burst(t, PLAYHEAD, lerp(485, 240, s.p), ['#ffd45c', '#ffffff', '#e0508a'], { n: 14, speed: 170 }); }
         for (const nt of this.notes) if (!nt.hit && !nt.miss && tt > nt.t + nt.d) { if (nt.held / nt.d >= 0.65) { nt.hit = true; this.combo++; this.best = Math.max(this.best, this.combo); this.mult = 1 + Math.min(3, Math.floor(this.combo / 4)); this.perfects++; this.heal(0.06); this.judge = nt.held / nt.d > 0.9 ? 'PERFECT' : 'GOOD'; this.judgeAt = t; } else { nt.miss = true; this.misses++; this.combo = 0; this.mult = 1; this.judge = 'MISS'; this.judgeAt = t; this.hurt(0.12); } }

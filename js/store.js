@@ -10,6 +10,7 @@ export const stars = (id, i) => data.scores[id]?.[i]?.stars ?? 0;
 export const gameStars = (id, count) => Array.from({ length: count }, (_, i) => stars(id, i)).reduce((a, b) => a + b, 0);
 // Add ?unlock to the address to open every level (handy for testing).
 const OPEN = typeof location !== 'undefined' && /[?&]unlock/.test(location.search);
+export const unlockAll = OPEN;
 export const unlocked = (id, i) => OPEN || i === 0 || stars(id, i - 1) >= 1;
 export const plays = id => data.plays[id] ?? 0;
 // Everything scored in a game added together. For Miles that is the total feet travelled across every trip.

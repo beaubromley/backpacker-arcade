@@ -12,6 +12,8 @@ const app = document.getElementById('app');
 let layer = null, running = null, filter = 'All';
 const defs = ORDER.map(id => GAMES[id]);
 const stars3 = (n, size = 16) => el('span', { className: 'stars' }, [0, 1, 2].map(i => star(i < n, size)));
+// A level opens when the one before has a star, or the one it names in `after` does.
+const isOpen = (def, i) => def.levels[i].after !== undefined ? store.unlockAll || store.stars(def.id, def.levels[i].after) >= 1 : store.unlocked(def.id, i);
 const topBest = def => Math.max(0, ...def.levels.map((_, i) => store.best(def.id, i)));
 // Games with one endless level (Miles) keep a running total of miles and a list of the vehicles found.
 const miTotal = id => store.total(id) / 5280;
@@ -103,17 +105,17 @@ function gamePage(id) {
   const def = GAMES[id];
   if (!def) return home();
   document.title = `${def.title} | ${NAME}`;
-  const next = Math.max(0, def.levels.findIndex((_, i) => store.stars(id, i) === 0 && store.unlocked(id, i)));
+  const next = Math.max(0, def.levels.findIndex((_, i) => store.stars(id, i) === 0 && isOpen(def, i)));
   const target = next === -1 ? 0 : next;
   const levelBox = el('div', { className: 'levels' });
   const shopBox = el('div', { className: 'shop' });
   const playBtn = def.single ? el('button', { className: 'big go', onclick: () => startLevel(id, 0) }, 'Go for a drive') : el('button', { className: 'big go', onclick: () => startLevel(id, target) }, store.stars(id, 0) || store.best(id, 0) ? `Play level ${target + 1}: ${def.levels[target].name}` : `Play level 1: ${def.levels[0].name}`);
   function levels() {
     levelBox.replaceChildren(...def.levels.map((lv, i) => {
-      const open = store.unlocked(id, i);
+      const open = isOpen(def, i);
       return el('button', { className: `tile${open ? '' : ' locked'}`, disabled: !open, onclick: () => startLevel(id, i), ariaLabel: `Level ${i + 1}: ${lv.name}${open ? '' : ', locked'}` },
-        el('span', { className: 'num' }, i + 1), el('span', { className: 'nm' }, lv.name), stars3(store.stars(id, i), 18),
-        el('span', { className: 'bs' }, open ? (store.best(id, i) ? `Best ${store.best(id, i)}` : 'Not played') : 'Earn a star on the last level'));
+        el('span', { className: 'num' }, i + 1), el('span', { className: 'nm' }, lv.name), lv.label && el('span', { className: 'inst' }, lv.label), stars3(store.stars(id, i), 18),
+        el('span', { className: 'bs' }, open ? (store.best(id, i) ? `Best ${store.best(id, i)}` : 'Not played') : (lv.after !== undefined ? `Earn a star on level ${lv.after + 1}` : 'Earn a star on the last level')));
     }));
   }
   function shop() {
@@ -151,7 +153,7 @@ function startLevel(id, index) {
   running = runGame({ def, index, up: store.upgrades(id), onSave: r => bankTrip(id, def, level, r), extra: { kv: () => store.kv(id), setKv: o => store.setKv(id, o), addFeet: n => store.addTotal(id, n), addGems: n => { store.addGems(n); const gc = document.getElementById('gemcount'); if (gc) gc.textContent = store.gems(); }, total: () => store.total(id) }, onEnd: r => results(id, index, r), onQuit: () => gamePage(id) });
   layer = el('div', { className: 'arcade' }, running.node);
   document.body.append(layer);
-  count(def.single ? def.title : `Level ${index + 1}: ${level.name}`, def.how, () => running.start());
+  count(def.single ? def.title : `Level ${index + 1}: ${level.name}${level.label ? ` (${level.label})` : ''}`, def.how, () => running.start());
 }
 // A run that just reaches the third star pays about 40 gems on level 1 (more on later levels); a bare start pays only a few.
 const gemsFor = (score, level, index, got) => score > 0 ? Math.round(Math.min(1.6, score / level.stars[2]) * 30 * (1 + 0.12 * index) + got * 3.3) : 0;
@@ -170,7 +172,7 @@ function results(id, index, r) {
   if (def.single) return singleResults(id, def, level, r);
   const nextStar = level.stars.find(s => r.score < s);
   const hasNext = index + 1 < def.levels.length;
-  const canNext = hasNext && store.unlocked(id, index + 1);
+  const canNext = hasNext && isOpen(def, index + 1);
   const bits = got === 3 ? el('div', { className: 'confetti', ariaHidden: 'true' }, Array.from({ length: 60 }, (_, i) => {
     const b = el('i');
     b.style.cssText = `left:${(i * 37) % 100}%;background:${['#c8412b', '#1f4e79', '#2f6b43', '#e0a526', '#1d1b16'][i % 5]};--drift:${(i * 53) % 120 - 60}px;--spin:${360 + (i * 97) % 720}deg;animation-duration:${2.2 + (i % 7) * 0.25}s;animation-delay:${(i % 14) * 0.08}s`;
