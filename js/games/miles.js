@@ -83,7 +83,7 @@ export default {
     const g = base({
       skydive: false, chuteOpen: false, chuteK: 0,
       places, planet: null, gk: 1, homeP: { x: 0, z: 0 }, earth: null, pveh: {}, worlds: {}, inSpace: null, rk: null,
-      wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, showMap: false, probe: null, mapZoom: 1, mapList: null, exploreAt: 0,
+      wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, showMap: false, pex: {}, probe: null, mapZoom: 1, mapList: null, exploreAt: 0,
       level, w, veh, disc, extra, spotted, chests, cavesSeen, animals: [], genA: new Set(), faunaAt: 0, chirpAt: 0, inCave: null, cave: null, caveCool: 0, caveHintAt: -9, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
       stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
@@ -135,7 +135,7 @@ export default {
           if (u >= 3.2) { rk.state = 'ascend'; this.toast('Lift-off!', '#ffffff'); this.sfx('crash'); this.sfx('whoosh', 0.2); }
           return;
         }
-        rk.vy = Math.min(620, rk.vy + (46 + rk.vy * 0.5) * dt); rk.flame = 1; this.y += rk.vy * dt;
+        rk.vy = Math.min(3200, rk.vy + (300 + rk.vy * 1.0) * dt); rk.flame = 1; this.y += rk.vy * dt;
         if (this.tick % 2 === 0) this.puff(bx, this.y - 9, bz, 2, '#e8e5de', -4);
         if (this.tick % 7 === 0) this.fx.shake(t, 1.5);
         const base = this.planet ? 6000 : 16000; if (this.y > base) this.enterSpace(this.planet ?? 'earth');
@@ -149,10 +149,11 @@ export default {
       spaceOpts() { const here = this.inSpace.from; return ['earth', 'station', 'moon', 'mars'].filter(d => d !== here); },
       spaceStep(dt, t) {
         const sp = this.inSpace; this.speed = 0; this.vx = this.vz = 0;
+        if (this.now - sp.t0 < 1.5 && this.rk) { this.y += this.rk.vy * dt; this.rk.vy *= 1 - 0.7 * dt; this.camera(dt); }
         if (sp.dest) { sp.trip += dt / 7; if (sp.trip >= 1) this.arrive(sp.dest); }
       },
       spaceDown(x, y) {
-        const sp = this.inSpace; if (sp.dest || y < 404) return;
+        const sp = this.inSpace; if (sp.dest || y < 404 || this.now - sp.t0 < 2.1) return;
         const opts = this.spaceOpts(), bw = (W - 24) / opts.length, i = Math.floor((x - 12) / bw), d = opts[i];
         if (d) { sp.dest = d; sp.trip = 0; this.sfx('whoosh'); this.toast(`Flying to ${PLACE_NAME[d]}...`, '#ffffff'); }
       },
@@ -190,7 +191,9 @@ export default {
       },
       // The map fills in as you travel, wonders are found by getting close, and pyramids count once you stand on top.
       exploreStep(t) {
-        if (t - this.exploreAt < 0.5 || this.planet) return; this.exploreAt = t;
+        if (t - this.exploreAt < 0.5) return;
+        if (this.planet) { this.exploreAt = t; const S = this.pex[this.planet] ??= new Set(), ci = Math.floor(this.x / 100), cj = Math.floor(this.z / 100); for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (i * i + j * j <= 10) S.add((ci + i + 50000) * 100000 + (cj + j + 50000)); return; }
+        this.exploreAt = t;
         const ci = Math.floor(this.x / 400), cj = Math.floor(this.z / 400);
         for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i * i + j * j <= 5) this.explored.add((ci + i + 50000) * 100000 + (cj + j + 50000));
         if (t - this.exploredAt > 30) { this.exploredAt = t; this.saveMap(); }
@@ -238,7 +241,7 @@ export default {
       },
       down(x, y, id) {
         if (this.inSpace) { this.spaceDown(x, y); return; }
-        if (this.showMap) { if (Math.hypot(x - 100, y - 440) < 26) { this.mapZoom = Math.max(0, this.mapZoom - 1); this.mapList = null; this.sfx('click'); } else if (Math.hypot(x - 260, y - 440) < 26) { this.mapZoom = Math.min(3, this.mapZoom + 1); this.mapList = null; this.sfx('click'); } else if (Math.abs(x - 180) < 165 && Math.abs(y - 255) < 165) { const ft = FT_PX[this.mapZoom], wx = this.x + (x - 180) * ft, wz = this.z - (y - 255) * ft; this.probe = { x: wx, z: wz, ft: this.w.heightR(wx, wz) }; this.sfx('click'); } else this.toggleMap(); return; }
+        if (this.showMap) { if (Math.hypot(x - 100, y - 440) < 26) { this.mapZoom = Math.max(0, this.mapZoom - 1); this.mapList = null; this.sfx('click'); } else if (Math.hypot(x - 260, y - 440) < 26) { this.mapZoom = Math.min(3, this.mapZoom + 1); this.mapList = null; this.sfx('click'); } else if (Math.abs(x - 180) < 165 && Math.abs(y - 255) < 165) { const ft = FT_PX[this.mapZoom] * (this.planet ? 0.5 : 1), wx = this.x + (x - 180) * ft, wz = this.z - (y - 255) * ft; this.probe = { x: wx, z: wz, ft: this.w.heightR(wx, wz) }; this.sfx('click'); } else this.toggleMap(); return; }
         if (Math.hypot(x - (W - 40), y - 50) < 34) { this.toggleMap(); return; }
         if (Math.hypot(x - ACT.x, y - ACT.y) < ACT.r + 14) { this.actId = id; this.act(); return; }
         if (Math.hypot(x - GAS.x, y - GAS.y) < GAS.r + 12) { this.gasId = id; return; }
@@ -249,7 +252,7 @@ export default {
       move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
       up(x, y, from, id) { if (this.actId === id) this.actId = null; if (this.gasId === id) this.gasId = null; if (this.brkId === id) this.brkId = null; if (this.endId === id) { this.endId = null; this.ending = 0; } if (this.stick && this.stick.id === id) this.stick = null; },
       key(code, on) { if (on && code === 'KeyM') { this.toggleMap(); return; } if (on && this.showMap) { this.showMap = false; return; } if (on && (code === 'Space' || code === 'Enter' || code === 'KeyF')) this.act(); },
-      toggleMap() { this.probe = null; if (this.planet || this.inSpace) { this.toast('There is no map out here', '#ffffff'); return; } this.showMap = !this.showMap; this.mapList = null; this.sfx('click'); if (this.showMap) this.saveMap(); },
+      toggleMap() { this.probe = null; if (this.inSpace) return; this.showMap = !this.showMap; this.mapList = null; this.sfx('click'); if (this.showMap) this.saveMap(); },
       // The round button: get on a vehicle that is close, get off the one you are riding, or jump.
       act() {
         if (this.final) return;
@@ -494,7 +497,7 @@ export default {
         let floor = Math.max(w.height(cx, cz), 0) + 13;
         for (const u of [0.12, 0.28, 0.45, 0.62, 0.8]) { const hgt = Math.max(w.height(cx + (this.x - cx) * u, cz + (this.z - cz) * u), 0) + 3; floor = Math.max(floor, (hgt - look * u) / (1 - u)); }
         if (cy < floor) cy = floor;
-        this.cy = this.cy === undefined || snap ? cy : this.cy + (cy - this.cy) * Math.min(1, (m === 'foot' || plane || m === 'rocket' ? 7 : 3.2) * dt);
+        this.cy = this.cy === undefined || snap || m === 'rocket' ? cy : this.cy + (cy - this.cy) * Math.min(1, (m === 'foot' || plane || m === 'rocket' ? 7 : 3.2) * dt);
         const pitch = -Math.atan2(this.cy - look, this.camD) * (plane ? 0.8 : 1);
         setCam(cx, Math.max(this.cy, floor), cz, this.camYaw, pitch);
         cam.far = 4600 - 2300 * this.wx; cam.near = 900 - 650 * this.wx;
@@ -531,7 +534,15 @@ function horizonY() { return 232 + 330 * Math.tan(cam.pitch); }
 
 function scene(c, g) {
   if (g.inCave) { drawCave(c, g); hud(c, g); return; }
-  if (g.inSpace) { drawSpace(c, g); hud(c, g); return; }
+  if (g.inSpace) {
+    // The climb carries on into space: the world fades out under the space scene while the rocket is still rising.
+    const age = g.now - g.inSpace.t0;
+    if (age < 1.4) { sceneWorld(c, g, false); c.globalAlpha = clamp(age / 1.4, 0, 1); drawSpace(c, g); c.globalAlpha = 1; } else drawSpace(c, g);
+    hud(c, g); return;
+  }
+  sceneWorld(c, g, true);
+}
+function sceneWorld(c, g, hudOn) {
   const w = g.w, t = g.now;
   let sk = g.planet ? PSKY[g.planet] : skyState(g.tod);
   // Climbing away from Earth: the blue thins out and the stars come out.
@@ -546,14 +557,15 @@ function scene(c, g) {
   const grad = c.createLinearGradient(0, 0, 0, Math.max(40, hy)); grad.addColorStop(0, rgb(top)); grad.addColorStop(1, rgb(hor)); c.fillStyle = grad; c.fillRect(0, 0, W, H);
   c.fillStyle = rgb(hor, 0.96); c.fillRect(0, Math.max(0, hy), W, H);
   // Stars, the sun and the moon.
-  if (sk.stars > 0.02) { c.fillStyle = '#ffffff'; for (let i = 0; i < (g.planet ? 170 : 70); i++) { const a = hash(i, 5) * TAU, el = 0.15 + hash(i, 9) * 0.85, p = project(cam.x + Math.sin(a) * 4000, cam.y + el * 4000, cam.z + Math.cos(a) * 4000); if (p) { c.globalAlpha = sk.stars * (0.4 + 0.6 * hash(i, 3)); c.fillRect(p[0], p[1], 1.6, 1.6); } } c.globalAlpha = 1; }
+  if (sk.stars > 0.02) { c.fillStyle = '#ffffff'; for (let i = 0; i < (g.planet ? 420 : 140); i++) { const a = hash(i, 5) * TAU, el = 0.05 + hash(i, 9) * 0.95, p = project(cam.x + Math.sin(a) * 4000, cam.y + el * 4000, cam.z + Math.cos(a) * 4000); if (p) { c.globalAlpha = Math.min(1, sk.stars * (0.55 + 0.6 * hash(i, 3))); const ss = hash(i, 4) > 0.9 ? 2.6 : 1.7; c.fillRect(p[0], p[1], ss, ss); } } c.globalAlpha = 1; }
   const sunDir = e => [Math.sin(0.9) * Math.cos(e), Math.sin(e), Math.cos(0.9) * Math.cos(e)], ang = Math.asin(clamp(sk.e, -1, 1)) * (g.tod < 0.5 ? 1 : 1);
   for (const [dir, col, r, glow] of [[sunDir(ang), '#fff3c4', 22, 'rgba(255,230,160,'], [sunDir(-ang), '#e8eefc', 15, 'rgba(200,220,255,']]) {
     if (dir[1] < -0.08) continue; const p = project(cam.x + dir[0] * 4200, cam.y + dir[1] * 4200, cam.z + dir[2] * 4200); if (!p) continue;
     const gr = c.createRadialGradient(p[0], p[1], 2, p[0], p[1], r * 4); gr.addColorStop(0, glow + '0.55)'); gr.addColorStop(1, glow + '0)'); c.fillStyle = gr; c.fillRect(p[0] - r * 4, p[1] - r * 4, r * 8, r * 8);
     c.fillStyle = col; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill();
   }
-  if (g.planet === 'moon' || g.planet === 'station') { const p = project(cam.x + 2300, cam.y + 1500, cam.z + 3000); if (p) { const r = 62, gr = c.createRadialGradient(p[0] - 14, p[1] - 14, 4, p[0], p[1], r); gr.addColorStop(0, '#9fd0ff'); gr.addColorStop(0.55, '#2f6fc0'); gr.addColorStop(1, '#16396e'); c.fillStyle = gr; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.55)'; for (const [dx, dy, rx] of [[-18, -10, 22], [14, 6, 18], [-4, 26, 15]]) { c.beginPath(); c.ellipse(p[0] + dx, p[1] + dy, rx, 5, 0.3, 0, 7); c.fill(); } c.fillStyle = 'rgba(70,160,90,.7)'; c.beginPath(); c.ellipse(p[0] + 8, p[1] - 16, 14, 8, -0.4, 0, 7); c.fill(); } }
+  if (g.planet === 'mars') { const p = project(cam.x + 2600, cam.y + 1900, cam.z + 2800); if (p) { c.fillStyle = 'rgba(150,200,255,.35)'; c.beginPath(); c.arc(p[0], p[1], 7, 0, 7); c.fill(); c.fillStyle = '#cfe6ff'; c.beginPath(); c.arc(p[0], p[1], 3, 0, 7); c.fill(); } }
+  if (g.planet === 'moon' || g.planet === 'station') { const p = project(cam.x + 2300, cam.y + 1500, cam.z + 3000); if (p) { const r = g.planet === 'moon' ? 84 : 62, gr = c.createRadialGradient(p[0] - 14, p[1] - 14, 4, p[0], p[1], r); gr.addColorStop(0, '#9fd0ff'); gr.addColorStop(0.55, '#2f6fc0'); gr.addColorStop(1, '#16396e'); c.fillStyle = gr; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.55)'; for (const [dx, dy, rx] of [[-18, -10, 22], [14, 6, 18], [-4, 26, 15]]) { c.beginPath(); c.ellipse(p[0] + dx, p[1] + dy, rx, 5, 0.3, 0, 7); c.fill(); } c.fillStyle = 'rgba(70,160,90,.7)'; c.beginPath(); c.ellipse(p[0] + 8, p[1] - 16, 14, 8, -0.4, 0, 7); c.fill(); } }
   // Far ridges and clouds.
   for (let layer = 0; layer < 2; layer++) {
     const col = mix(hor, [70, 90, 120], layer ? 0.32 : 0.18).map(v => v * (1 - sk.dark * 0.7)); c.fillStyle = rgb(col); c.beginPath(); c.moveTo(0, hy + 2);
@@ -592,8 +604,8 @@ function scene(c, g) {
   // Night.
   if (sk.dark > 0.01) { c.fillStyle = `rgba(6,10,40,${sk.dark})`; c.fillRect(0, 0, W, H); }
   if (g.snowAmt > 0.03) { c.fillStyle = '#ffffff'; for (let i = 0; i < 110 + Math.round(g.wx * 140); i++) { const x = ((hash(i, 1) * W + Math.sin(t * 0.8 + i) * 18 + t * (12 + g.wx * 90)) % W + W) % W, y = ((hash(i, 2) * H + t * (60 + hash(i, 3) * 60)) % H + H) % H; c.globalAlpha = g.snowAmt * 0.85; c.fillRect(x, y, 2, 2); } c.globalAlpha = 1; }
-  hud(c, g);
-  if (g.showMap) drawMap(c, g);
+  if (hudOn) hud(c, g);
+  if (hudOn && g.showMap) drawMap(c, g);
 }
 
 // The signs over the parking bays at home: a ? until that vehicle has been driven, then its name; green once it is parked there.
@@ -627,9 +639,9 @@ function notice(c, text, y, size, color) {
 function blob(c, x, y, z, rx, a = 0.28) { const p = project(x, y + 0.2, z); if (!p) return; c.fillStyle = `rgba(20,16,10,${a})`; c.beginPath(); c.ellipse(p[0], p[1], Math.max(1, rx * 330 / p[2]), Math.max(0.6, rx * 330 / p[2] * 0.3), 0, 0, 7); c.fill(); }
 // ---- Space: stars, Earth, the Moon, Mars and the station, with the rocket in front. Pick a place and fly there.
 function drawSpace(c, g) {
-  const sp = g.inSpace, t = g.now, trip = sp.dest ? sp.trip : 0, ease = trip * trip * (3 - 2 * trip), from = sp.from;
+  const sp = g.inSpace, t = g.now, trip = sp.dest ? sp.trip : 0, ease = trip * trip * (3 - 2 * trip), from = sp.from, age = t - sp.t0, u = clamp(age / 2.8, 0, 1), k = u * u * (3 - 2 * u), streak = Math.max(sp.dest ? 0.25 + 0.75 * ease : 0, 1 - k), ui = clamp((age - 2.0) / 0.6, 0, 1);
   c.fillStyle = '#02030a'; c.fillRect(0, 0, W, H);
-  for (let i = 0; i < 150; i++) { const x = hash(i, 71) * W, y0 = hash(i, 72) * H, sz = 0.5 + hash(i, 73) * 1.3, tw = 0.55 + 0.45 * Math.sin(t * 2 + i), len = trip * 90 * (0.4 + hash(i, 74)); c.fillStyle = `rgba(255,255,255,${tw})`; if (len > 3) { const y = (y0 + len * 2 * ease) % H; c.fillRect(x, y, sz, sz + len); } else c.fillRect(x, y0, sz, sz); }
+  for (let i = 0; i < 220; i++) { const x = hash(i, 71) * W, y0 = hash(i, 72) * H, sz = 0.6 + hash(i, 73) * 1.6, tw = 0.6 + 0.4 * Math.sin(t * 2 + i), len = streak * 110 * (0.35 + hash(i, 74)); c.fillStyle = `rgba(255,255,255,${tw})`; if (len > 3) { const y = (y0 + t * 420 * streak * (0.4 + hash(i, 74))) % H; c.fillRect(x, y, sz, sz + len); } else c.fillRect(x, y0, sz, sz); }
   const BODY = { earth: { x: 292, y: 118, r: 26 }, station: { x: 188, y: 250, r: 20 }, moon: { x: 262, y: 168, r: 38 }, mars: { x: 74, y: 138, r: 32 } };
   const drawBody = (id, x, y, r, a) => {
     c.globalAlpha = a;
@@ -641,8 +653,8 @@ function drawSpace(c, g) {
     c.globalAlpha = 1;
   };
   // Where you came from sits big below, as a backdrop; the others are out ahead.
-  if (from === 'earth') { const gr = c.createRadialGradient(180, 640, 200, 180, 640, 330); gr.addColorStop(0, '#2f78c8'); gr.addColorStop(0.9, '#1c4c94'); gr.addColorStop(1, 'rgba(120,190,255,0)'); c.globalAlpha = 1 - ease; c.fillStyle = gr; c.beginPath(); c.arc(180, 640, 330, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.4)'; for (const [x, y, rx] of [[100, 340, 60], [250, 360, 50], [170, 420, 70]]) { c.beginPath(); c.ellipse(x, y, rx, 9, 0.1, 0, 7); c.fill(); } c.globalAlpha = 1; }
-  else drawBody(from, 180, 640, 330, 1 - ease);
+  if (from === 'earth') { const R0 = 330 + (1 - k) * 900, cyE = 640 + (1 - k) * 420, gr = c.createRadialGradient(180, cyE, R0 * 0.6, 180, cyE, R0); gr.addColorStop(0, '#2f78c8'); gr.addColorStop(0.9, '#1c4c94'); gr.addColorStop(1, 'rgba(120,190,255,0)'); c.globalAlpha = 1 - ease; c.fillStyle = gr; c.beginPath(); c.arc(180, cyE, R0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.4)'; for (const [x, y, rx] of [[100, 340, 60], [250, 360, 50], [170, 420, 70]]) { c.beginPath(); c.ellipse(x, y, rx, 9, 0.1, 0, 7); c.fill(); } c.globalAlpha = 1; }
+  else drawBody(from, 180, 640 + (1 - k) * 420, 330 + (1 - k) * 900, 1 - ease);
   for (const id of ['earth', 'station', 'moon', 'mars']) {
     if (id === from) continue; const B = BODY[id], dest = sp.dest === id, x = dest ? B.x + (180 - B.x) * ease : B.x, y = dest ? B.y + (230 - B.y) * ease : B.y, r = dest ? B.r + (id === 'station' ? 120 : 300) * ease : B.r;
     drawBody(id, x, y, r, sp.dest && !dest ? 1 - ease : 1);
@@ -650,15 +662,17 @@ function drawSpace(c, g) {
   }
   // The rocket, tilted, flying along.
   c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
-  const ang = -t * 0.35; setCam(26, 18, -70, Math.atan2(-26, 70), -0.15); cam.fog = [2, 3, 10]; cam.near = 99999; cam.far = 99999;
-  drawParts(c, vehicleParts('rocket', { flame: 1, t }), { x: 0, y: -8 + Math.sin(t * 1.4) * 1.2, z: 0, yaw: 0.4, pitch: -Math.PI / 2 + 0.25, roll: ang });
+  // The rocket starts exactly as it was in the climb (standing up, seen from behind and below) and swings over toward the stars.
+  { const bob = Math.sin(t * 1.4) * 1.2 * k, lx = 26 * k, lz = -46 - 24 * k, ly = 18.7 - 0.7 * k; setCam(lx, ly, lz, Math.atan2(-lx, -lz), -0.1 - 0.05 * k); cam.fog = [2, 3, 10]; cam.near = 99999; cam.far = 99999;
+    drawParts(c, vehicleParts('rocket', { flame: 1 - 0.2 * k, t }), { x: 0, y: -14 + bob, z: 0, yaw: 0.4 * k, pitch: (-Math.PI / 2 + 0.25) * k, roll: 0 }); }
   c.restore();
   // Buttons.
-  if (!sp.dest) {
-    words(c, 'IN SPACE', 180, 70, 22, '#fffaf0', '#02030a'); words(c, 'Where to?', 180, 92, 13, '#cfe0ff', '#02030a');
+  if (!sp.dest && ui > 0) {
+    c.globalAlpha = ui; words(c, 'IN SPACE', 180, 70, 22, '#fffaf0', '#02030a'); words(c, 'Where to?', 180, 92, 13, '#cfe0ff', '#02030a');
     const opts = g.spaceOpts(), bw = (W - 24) / opts.length;
     opts.forEach((id, i) => { const x = 12 + i * bw; c.fillStyle = 'rgba(30,50,100,.85)'; c.fillRect(x + 3, 420, bw - 6, 44); c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.strokeRect(x + 3, 420, bw - 6, 44); words(c, PLACE_NAME[id].replace('the ', '').toUpperCase(), x + bw / 2, 447, opts.length > 3 ? 11 : 13, '#fffaf0'); });
-  } else { words(c, `Flying to ${PLACE_NAME[sp.dest]}`, 180, 70, 16, '#fffaf0', '#02030a'); c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(60, 430, 240, 8); c.fillStyle = '#ffd45c'; c.fillRect(60, 430, 240 * trip, 8); }
+    c.globalAlpha = 1;
+  } else if (sp.dest) { words(c, `Flying to ${PLACE_NAME[sp.dest]}`, 180, 70, 16, '#fffaf0', '#02030a'); c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(60, 430, 240, 8); c.fillStyle = '#ffd45c'; c.fillRect(60, 430, 240 * trip, 8); }
 }
 
 // ---- The map: land you have been near, coloured by kind, with home, the wonders you have found and the caves you have explored.
@@ -667,17 +681,18 @@ const FT_PX = [10, 26, 70, 190];
 const shadeCol = (col, h) => { const k = 0.82 + Math.min(0.3, h / 900), v = hex(col); return `rgb(${Math.min(255, v[0] * k) | 0},${Math.min(255, v[1] * k) | 0},${Math.min(255, v[2] * k) | 0})`; };
 function star(c, x, y, r) { c.fillStyle = '#ffd23c'; c.strokeStyle = '#7a5a10'; c.lineWidth = 1.2; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fill(); c.stroke(); }
 function drawMap(c, g) {
-  const w = g.w, ft = FT_PX[g.mapZoom], cx = 180, cy = 255, half = 165, X = wx => cx + (wx - g.x) / ft, Y = wz => cy - (wz - g.z) / ft;
+  const w = g.w, ft = FT_PX[g.mapZoom] * (g.planet ? 0.5 : 1), CELL = g.planet ? 100 : 400, EX = g.planet ? (g.pex[g.planet] ??= new Set()) : g.explored, cx = 180, cy = 255, half = 165, X = wx => cx + (wx - g.x) / ft, Y = wz => cy - (wz - g.z) / ft;
   c.fillStyle = 'rgba(8,12,24,.88)'; c.fillRect(0, 0, W, H);
-  words(c, 'MAP', 180, 62, 24, '#fffaf0', '#1d1b16'); words(c, `${g.wonders.size} of ${w.wonders.length} wonders found`, 180, 84, 12, '#ffe9a0', '#1d1b16');
+  words(c, 'MAP', 180, 62, 24, '#fffaf0', '#1d1b16'); words(c, g.planet ? PLACE_NAME[g.planet].replace('the ', '').toUpperCase() + ' MAP' : `${g.wonders.size} of ${w.wonders.length} wonders found`, 180, 84, 12, '#ffe9a0', '#1d1b16');
   c.save(); c.beginPath(); c.rect(cx - half, cy - half, half * 2, half * 2); c.clip(); c.fillStyle = '#0f1626'; c.fillRect(cx - half, cy - half, half * 2, half * 2);
   if (!g.mapList) {
-    g.mapList = []; const span = half * ft + 400;
-    for (const k of g.explored) { const i = Math.floor(k / 100000) - 50000, j = (k % 100000) - 50000, x = (i + 0.5) * 400, z = (j + 0.5) * 400; if (Math.abs(x - g.x) > span || Math.abs(z - g.z) > span) continue; const h = w.heightR(x, z), b = w.biomeAt(x, z, h); g.mapList.push([i * 400, j * 400, h > 0 && b !== 'ocean' && b !== 'lake' ? shadeCol(BCOL[b] ?? '#7fbf5a', h) : BCOL[b] ?? '#1f5f9e']); }
+    g.mapList = []; const span = half * ft + CELL;
+    for (const k of EX) { const i = Math.floor(k / 100000) - 50000, j = (k % 100000) - 50000, x = (i + 0.5) * CELL, z = (j + 0.5) * CELL; if (Math.abs(x - g.x) > span || Math.abs(z - g.z) > span) continue; const h = w.heightR(x, z); if (g.planet) { const gc = w.groundColor(x, z, h, 0.1); g.mapList.push([i * CELL, j * CELL, shadeCol(`#${gc.map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0')).join('')}`, h * 0.4)]); continue; } const b = w.biomeAt(x, z, h); g.mapList.push([i * CELL, j * CELL, h > 0 && b !== 'ocean' && b !== 'lake' ? shadeCol(BCOL[b] ?? '#7fbf5a', h) : BCOL[b] ?? '#1f5f9e']); }
   }
-  const sz = Math.max(1.5, 400 / ft) + 0.6; for (const [x, z, col] of g.mapList) { c.fillStyle = col; c.fillRect(X(x), Y(z + 400), sz, sz); }
+  const sz = Math.max(1.5, CELL / ft) + 0.6; for (const [x, z, col] of g.mapList) { c.fillStyle = col; c.fillRect(X(x), Y(z + CELL), sz, sz); }
+  if (g.planet) for (const v of g.veh) { const vx = X(v.x), vy = Y(v.z); c.fillStyle = '#ffd45c'; c.fillRect(vx - 3, vy - 3, 6, 6); }
   c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1; for (let k = -3; k <= 3; k++) { c.beginPath(); c.moveTo(cx + k * 55, cy - half); c.lineTo(cx + k * 55, cy + half); c.moveTo(cx - half, cy + k * 55); c.lineTo(cx + half, cy + k * 55); c.stroke(); }
-  { const hx = X(0), hy = Y(0); poly(c, '#fffaf0', [[hx - 6, hy + 5], [hx + 6, hy + 5], [hx + 6, hy - 1], [hx, hy - 7], [hx - 6, hy - 1]]); }
+  { const hx = X(g.homeP.x), hy = Y(g.homeP.z); poly(c, '#fffaf0', [[hx - 6, hy + 5], [hx + 6, hy + 5], [hx + 6, hy - 1], [hx, hy - 7], [hx - 6, hy - 1]]); }
   for (const key of g.cavesSeen) { const m = /^c(-?\d+)_(-?\d+)$/.exec(key), cv = m && w.caveIn(+m[1], +m[2]); if (cv) { c.fillStyle = '#1d1b16'; c.beginPath(); c.arc(X(cv.mx), Y(cv.mz), 5, 0, 7); c.fill(); c.strokeStyle = '#ffe9a0'; c.lineWidth = 1.5; c.stroke(); } }
   for (const wd of w.wonders) { if (!g.wonders.has(wd.id)) continue; const sx = X(wd.x), sy = Y(wd.z); if (sx < cx - half - 40 || sx > cx + half + 40 || sy < cy - half - 20 || sy > cy + half + 20) continue; star(c, sx, sy, 8); words(c, wd.name, Math.min(cx + half - 40, Math.max(cx - half + 40, sx)), sy + 18, 9, '#ffe9a0', '#1d1b16'); }
   { const px = cx, py = cy, a = g.yaw; poly(c, '#ff5a3c', [[px + Math.sin(a) * 9, py - Math.cos(a) * 9], [px + Math.sin(a + 2.5) * 7, py - Math.cos(a + 2.5) * 7], [px + Math.sin(a - 2.5) * 7, py - Math.cos(a - 2.5) * 7]]); }
@@ -739,7 +754,7 @@ function hud(c, g) {
   poly(c, '#ffd45c', [[cx + Math.sin(a) * 14, cy - Math.cos(a) * 14], [cx + Math.sin(a + 2.5) * 8, cy - Math.cos(a + 2.5) * 8], [cx + Math.sin(a + Math.PI) * 3, cy - Math.cos(a + Math.PI) * 3], [cx + Math.sin(a - 2.5) * 8, cy - Math.cos(a - 2.5) * 8]]);
   words(c, 'N', cx + Math.sin(an) * 21, cy - Math.cos(an) * 21 + 4, 12, '#ff6a4a', 'rgba(20,24,40,.9)');
   words(c, `${g.planet ? 'rocket' : 'home'} ${fmt(hd)}`, cx, cy + 44, 10, '#fffaf0', 'rgba(20,24,40,.7)'); words(c, `${Math.round(g.y).toLocaleString('en-US')} ft elev`, cx, cy + 57, 10, '#cfe9ff', 'rgba(20,24,40,.7)'); words(c, 'tap: map', cx, cy + 69, 9, '#ffe9a0', 'rgba(20,24,40,.7)');
-  } else words(c, 'Walk back to the light to leave', 180, 118, 12, '#fff1c0', 'rgba(0,0,0,.8)');
+  } else if (g.inCave) words(c, 'Walk back to the light to leave', 180, 118, 12, '#fff1c0', 'rgba(0,0,0,.8)');
   // End trip: hold to finish.
   c.fillStyle = soft; c.fillRect(END.x, END.y, END.w, END.h); c.fillStyle = '#e0604c'; c.fillRect(END.x, END.y, END.w * g.ending, END.h); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5; c.strokeRect(END.x, END.y, END.w, END.h); words(c, g.ending > 0 ? 'KEEP HOLDING' : 'HOLD: END TRIP', END.x + END.w / 2, END.y + 17, 10, '#fffaf0');
   if (!g.inSpace) {
