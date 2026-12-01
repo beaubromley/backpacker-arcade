@@ -119,6 +119,21 @@ function playerNotes(level, song, rand) {
     kept.push(first); if (second) kept.push(second); dropped.push(...cluster.slice(1).filter(n => n !== second)); i = j;
   }
   kept.sort((a, b) => a.t - b.t);
+  // A beginner drum part that still has some variety: the notes stay one a beat, but which drum you hit changes from bar to bar
+  // (kick, snare, hat and the odd crash) instead of kick-snare-kick-snare. The band keeps playing the real groove underneath.
+  if (level.varied && level.mode === 'drums') {
+    const PATS = [[0, 1, 0, 1], [0, 2, 1, 2], [0, 1, 2, 1], [0, 0, 1, 2], [2, 1, 0, 1], [0, 2, 2, 1], [1, 0, 2, 0], [0, 1, 1, 2], [0, 2, 1, 0], [2, 0, 1, 2]], KIND = ['kick', 'snare', 'hat', 'crash'];
+    let sd = (level.seed ?? 0) * 7919 + 13, prev = -1, bar = -1, pat = PATS[0];
+    const rnd = () => { sd = (Math.imul(sd, 1103515245) + 12345) & 0x7fffffff; return sd / 0x7fffffff; };
+    for (const nt of kept) {
+      const b = nt.t / song.beat, br = Math.floor(b / 4 + 1e-6), pos = Math.round(b - br * 4);
+      if (br !== bar) { bar = br; let k; do k = br === 0 ? 0 : Math.floor(rnd() * PATS.length); while (k === prev); prev = k; pat = PATS[k]; }
+      let lane = pat[Math.min(3, Math.max(0, pos))]; if (br > 0 && br % 4 === 0 && pos === 0) lane = 3; // a crash to open each new section
+      if (lane === 3 && !(br % 4 === 0 && pos === 0) && rnd() < 0.7) lane = 0;
+      if (lane === (nt.lane)) continue;
+      dropped.push({ ...nt }); nt.lane = lane; nt.kind = KIND[lane]; nt.len = 0.2;
+    }
+  }
   // Streaks you can slide across: four or more quick notes in neighbouring lanes are linked. Tap the first one, then slide your finger along the lanes.
   if (level.mode === 'guitar' || level.mode === 'bass') {
     let chain = [];
@@ -135,7 +150,7 @@ export default {
   how: 'Tap lanes as the notes reach the glowing line, using two thumbs: never more than two notes at once. Notes joined by a white bar are a SLIDE: tap the first one, then slide your finger along the lanes with the notes (or just tap each one). In Voice Box, slide up and down to follow the pitch. Misses drain the CROWD bar and an empty bar fails the song. Overdrive fills as you hit notes, switches on by itself for double points, and protects you from failing.',
   keys: 'D F J K (and L for five lanes), or the arrow keys. In Voice Box use the up and down arrows.',
   levels: [
-    { name: 'First Beat', mode: 'drums', bpm: 76, bars: 12, density: 1, groove: 0, seed: 0, easy: 1, stars: [600, 1100, 1600] },
+    { name: 'First Beat', mode: 'drums', bpm: 76, bars: 12, density: 1, groove: 0, seed: 0, easy: 1, varied: true, stars: [600, 1100, 1600] },
     { name: 'Slow Bass', mode: 'bass', bpm: 80, bars: 12, density: 1, groove: 0, seed: 1, easy: 1, stars: [550, 1000, 1450] },
     { name: 'Gentle Guitar', mode: 'guitar', bpm: 84, bars: 14, density: 1, groove: 0, prog: 1, seed: 2, easy: 1, stars: [550, 1000, 1400] },
     { name: 'Beat Check', mode: 'drums', bpm: 100, bars: 16, density: 0.8, groove: 0, seed: 0, stars: [2200, 3900, 5600] },
