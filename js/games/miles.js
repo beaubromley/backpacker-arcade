@@ -526,19 +526,32 @@ function scene(c, g) {
 }
 
 // The signs over the parking bays at home: a ? until that vehicle has been driven, then its name; green once it is parked there.
+const SHORT = { skate: 'Skate', scooter: 'Scooter', bike: 'Bike', moto: 'Moto', sedan: 'Car', sports: 'Sports', van: 'Van', pickup: 'Pickup', jeep: 'Jeep', monster: 'Monster', tractor: 'Tractor', bus: 'Bus', snow: 'Snow', boat: 'Boat', jetski: 'Jet ski', biplane: 'Biplane', plane: 'Plane', airliner: 'Airliner' };
+const SANS = '"Avenir Next", "Helvetica Neue", system-ui, sans-serif';
 function baySigns(c, g, w) {
-  for (const b of BAYS) {
-    const d = Math.hypot(b.x - cam.x, b.z - cam.z); if (d > 300 || Math.hypot(b.x - g.x, b.z - g.z) < 15) continue; // no sign poking through whatever is parked or driving off from the bay
-    const gy = Math.max(w.height(b.x, b.z), 0), top = project(b.x, gy + (b.kind === 'air' ? 17 : 13), b.z), foot = project(b.x, gy + 0.5, b.z); if (!top || !foot || top[2] < 6) continue;
-    const k = clamp(190 / top[2], 0.4, 1.9), known = g.disc.has(b.type), own = g.owned.has(b.type), name = VEH[b.type].name;
-    c.strokeStyle = 'rgba(60,50,40,.8)'; c.lineWidth = Math.max(1, 1.6 * k); c.beginPath(); c.moveTo(foot[0], foot[1]); c.lineTo(top[0], top[1] + 8 * k); c.stroke();
-    const bw = (known ? Math.max(30, name.length * 4.6) : 20) * k, bh = 16 * k;
+  BAYS.forEach((b, idx) => {
+    const d = Math.hypot(b.x - cam.x, b.z - cam.z); if (d > 260 || Math.hypot(b.x - g.x, b.z - g.z) < 15) return; // no sign poking through whatever is parked or driving off from the bay
+    const lift = b.kind === 'air' ? 17 : 13 + (idx % 2) * 4.5, gy = Math.max(w.height(b.x, b.z), 0), top = project(b.x, gy + lift, b.z), foot = project(b.x, gy + 0.5, b.z); if (!top || !foot || top[2] < 6) return;
+    const known = g.disc.has(b.type), own = g.owned.has(b.type), label = known ? SHORT[b.type] : '?', room = 24 * 330 / top[2] * 0.92; // how wide a sign can be before it runs into its neighbour
+    let fs = Math.min(11, 7.6 * clamp(190 / top[2], 0.4, 1.5)); const need = l => l.length * fs * 0.6 + fs * 1.1;
+    if (known && need(label) > room) fs = Math.max(0, (room - 4) / (label.length * 0.6 + 1.1));
+    const bh = Math.max(7, fs * 1.9), bw = known ? Math.min(room, need(label)) : bh * 1.15;
+    c.strokeStyle = 'rgba(60,50,40,.75)'; c.lineWidth = Math.max(1, bh / 9); c.beginPath(); c.moveTo(foot[0], foot[1]); c.lineTo(top[0], top[1] + bh / 2); c.stroke();
     poly(c, own ? '#2f7a4a' : known ? '#f2c230' : '#39414f', [[top[0] - bw / 2, top[1] - bh / 2], [top[0] + bw / 2, top[1] - bh / 2], [top[0] + bw / 2, top[1] + bh / 2], [top[0] - bw / 2, top[1] + bh / 2]]);
-    c.strokeStyle = '#fffaf0'; c.lineWidth = Math.max(0.8, 1.2 * k); c.strokeRect(top[0] - bw / 2, top[1] - bh / 2, bw, bh);
-    words(c, known ? name : '?', top[0], top[1] + 4.2 * k, known ? 8.5 * k : 13 * k, own ? '#ffffff' : known ? '#2a1a14' : '#ffffff');
-  }
+    c.strokeStyle = '#fffaf0'; c.lineWidth = Math.max(0.7, bh / 14); c.strokeRect(top[0] - bw / 2, top[1] - bh / 2, bw, bh);
+    if (fs >= 4.5) { c.font = `700 ${fs}px ${SANS}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = own ? '#ffffff' : known ? '#241608' : '#ffffff'; c.fillText(label, top[0], top[1] + fs * 0.05); c.textBaseline = 'alphabetic'; }
+  });
 }
 
+// A message on a rounded dark card. Long ones wrap onto a second line (or break where the text has a newline) so they never run off the screen.
+function notice(c, text, y, size, color) {
+  c.font = `700 ${size}px ${SANS}`; c.textAlign = 'center';
+  let lines = text.split('\n');
+  if (lines.length === 1 && c.measureText(text).width > 300) { const words2 = text.split(' '); let best = 1, gap = 1e9; for (let i = 1; i < words2.length; i++) { const a = words2.slice(0, i).join(' ').length, b = words2.slice(i).join(' ').length; if (Math.abs(a - b) < gap) { gap = Math.abs(a - b); best = i; } } lines = [words2.slice(0, best).join(' '), words2.slice(best).join(' ')]; }
+  const lh = size * 1.3, w2 = Math.min(W - 24, Math.max(...lines.map(l => c.measureText(l).width)) + 26), h2 = lines.length * lh + 10, x0 = W / 2 - w2 / 2, y0 = y - size - 3;
+  c.fillStyle = 'rgba(14,20,34,.72)'; c.beginPath(); c.roundRect ? c.roundRect(x0, y0, w2, h2, 10) : c.rect(x0, y0, w2, h2); c.fill();
+  c.fillStyle = color; lines.forEach((l, i) => c.fillText(l, W / 2, y + i * lh));
+}
 function blob(c, x, y, z, rx, a = 0.28) { const p = project(x, y + 0.2, z); if (!p) return; c.fillStyle = `rgba(20,16,10,${a})`; c.beginPath(); c.ellipse(p[0], p[1], Math.max(1, rx * 330 / p[2]), Math.max(0.6, rx * 330 / p[2] * 0.3), 0, 0, 7); c.fill(); }
 // ---- The map: land you have been near, coloured by kind, with home, the wonders you have found and the caves you have explored.
 const BCOL = { ocean: '#1f5f9e', lake: '#3a8fd0', beach: '#e8d9a6', meadow: '#7fbf5a', plains: '#a8c860', forest: '#2f7a45', jungle: '#1f6a3a', savanna: '#c9b560', desert: '#e0c27a', tundra: '#e6eef2', mountains: '#8d8a84' };
@@ -639,9 +652,9 @@ function hud(c, g) {
   if (foot) { let best = null, bd = 160; for (const v of g.veh) { const d = Math.hypot(v.x - g.x, v.z - g.z); if (d < bd) { bd = d; best = v; } } if (best) { const p = project(best.x, best.y + 11 + Math.sin(t * 4) * 1, best.z); if (p) { const k = clamp(1 - bd / 170, 0.3, 1); c.globalAlpha = k; poly(c, '#ffd45c', [[p[0] - 8, p[1] - 12], [p[0] + 8, p[1] - 12], [p[0], p[1]]]); words(c, VEH[best.type].name + (bd < 30 ? ': tap GET ON' : ''), p[0], p[1] - 18, 12, '#fffaf0', 'rgba(20,24,40,.75)'); c.globalAlpha = 1; } } }
   // The stick.
   if (g.stick) { const s = g.stick, k = Math.hypot(s.x - s.x0, s.y - s.y0), m = k > STICK ? STICK / k : 1; c.globalAlpha = 0.4; c.fillStyle = '#ffffff'; c.beginPath(); c.arc(s.x0, s.y0, STICK, 0, 7); c.fill(); c.globalAlpha = 0.9; c.fillStyle = '#1f5f9e'; c.beginPath(); c.arc(s.x0 + (s.x - s.x0) * m, s.y0 + (s.y - s.y0) * m, 19, 0, 7); c.fill(); c.globalAlpha = 1; }
-  // Messages.
-  if (g.banner && t - g.bannerAt < 2.6) { const u = t - g.bannerAt; c.globalAlpha = clamp(Math.min(u * 4, (2.6 - u) * 2.5), 0, 1); words(c, g.banner.text, W / 2, 112 - Math.min(1, u * 3) * 6, 21, g.banner.color, 'rgba(20,24,40,.8)'); c.globalAlpha = 1; }
-  else if (t - g.hintAt < 1.8) { c.globalAlpha = clamp((1.8 - (t - g.hintAt)) * 2, 0, 1); words(c, g.hint, W / 2, 150, 17, '#ffd45c', 'rgba(20,24,40,.8)'); c.globalAlpha = 1; }
-  else if (t < 9 && !g.stick) { c.globalAlpha = clamp(9 - t, 0, 1); words(c, 'Drag anywhere to run. Hold SPRINT to go faster. Find a vehicle and tap GET ON.', W / 2, H - 150, 15, '#fffaf0', 'rgba(20,24,40,.8)'); c.globalAlpha = 1; }
+  // Messages: plain text on a soft dark card, wrapped to fit the screen.
+  if (g.banner && t - g.bannerAt < 2.6) { const u = t - g.bannerAt; c.globalAlpha = clamp(Math.min(u * 4, (2.6 - u) * 2.5), 0, 1); notice(c, g.banner.text, 126 - Math.min(1, u * 3) * 6, 17, g.banner.color); c.globalAlpha = 1; }
+  else if (t - g.hintAt < 1.8) { c.globalAlpha = clamp((1.8 - (t - g.hintAt)) * 2, 0, 1); notice(c, g.hint, 152, 15, '#ffd45c'); c.globalAlpha = 1; }
+  else if (t < 9 && !g.stick) { c.globalAlpha = clamp(9 - t, 0, 1); notice(c, 'Drag anywhere to run\nHold SPRINT to go faster\nFind a vehicle, tap GET ON', H - 168, 14, '#ffffff'); c.globalAlpha = 1; }
   g.fx.draw(c, t);
 }
