@@ -3,8 +3,8 @@
 import { shade, poly, words } from '../lowpoly.js';
 import { W, H, base, clamp } from '../kit.js';
 import { cam, setCam, project, hex, mix } from '../mini3d.js';
-import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC, BAYS } from '../miles-world.js';
-import { boyParts, vehicleParts, drawParts, chuteParts, skydiverParts } from '../miles-models.js';
+import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC, BAYS, LAUNCH, resetTerrainCache } from '../miles-world.js';
+import { boyParts, vehicleParts, drawParts, chuteParts, skydiverParts, setSuit } from '../miles-models.js';
 import { animalParts, birdParts, animalsIn, flocksIn, stepAnimal, heightOf, NAME as ANIMAL_NAME, KINDS as ANIMAL_KINDS, AV, BV } from '../miles-animals.js';
 import { makeCave, caveStep, drawCave } from '../miles-cave.js';
 
@@ -35,13 +35,20 @@ const VEH = {
   plane: { name: 'Small plane', kind: 'air', miles: 20, maxS: 175, acc: 40, brk: 60, turn: 0.9, grip: 8, rad: 7, cam: [76, 24], climb: 0.7, wheel: 1, cruise: 230, rot: 96, stall: 88, atk: 1.15, pitchMax: 0.75, home: 150, desc: 'A runway and a plane, ready for take-off.' },
   biplane: { name: 'Biplane', kind: 'air', miles: 25, maxS: 120, acc: 38, brk: 55, turn: 1.1, grip: 8, rad: 6.5, cam: [66, 22], climb: 0.7, wheel: 0.9, cruise: 170, rot: 68, stall: 62, atk: 1.5, pitchMax: 0.85, home: 170, desc: 'Slow, nimble and fun to loop around in.' },
   airliner: { name: 'Airliner', kind: 'air', miles: 40, maxS: 230, acc: 34, brk: 70, turn: 0.55, grip: 8, rad: 26, cam: [150, 38], climb: 0.5, wheel: 1.5, cruise: 330, rot: 150, stall: 125, atk: 0.62, pitchMax: 0.5, home: 320, desc: 'A big jet. It needs the whole runway.' },
+  rocket: { name: 'Rocket ship', kind: 'space', miles: 35, maxS: 0, acc: 0, brk: 0, turn: 0, grip: 0, rad: 5, cam: [64, 26], climb: 0, wheel: 1, home: 500, desc: 'Blast straight up from home and fly to the space station, the Moon and Mars.' },
+  lunar: { name: 'Lunar rover', kind: 'ground', miles: 20, maxS: 70, acc: 30, brk: 60, turn: 2.2, grip: 5, rad: 4, cam: [38, 14], climb: 1.1, wheel: 1.5, home: 220, desc: 'The buggy from the Moon. Fun anywhere.' },
+  curiosity: { name: 'Curiosity rover', kind: 'ground', miles: 25, maxS: 56, acc: 22, brk: 50, turn: 1.7, grip: 5, rad: 5, cam: [40, 15], climb: 1.6, wheel: 1.6, home: 260, desc: 'A six-wheeled Mars rover that climbs almost anything.' },
+  perseverance: { name: 'Perseverance rover', kind: 'ground', miles: 30, maxS: 64, acc: 26, brk: 55, turn: 1.8, grip: 5, rad: 5, cam: [40, 15], climb: 1.7, wheel: 1.6, home: 300, desc: 'A newer, faster Mars rover.' },
 };
-const air = m => VEH[m]?.kind === 'air', water = m => VEH[m]?.kind === 'water';
+const air = m => VEH[m]?.kind === 'air', water = m => VEH[m]?.kind === 'water', space = m => VEH[m]?.kind === 'space';
+const PLACE_NAME = { station: 'the space station', moon: 'the Moon', mars: 'Mars', earth: 'Earth' };
+// What the sky is like away from home: the Moon and the station have black skies, Mars a dusty orange one.
+const PSKY = { moon: { e: 0.6, top: [0, 0, 4], hor: [8, 9, 14], dark: 0, stars: 1 }, station: { e: 0.6, top: [0, 0, 4], hor: [8, 9, 14], dark: 0, stars: 1 }, mars: { e: 0.7, top: [96, 58, 52], hor: [214, 160, 118], dark: 0, stars: 0.12 } };
 const HOME_AIR = { plane: [180, -460], biplane: [240, -460], airliner: [210, -300] };
-const DUST = { tundra: '#f2f7fa', desert: '#e6d3a0', beach: '#efe2b8', savanna: '#cdb27a', mountains: '#a8a49c' };
+const DUST = { moon: '#b8b6b0', mars: '#c98a62', station: '#cfd5de', tundra: '#f2f7fa', desert: '#e6d3a0', beach: '#efe2b8', savanna: '#cdb27a', mountains: '#a8a49c' };
 const fmt = ft => ft < 5280 ? `${Math.round(ft).toLocaleString('en-US')} ft` : `${(ft / 5280).toFixed(2)} mi`;
 const SKY = { night: [hex('#070b24'), hex('#17224f')], twi: [hex('#3a4f92'), hex('#f4a56c')], day: [hex('#3f8fe0'), hex('#bfe3f7')] };
-const TINT = { desert: '#ecd6a4', beach: '#cfe6ee', tundra: '#e9f1f6', jungle: '#bfe3cc', ocean: '#bfe1ee', lake: '#c4e3ee', savanna: '#ecdca8', mountains: '#d3dde8' };
+const TINT = { moon: '#0a0b10', mars: '#c98c62', station: '#0a0b10', desert: '#ecd6a4', beach: '#cfe6ee', tundra: '#e9f1f6', jungle: '#bfe3cc', ocean: '#bfe1ee', lake: '#c4e3ee', savanna: '#ecdca8', mountains: '#d3dde8' };
 const hash = (a, b) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 export default {
@@ -59,21 +66,23 @@ export default {
     ...Object.entries(VEH).map(([id, P]) => ({ id, name: P.name, desc: P.desc, max: 1, cost: () => P.home, req: { miles: P.miles }, hidden: true })),
   ],
   make(level, rand, up = {}, extra) {
-    const mem = { discovered: [], animals: [], caves: [], cavesSeen: [], wonders: [], summits: [], explored: [] }, saved = () => extra?.kv?.() ?? mem;
+    const mem = { discovered: [], animals: [], caves: [], cavesSeen: [], wonders: [], summits: [], explored: [], places: [] }, saved = () => extra?.kv?.() ?? mem;
     const persist = patch => { const k = { ...saved(), ...patch }; Object.assign(mem, k); extra?.setKv?.(k); };
-    const disc = new Set(saved().discovered ?? []), spotted = new Set(saved().animals ?? []), chests = new Set(saved().caves ?? []), wonders = new Set(saved().wonders ?? []), summits = new Set(saved().summits ?? []), explored = new Set(saved().explored ?? []), cavesSeen = new Set(saved().cavesSeen ?? []);
-    const w = createWorld(level.seed, level.start, { runway: true, hangar: true, dock: true });
+    const disc = new Set(saved().discovered ?? []), spotted = new Set(saved().animals ?? []), chests = new Set(saved().caves ?? []), places = new Set(saved().places ?? []), wonders = new Set(saved().wonders ?? []), summits = new Set(saved().summits ?? []), explored = new Set(saved().explored ?? []), cavesSeen = new Set(saved().cavesSeen ?? []);
+    let w = createWorld(level.seed, level.start, { runway: true, hangar: true, dock: true });
     const shoes = up.shoes ?? 0, runMax = 17 * (1 + 0.09 * shoes), runSpr = 31 * (1 + 0.09 * shoes);
     const gnd = (x, z) => Math.max(w.height(x, z), -0.8);
     const mkVeh = (id, type, x, z, yaw, color) => ({ id, type, x, z, yaw, color, y: VEH[type].kind === 'water' ? 0 : gnd(x, z), pitch: 0, roll: 0, spin: 0 });
     const veh = [];
     // Starter finds a few hundred feet from home, and whatever has been unlocked waits at home.
     veh.push(mkVeh('s1', 'bike', 150, 300, 0.7, '#2f7fd6'), mkVeh('s2', 'jeep', -190, -430, 2.2, '#d0432b'), mkVeh('s3', 'plane', 232, 330, 0, '#e0a526'));
+    if (!up.rocket) veh.push(mkVeh('s4', 'rocket', LAUNCH.x, LAUNCH.z, 0, '#f2f3f6'));
     // Whatever has been bought is parked in its own bay at home.
     const cols = ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0'];
     BAYS.forEach((bay, k) => { if (up[bay.type]) veh.push(mkVeh('u_' + bay.type, bay.type, bay.x, bay.z, bay.yaw, cols[k % 5])); });
     const g = base({
       skydive: false, chuteOpen: false, chuteK: 0,
+      places, planet: null, gk: 1, homeP: { x: 0, z: 0 }, earth: null, pveh: {}, worlds: {}, inSpace: null, rk: null,
       wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, showMap: false, mapZoom: 1, mapList: null, exploreAt: 0,
       level, w, veh, disc, extra, spotted, chests, cavesSeen, animals: [], genA: new Set(), faunaAt: 0, chirpAt: 0, inCave: null, cave: null, caveCool: 0, caveHintAt: -9, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
@@ -88,7 +97,7 @@ export default {
       // Everything travelled is added to the running total as it goes, so nothing is lost if a trip is cut short.
       feed(force) { const d = this.dist - this.fed; if (d > 0 && (force || d > 60)) { this.fed = this.dist; extra?.addFeet?.(d); } },
       discover(type) { if (this.disc.has(type)) return; this.disc.add(type); persist({ discovered: [...this.disc] }); this.toast(`New vehicle found: ${VEH[type].name}! (${this.disc.size} of ${BAYS.length})`, '#ffe9a0'); this.sfx('win'); },
-      summary() { return `${this.wonders.size} wonder${this.wonders.size === 1 ? '' : 's'} · ${this.spotted.size} animal kind${this.spotted.size === 1 ? '' : 's'} spotted · ${this.cavesSeen.size} cave${this.cavesSeen.size === 1 ? '' : 's'} · ${fmt(this.dist)} travelled · ${this.vis.size} biome${this.vis.size === 1 ? '' : 's'} · ${this.found.size} discover${this.found.size === 1 ? 'y' : 'ies'} · ${this.usedV.size} vehicle type${this.usedV.size === 1 ? '' : 's'} · farthest from home ${fmt(this.far)}`; },
+      summary() { return `${this.places.size} destination${this.places.size === 1 ? '' : 's'} in space · ${this.wonders.size} wonder${this.wonders.size === 1 ? '' : 's'} · ${this.spotted.size} animal kind${this.spotted.size === 1 ? '' : 's'} spotted · ${this.cavesSeen.size} cave${this.cavesSeen.size === 1 ? '' : 's'} · ${fmt(this.dist)} travelled · ${this.vis.size} biome${this.vis.size === 1 ? '' : 's'} · ${this.found.size} discover${this.found.size === 1 ? 'y' : 'ies'} · ${this.usedV.size} vehicle type${this.usedV.size === 1 ? '' : 's'} · farthest from home ${fmt(this.far)}`; },
       toast(text, color = '#ffffff') { this.banner = { text, color }; this.bannerAt = this.now; },
       // Jump out of a plane: the plane carries on by itself and comes down somewhere; Miles falls and opens a parachute.
       bail() {
@@ -114,6 +123,57 @@ export default {
           this.puff(this.x, gy + 0.5, this.z, 6, DUST[this.curB] ?? '#a89878', 4); this.sfx('thud'); this.toast(hard ? 'Hard landing!' : gy <= 0.1 ? 'Splash!' : 'Nice landing!', '#ffe9a0');
         }
       },
+      // ---- The rocket: a short countdown, then it goes straight up. Past the sky the screen turns to space, where you pick where to go.
+      rocketStep(dt, t, inp) {
+        const rk = this.rk ??= { state: 'count', t0: t, vy: 0, flame: 0, n: 4 }, bx = this.x, bz = this.z;
+        this.speed = Math.abs(rk.vy); this.vx = this.vz = 0; this.pitch = this.roll = 0;
+        if (rk.state === 'count') {
+          const u = t - rk.t0, n = 3 - Math.floor(u); rk.flame = clamp(u - 1.2, 0, 1) * 0.45;
+          if (n !== rk.n && n > 0 && u < 3) { rk.n = n; this.toast(String(n), '#ffe9a0'); this.sfx('tick'); }
+          if (u > 1.2 && this.tick % 3 === 0) this.puff(bx, this.y + 1, bz, 2, '#ece9e2', 5);
+          if (u > 1) this.fx.shake(t, 1 + u);
+          if (u >= 3.2) { rk.state = 'ascend'; this.toast('Lift-off!', '#ffffff'); this.sfx('crash'); this.sfx('whoosh', 0.2); }
+          return;
+        }
+        rk.vy = Math.min(620, rk.vy + (46 + rk.vy * 0.5) * dt); rk.flame = 1; this.y += rk.vy * dt;
+        if (this.tick % 2 === 0) this.puff(bx, this.y - 9, bz, 2, '#e8e5de', -4);
+        if (this.tick % 7 === 0) this.fx.shake(t, 1.5);
+        const base = this.planet ? 6000 : 16000; if (this.y > base) this.enterSpace(this.planet ?? 'earth');
+      },
+      enterSpace(from) {
+        if (from === 'earth' && !this.earth) this.earth = { w, veh: this.veh, animals: this.animals, genA: this.genA, lx: this.x, lz: this.z };
+        else if (this.planet) this.pveh[this.planet] = this.veh;
+        this.inSpace = { from, t0: this.now, dest: null, trip: 0 }; this.skydive = false; this.sfx('win');
+        this.toast('You made it to space! Pick where to go', '#ffe9a0');
+      },
+      spaceOpts() { const here = this.inSpace.from; return ['earth', 'station', 'moon', 'mars'].filter(d => d !== here); },
+      spaceStep(dt, t) {
+        const sp = this.inSpace; this.speed = 0; this.vx = this.vz = 0;
+        if (sp.dest) { sp.trip += dt / 7; if (sp.trip >= 1) this.arrive(sp.dest); }
+      },
+      spaceDown(x, y) {
+        const sp = this.inSpace; if (sp.dest || y < 404) return;
+        const opts = this.spaceOpts(), bw = (W - 24) / opts.length, i = Math.floor((x - 12) / bw), d = opts[i];
+        if (d) { sp.dest = d; sp.trip = 0; this.sfx('whoosh'); this.toast(`Flying to ${PLACE_NAME[d]}...`, '#ffffff'); }
+      },
+      arrive(dest) {
+        const rec = this.cur; this.inSpace = null; this.cur = null; this.mode = 'foot'; this.rk = null; this.skydive = false;
+        if (dest === 'earth') {
+          const E = this.earth; this.earth = null; w = E.w; this.w = w; this.veh = E.veh; this.animals = E.animals; this.genA = E.genA; this.planet = null; this.gk = 1; setSuit(false);
+          rec.x = E.lx; rec.z = E.lz; rec.y = gnd(E.lx, E.lz); rec.yaw = 0; rec.pitch = rec.roll = 0; this.veh.push(rec);
+          this.x = E.lx + 16; this.z = E.lz + 4; this.yaw = 0.5;
+          this.toast('Welcome home!', '#ffe9a0');
+        } else {
+          this.planet = dest; w = this.worlds[dest] ??= createWorld(level.seed, level.start, { planet: dest }); this.w = w; this.gk = dest === 'mars' ? 0.38 : dest === 'moon' ? 0.17 : 0.1; setSuit(true);
+          this.pveh[dest] ??= (() => { const a = (id, type, x, z, yaw, c) => mkVeh(id, type, x, z, yaw, c); return dest === 'moon' ? [a('lunar1', 'lunar', 70, 40, 0.6, '#e8e4dc')] : dest === 'mars' ? [a('cur1', 'curiosity', 80, 55, 0.8, '#e8e4dc'), a('per1', 'perseverance', -150, 110, 2.2, '#f1efe9'), a('cur2', 'curiosity', 260, -190, 4.0, '#e8e4dc')] : []; })();
+          this.veh = this.pveh[dest]; this.animals = []; this.genA = new Set();
+          const home = dest === 'station' ? { x: 0, z: 220 } : { x: 0, z: 0 }; this.homeP = home;
+          rec.x = home.x; rec.z = home.z; rec.y = gnd(home.x, home.z); rec.yaw = 0; rec.pitch = rec.roll = 0; this.veh.push(rec);
+          this.x = home.x + 18; this.z = home.z + 6; this.yaw = -0.6;
+          if (!this.places.has(dest)) { this.places.add(dest); persist({ places: [...this.places] }); extra?.addGems?.(25); this.toast(`You landed on ${PLACE_NAME[dest]}! +25 gems`, '#ffe9a0'); } else this.toast(`Back on ${PLACE_NAME[dest]}`, '#ffffff');
+        }
+        resetTerrainCache(); this.y = gnd(this.x, this.z); this.vx = this.vz = this.vy = 0; this.grounded = true; this.onGround = true; this.cy = undefined; this.camYaw = this.yaw + Math.PI; this.camera(0.016, true); this.sfx('thud');
+      },
       // Caves: walk in on foot. The inside is a separate place (miles-cave.js); the way out puts you back at the mouth.
       enterCave(cv) {
         this.cave = makeCave(cv.key, w.seed); this.inCave = { key: cv.key, ret: { x: cv.mx + Math.sin(cv.yaw) * 12, z: cv.mz + Math.cos(cv.yaw) * 12, yaw: cv.yaw } };
@@ -130,7 +190,7 @@ export default {
       },
       // The map fills in as you travel, wonders are found by getting close, and pyramids count once you stand on top.
       exploreStep(t) {
-        if (t - this.exploreAt < 0.5) return; this.exploreAt = t;
+        if (t - this.exploreAt < 0.5 || this.planet) return; this.exploreAt = t;
         const ci = Math.floor(this.x / 400), cj = Math.floor(this.z / 400);
         for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i * i + j * j <= 5) this.explored.add((ci + i + 50000) * 100000 + (cj + j + 50000));
         if (t - this.exploredAt > 30) { this.exploredAt = t; this.saveMap(); }
@@ -139,6 +199,7 @@ export default {
       },
       // Animals: ground animals and bird flocks appear around you as you travel, and go back when you leave.
       faunaStep(dt, t) {
+        if (this.planet) { if (this.animals.length) this.animals = []; return; }
         const me = { x: this.x, z: this.z, boost: this.mode === 'foot' ? 0 : Math.min(70, this.speed * 0.45) };
         if (t - this.faunaAt > 0.5) {
           this.faunaAt = t;
@@ -176,6 +237,7 @@ export default {
         return { side: clamp(side, -1, 1), fwd: clamp(fwd, -1, 1), gas, brk };
       },
       down(x, y, id) {
+        if (this.inSpace) { this.spaceDown(x, y); return; }
         if (this.showMap) { if (Math.hypot(x - 100, y - 440) < 26) { this.mapZoom = Math.max(0, this.mapZoom - 1); this.mapList = null; this.sfx('click'); } else if (Math.hypot(x - 260, y - 440) < 26) { this.mapZoom = Math.min(3, this.mapZoom + 1); this.mapList = null; this.sfx('click'); } else this.toggleMap(); return; }
         if (Math.hypot(x - (W - 38), y - 48) < 32) { this.toggleMap(); return; }
         if (Math.hypot(x - ACT.x, y - ACT.y) < ACT.r + 14) { this.actId = id; this.act(); return; }
@@ -187,7 +249,7 @@ export default {
       move(x, y, id) { if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
       up(x, y, from, id) { if (this.actId === id) this.actId = null; if (this.gasId === id) this.gasId = null; if (this.brkId === id) this.brkId = null; if (this.endId === id) { this.endId = null; this.ending = 0; } if (this.stick && this.stick.id === id) this.stick = null; },
       key(code, on) { if (on && code === 'KeyM') { this.toggleMap(); return; } if (on && this.showMap) { this.showMap = false; return; } if (on && (code === 'Space' || code === 'Enter' || code === 'KeyF')) this.act(); },
-      toggleMap() { this.showMap = !this.showMap; this.mapList = null; this.sfx('click'); if (this.showMap) this.saveMap(); },
+      toggleMap() { if (this.planet || this.inSpace) { this.toast('There is no map out here', '#ffffff'); return; } this.showMap = !this.showMap; this.mapList = null; this.sfx('click'); if (this.showMap) this.saveMap(); },
       // The round button: get on a vehicle that is close, get off the one you are riding, or jump.
       act() {
         if (this.final || this.inCave) return;
@@ -202,11 +264,12 @@ export default {
           const v = this.near();
           if (v) {
             this.veh.splice(this.veh.indexOf(v), 1); this.cur = v; this.mode = v.type; this.x = v.x; this.z = v.z; this.yaw = v.yaw; this.vx = this.vz = 0; this.along = 0; this.vy = 0; this.grounded = true; this.onGround = true;
-            this.y = v.y; this.spin = 0; this.sfx('click'); this.usedV.add(v.type); this.toast(`${VEH[v.type].name}! ${air(v.type) ? 'Hold THROTTLE and it takes off by itself' : 'Hold GAS to go'}`, '#ffe9a0'); this.discover(v.type);
+            this.y = v.y; this.spin = 0; this.sfx('click'); this.usedV.add(v.type); this.toast(v.type === 'rocket' ? 'Rocket ship! Lift-off in 3 seconds. Tap GET OFF to cancel' : `${VEH[v.type].name}! ${air(v.type) ? 'Hold THROTTLE and it takes off by itself' : 'Hold GAS to go'}`, '#ffe9a0'); this.discover(v.type); if (v.type === 'rocket') this.rk = null;
           } else if (this.grounded && !this.swim) { this.vy = 24; this.grounded = false; this.sfx('click'); }
           return;
         }
         const P = VEH[this.mode], sp = Math.hypot(this.vx, this.vz);
+        if (this.mode === 'rocket' && this.rk && this.rk.state !== 'count') { this.hintNow('Hold on! You are blasting off'); return; }
         if (air(this.mode) && !this.onGround) { if (this.y - Math.max(w.height(this.x, this.z), 0) > 60) this.bail(); else this.hintNow('Too low to jump! Land first, or climb higher'); return; }
         if (sp > 34) { this.hintNow('Slow down to get out'); return; }
         const v = this.cur, a = this.yaw + Math.PI / 2;
@@ -256,7 +319,7 @@ export default {
         if (this.grounded && sp > 0.5 && (w.height(nx, nz) - this.y) / (sp * dt) > 1.15 && w.height(nx, nz) > this.y + 1.5) { nx = this.x; nz = this.z; this.vx *= 0.3; this.vz *= 0.3; }
         this.x = nx; this.z = nz; this.collide(1.6, 6, false);
         const gy = this.swim ? -2.4 + w.waveAt(this.x, this.z, t) * 0.9 : Math.max(w.height(this.x, this.z), -0.8);
-        if (!this.grounded) { this.vy -= 72 * dt; this.y += this.vy * dt; if (this.y <= gy && this.vy <= 0) { this.y = gy; this.vy = 0; this.grounded = true; } }
+        if (!this.grounded) { this.vy -= 72 * this.gk * dt; this.y += this.vy * dt; if (this.y <= gy && this.vy <= 0) { this.y = gy; this.vy = 0; this.grounded = true; } }
         else { const dy = gy - this.y; if (dy < -2.2 && !this.swim) { this.grounded = false; this.vy = 0; } else this.y += clamp(dy, -60 * dt, 60 * dt) * (dy > 0 ? 1 : 1); if (this.swim) this.y = gy; }
         this.speed = sp; this.ph += sp * dt * 0.62; if (this.speed < 0.5) this.sprintK *= 0.9;
         if (this.swim && sp > 1 && Math.floor(t * 8) !== Math.floor((t - dt) * 8)) this.puff(this.x, 0, this.z, 1, '#ffffff', 2);
@@ -296,7 +359,7 @@ export default {
         const gy = boat ? w.waveAt(this.x, this.z, t) : Math.max(w.height(this.x, this.z), -0.8);
         if (boat) { this.y = gy; this.grounded = true; }
         else if (this.grounded) { const vyG = (gy - this.y) / dt; if (vyG < -58) { this.grounded = false; this.vy = Math.max(0, this.vyLast ?? 0); } else { this.y = gy; this.vyLast = clamp(vyG * 0.3, 0, 11); } }
-        if (!this.grounded && !boat) { this.vy -= 100 * dt; this.y += this.vy * dt; if (this.y <= gy && this.vy < 0) { if (this.vy < -26) { this.bump(1, -this.vy); this.puff(this.x, gy + 0.5, this.z, 8, DUST[this.curB] ?? '#a89878', 8); } this.y = gy; this.vy = 0; this.grounded = true; } }
+        if (!this.grounded && !boat) { this.vy -= 100 * this.gk * dt; this.y += this.vy * dt; if (this.y <= gy && this.vy < 0) { if (this.vy < -26) { this.bump(1, -this.vy); this.puff(this.x, gy + 0.5, this.z, 8, DUST[this.curB] ?? '#a89878', 8); } this.y = gy; this.vy = 0; this.grounded = true; } }
         const al = this.vx * fx + this.vz * fz; this.speed = spd; this.spin += al * dt / P.wheel; this.steerVis += (inp.side * 0.7 - this.steerVis) * Math.min(1, 9 * dt); if (this.mode === 'bike' || this.mode === 'scooter' || this.mode === 'skate') this.ph += Math.max(0, al) * dt * 0.5;
         // Lean with the ground (or the waves).
         let pt = 0, rl = 0;
@@ -426,11 +489,11 @@ export default {
           if (!hit) break; D *= 0.78; cx = this.x - Math.sin(this.camYaw) * D; cz = this.z - Math.cos(this.camYaw) * D;
         }
         // Stay well above the ground at the camera, and above any rise between the camera and Miles, so nothing covers him or the screen.
-        const look = this.y + (m === 'foot' ? 4 : plane ? 6 : 5);
+        const look = this.y + (m === 'foot' ? 4 : plane ? 6 : m === 'rocket' ? 14 : 5);
         let floor = Math.max(w.height(cx, cz), 0) + 13;
         for (const u of [0.12, 0.28, 0.45, 0.62, 0.8]) { const hgt = Math.max(w.height(cx + (this.x - cx) * u, cz + (this.z - cz) * u), 0) + 3; floor = Math.max(floor, (hgt - look * u) / (1 - u)); }
         if (cy < floor) cy = floor;
-        this.cy = this.cy === undefined || snap ? cy : this.cy + (cy - this.cy) * Math.min(1, (m === 'foot' || plane ? 7 : 3.2) * dt);
+        this.cy = this.cy === undefined || snap ? cy : this.cy + (cy - this.cy) * Math.min(1, (m === 'foot' || plane || m === 'rocket' ? 7 : 3.2) * dt);
         const pitch = -Math.atan2(this.cy - look, this.camD) * (plane ? 0.8 : 1);
         setCam(cx, Math.max(this.cy, floor), cz, this.camYaw, pitch);
         cam.far = 4600 - 2300 * this.wx; cam.near = 900 - 650 * this.wx;
@@ -439,8 +502,10 @@ export default {
         if (this.final) return;
         if (this.showMap) return;
         const inp = this.inputs(); this.inp = inp;
+        if (this.planet) { this.wx = 0; this.wt = 0; }
+        if (this.inSpace) { this.tick++; this.spaceStep(dt, t); return; }
         if (this.inCave) { this.tick++; caveStep(this, dt, t, inp, runMax, runSpr); this.score = Math.floor(this.dist); this.feed(false); return; }
-        if (this.mode === 'foot') { if (this.skydive) this.dive(dt, t, inp); else this.footStep(dt, t, inp); } else if (air(this.mode)) this.planeStep(dt, t, inp); else this.driveStep(dt, t, inp);
+        if (this.mode === 'foot') { if (this.skydive) this.dive(dt, t, inp); else this.footStep(dt, t, inp); } else if (this.mode === 'rocket') this.rocketStep(dt, t, inp); else if (air(this.mode)) this.planeStep(dt, t, inp); else this.driveStep(dt, t, inp);
         this.watch(dt, t); this.camera(dt); this.faunaStep(dt, t); this.exploreStep(t);
         // A plane with nobody in it glides on, noses down and crashes.
         for (const v of this.veh) if (v.fall) { v.pitch += (-0.6 - v.pitch) * Math.min(1, 0.5 * dt); v.fsp = Math.max(70, v.fsp - 6 * dt); v.x += Math.sin(v.yaw) * Math.cos(v.pitch) * v.fsp * dt; v.z += Math.cos(v.yaw) * Math.cos(v.pitch) * v.fsp * dt; v.y += Math.sin(v.pitch) * v.fsp * dt - 14 * dt; v.spin += dt * 30; const g2 = Math.max(w.height(v.x, v.z), 0); if (v.y <= g2 + 1) { v.dead = true; this.puff(v.x, g2 + 1, v.z, 16, '#4a4036', 12); this.sfx('crash'); } }
@@ -465,7 +530,11 @@ function horizonY() { return 232 + 330 * Math.tan(cam.pitch); }
 
 function scene(c, g) {
   if (g.inCave) { drawCave(c, g); hud(c, g); return; }
-  const sk = skyState(g.tod), w = g.w, t = g.now;
+  if (g.inSpace) { drawSpace(c, g); hud(c, g); return; }
+  const w = g.w, t = g.now;
+  let sk = g.planet ? PSKY[g.planet] : skyState(g.tod);
+  // Climbing away from Earth: the blue thins out and the stars come out.
+  if (!g.planet) { const alt = clamp((cam.y - 2500) / 9000, 0, 1); if (alt > 0) sk = { ...sk, top: mix(sk.top, [0, 0, 8], alt), hor: mix(sk.hor, [22, 40, 88], alt * 0.75), dark: sk.dark * (1 - alt), stars: Math.max(sk.stars, alt) }; }
   const tint = hex(TINT[g.curB] ?? '#bfe3f7'); for (let k = 0; k < 3; k++) g.fogTint[k] += (tint[k] - g.fogTint[k]) * 0.01;
   const hor0 = mix(sk.hor, [g.fogTint[0] * (0.3 + 0.7 * (1 - sk.dark / 0.62)), g.fogTint[1] * (0.3 + 0.7 * (1 - sk.dark / 0.62)), g.fogTint[2] * (0.3 + 0.7 * (1 - sk.dark / 0.62))], sk.e > 0.1 ? 0.28 : 0);
   const gk = g.wx * (g.wType === 'sand' ? 0.55 : 0.88), lk = 1 - sk.dark / 0.62, lt = 0.3 + 0.7 * lk;
@@ -476,13 +545,14 @@ function scene(c, g) {
   const grad = c.createLinearGradient(0, 0, 0, Math.max(40, hy)); grad.addColorStop(0, rgb(top)); grad.addColorStop(1, rgb(hor)); c.fillStyle = grad; c.fillRect(0, 0, W, H);
   c.fillStyle = rgb(hor, 0.96); c.fillRect(0, Math.max(0, hy), W, H);
   // Stars, the sun and the moon.
-  if (sk.stars > 0.02) { c.fillStyle = '#ffffff'; for (let i = 0; i < 70; i++) { const a = hash(i, 5) * TAU, el = 0.15 + hash(i, 9) * 0.85, p = project(cam.x + Math.sin(a) * 4000, cam.y + el * 4000, cam.z + Math.cos(a) * 4000); if (p) { c.globalAlpha = sk.stars * (0.4 + 0.6 * hash(i, 3)); c.fillRect(p[0], p[1], 1.6, 1.6); } } c.globalAlpha = 1; }
+  if (sk.stars > 0.02) { c.fillStyle = '#ffffff'; for (let i = 0; i < (g.planet ? 170 : 70); i++) { const a = hash(i, 5) * TAU, el = 0.15 + hash(i, 9) * 0.85, p = project(cam.x + Math.sin(a) * 4000, cam.y + el * 4000, cam.z + Math.cos(a) * 4000); if (p) { c.globalAlpha = sk.stars * (0.4 + 0.6 * hash(i, 3)); c.fillRect(p[0], p[1], 1.6, 1.6); } } c.globalAlpha = 1; }
   const sunDir = e => [Math.sin(0.9) * Math.cos(e), Math.sin(e), Math.cos(0.9) * Math.cos(e)], ang = Math.asin(clamp(sk.e, -1, 1)) * (g.tod < 0.5 ? 1 : 1);
   for (const [dir, col, r, glow] of [[sunDir(ang), '#fff3c4', 22, 'rgba(255,230,160,'], [sunDir(-ang), '#e8eefc', 15, 'rgba(200,220,255,']]) {
     if (dir[1] < -0.08) continue; const p = project(cam.x + dir[0] * 4200, cam.y + dir[1] * 4200, cam.z + dir[2] * 4200); if (!p) continue;
     const gr = c.createRadialGradient(p[0], p[1], 2, p[0], p[1], r * 4); gr.addColorStop(0, glow + '0.55)'); gr.addColorStop(1, glow + '0)'); c.fillStyle = gr; c.fillRect(p[0] - r * 4, p[1] - r * 4, r * 8, r * 8);
     c.fillStyle = col; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill();
   }
+  if (g.planet === 'moon' || g.planet === 'station') { const p = project(cam.x + 2300, cam.y + 1500, cam.z + 3000); if (p) { const r = 62, gr = c.createRadialGradient(p[0] - 14, p[1] - 14, 4, p[0], p[1], r); gr.addColorStop(0, '#9fd0ff'); gr.addColorStop(0.55, '#2f6fc0'); gr.addColorStop(1, '#16396e'); c.fillStyle = gr; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.55)'; for (const [dx, dy, rx] of [[-18, -10, 22], [14, 6, 18], [-4, 26, 15]]) { c.beginPath(); c.ellipse(p[0] + dx, p[1] + dy, rx, 5, 0.3, 0, 7); c.fill(); } c.fillStyle = 'rgba(70,160,90,.7)'; c.beginPath(); c.ellipse(p[0] + 8, p[1] - 16, 14, 8, -0.4, 0, 7); c.fill(); } }
   // Far ridges and clouds.
   for (let layer = 0; layer < 2; layer++) {
     const col = mix(hor, [70, 90, 120], layer ? 0.32 : 0.18).map(v => v * (1 - sk.dark * 0.7)); c.fillStyle = rgb(col); c.beginPath(); c.moveTo(0, hy + 2);
@@ -491,7 +561,7 @@ function scene(c, g) {
   }
   const cs = 1100, ci = Math.floor(cam.x / cs), cj = Math.floor(cam.z / cs);
   for (let i = ci - 4; i <= ci + 4; i++) for (let j = cj - 4; j <= cj + 4; j++) {
-    if (hash(i, j) > 0.55 - 0.42 * g.wx) continue; const cx = (i + hash(j, i)) * cs + t * 8, cz = (j + hash(i + 9, j)) * cs, p = project(cx, 900 + hash(i, j + 3) * 500, cz); if (!p || p[2] > 5200) continue;
+    if (g.planet || hash(i, j) > 0.55 - 0.42 * g.wx) continue; const cx = (i + hash(j, i)) * cs + t * 8, cz = (j + hash(i + 9, j)) * cs, p = project(cx, 900 + hash(i, j + 3) * 500, cz); if (!p || p[2] > 5200) continue;
     const s = 5200 / p[2] * 0.5, a = c.globalAlpha; c.globalAlpha = 0.9 * (1 - sk.dark); const cl = (px, py, k) => poly(c, rgb(mix([255, 255, 255], [118, 124, 136], g.wx * 0.9), 1 - sk.dark * 0.8), [[px - 34 * k, py + 8 * k], [px - 22 * k, py - 5 * k], [px - 6 * k, py - 3 * k], [px + 4 * k, py - 15 * k], [px + 20 * k, py - 4 * k], [px + 36 * k, py + 8 * k]]); cl(p[0], p[1], s * (1.5 + g.wx * 1.2)); c.globalAlpha = a;
   }
   // The land, with Miles, the vehicles and the things you can get on standing in it.
@@ -526,12 +596,13 @@ function scene(c, g) {
 }
 
 // The signs over the parking bays at home: a ? until that vehicle has been driven, then its name; green once it is parked there.
-const SHORT = { skate: 'Skate', scooter: 'Scooter', bike: 'Bike', moto: 'Moto', sedan: 'Car', sports: 'Sports', van: 'Van', pickup: 'Pickup', jeep: 'Jeep', monster: 'Monster', tractor: 'Tractor', bus: 'Bus', snow: 'Snow', boat: 'Boat', jetski: 'Jet ski', biplane: 'Biplane', plane: 'Plane', airliner: 'Airliner' };
+const SHORT = { skate: 'Skate', scooter: 'Scooter', bike: 'Bike', moto: 'Moto', sedan: 'Car', sports: 'Sports', van: 'Van', pickup: 'Pickup', jeep: 'Jeep', monster: 'Monster', tractor: 'Tractor', bus: 'Bus', snow: 'Snow', boat: 'Boat', jetski: 'Jet ski', biplane: 'Biplane', plane: 'Plane', airliner: 'Airliner', rocket: 'Rocket', lunar: 'Lunar', curiosity: 'Curiosity', perseverance: 'Persevere' };
 const SANS = '"Avenir Next", "Helvetica Neue", system-ui, sans-serif';
 function baySigns(c, g, w) {
+  if (g.planet) return;
   BAYS.forEach((b, idx) => {
     const d = Math.hypot(b.x - cam.x, b.z - cam.z); if (d > 260 || Math.hypot(b.x - g.x, b.z - g.z) < 15) return; // no sign poking through whatever is parked or driving off from the bay
-    const lift = b.kind === 'air' ? 17 : 13 + (idx % 2) * 4.5, gy = Math.max(w.height(b.x, b.z), 0), top = project(b.x, gy + lift, b.z), foot = project(b.x, gy + 0.5, b.z); if (!top || !foot || top[2] < 6) return;
+    const lift = b.kind === 'rocket' ? 44 : b.kind === 'air' ? 17 : 13 + (idx % 2) * 4.5, gy = Math.max(w.height(b.x, b.z), 0), top = project(b.x, gy + lift, b.z), foot = project(b.x, gy + 0.5, b.z); if (!top || !foot || top[2] < 6) return;
     const known = g.disc.has(b.type), own = g.owned.has(b.type), label = known ? SHORT[b.type] : '?', room = 24 * 330 / top[2] * 0.92; // how wide a sign can be before it runs into its neighbour
     let fs = Math.min(11, 7.6 * clamp(190 / top[2], 0.4, 1.5)); const need = l => l.length * fs * 0.6 + fs * 1.1;
     if (known && need(label) > room) fs = Math.max(0, (room - 4) / (label.length * 0.6 + 1.1));
@@ -553,6 +624,42 @@ function notice(c, text, y, size, color) {
   c.fillStyle = color; lines.forEach((l, i) => c.fillText(l, W / 2, y + i * lh));
 }
 function blob(c, x, y, z, rx, a = 0.28) { const p = project(x, y + 0.2, z); if (!p) return; c.fillStyle = `rgba(20,16,10,${a})`; c.beginPath(); c.ellipse(p[0], p[1], Math.max(1, rx * 330 / p[2]), Math.max(0.6, rx * 330 / p[2] * 0.3), 0, 0, 7); c.fill(); }
+// ---- Space: stars, Earth, the Moon, Mars and the station, with the rocket in front. Pick a place and fly there.
+function drawSpace(c, g) {
+  const sp = g.inSpace, t = g.now, trip = sp.dest ? sp.trip : 0, ease = trip * trip * (3 - 2 * trip), from = sp.from;
+  c.fillStyle = '#02030a'; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 150; i++) { const x = hash(i, 71) * W, y0 = hash(i, 72) * H, sz = 0.5 + hash(i, 73) * 1.3, tw = 0.55 + 0.45 * Math.sin(t * 2 + i), len = trip * 90 * (0.4 + hash(i, 74)); c.fillStyle = `rgba(255,255,255,${tw})`; if (len > 3) { const y = (y0 + len * 2 * ease) % H; c.fillRect(x, y, sz, sz + len); } else c.fillRect(x, y0, sz, sz); }
+  const BODY = { earth: { x: 292, y: 118, r: 26 }, station: { x: 188, y: 250, r: 20 }, moon: { x: 262, y: 168, r: 38 }, mars: { x: 74, y: 138, r: 32 } };
+  const drawBody = (id, x, y, r, a) => {
+    c.globalAlpha = a;
+    if (id === 'station') { c.fillStyle = '#cfd5de'; c.fillRect(x - r * 0.35, y - r * 0.6, r * 0.7, r * 1.2); c.fillRect(x - r * 1.2, y - r * 0.12, r * 2.4, r * 0.24); c.fillStyle = '#2a4fa8'; c.fillRect(x - r * 1.6, y - r * 0.45, r * 0.8, r * 0.9); c.fillRect(x + r * 0.8, y - r * 0.45, r * 0.8, r * 0.9); c.fillStyle = '#f2c230'; c.fillRect(x - r * 0.1, y + r * 0.6, r * 0.2, r * 0.3); }
+    else { const g1 = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r), cols = { earth: ['#a8dcff', '#2f78c8', '#14346a'], moon: ['#f2f2ee', '#a9a8a4', '#55545a'], mars: ['#f0a070', '#c0603a', '#6a2e1c'] }[id]; g1.addColorStop(0, cols[0]); g1.addColorStop(0.55, cols[1]); g1.addColorStop(1, cols[2]); c.fillStyle = g1; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+      if (id === 'moon') { c.fillStyle = 'rgba(70,70,76,.35)'; for (const [dx, dy, rr] of [[-0.3, -0.2, 0.22], [0.25, 0.1, 0.16], [-0.05, 0.4, 0.13], [0.35, -0.35, 0.1]]) { c.beginPath(); c.arc(x + dx * r, y + dy * r, rr * r, 0, 7); c.fill(); } }
+      if (id === 'mars') { c.fillStyle = 'rgba(255,240,230,.6)'; c.beginPath(); c.ellipse(x, y - r * 0.9, r * 0.35, r * 0.12, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(90,40,24,.4)'; c.beginPath(); c.ellipse(x - r * 0.2, y + r * 0.1, r * 0.4, r * 0.18, 0.4, 0, 7); c.fill(); }
+      if (id === 'earth') { c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(x - r * 0.2, y - r * 0.1, r * 0.55, r * 0.13, 0.3, 0, 7); c.fill(); c.fillStyle = 'rgba(70,160,90,.7)'; c.beginPath(); c.ellipse(x + r * 0.25, y + r * 0.2, r * 0.3, r * 0.2, -0.4, 0, 7); c.fill(); } }
+    c.globalAlpha = 1;
+  };
+  // Where you came from sits big below, as a backdrop; the others are out ahead.
+  if (from === 'earth') { const gr = c.createRadialGradient(180, 640, 200, 180, 640, 330); gr.addColorStop(0, '#2f78c8'); gr.addColorStop(0.9, '#1c4c94'); gr.addColorStop(1, 'rgba(120,190,255,0)'); c.globalAlpha = 1 - ease; c.fillStyle = gr; c.beginPath(); c.arc(180, 640, 330, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.4)'; for (const [x, y, rx] of [[100, 340, 60], [250, 360, 50], [170, 420, 70]]) { c.beginPath(); c.ellipse(x, y, rx, 9, 0.1, 0, 7); c.fill(); } c.globalAlpha = 1; }
+  else drawBody(from, 180, 640, 330, 1 - ease);
+  for (const id of ['earth', 'station', 'moon', 'mars']) {
+    if (id === from) continue; const B = BODY[id], dest = sp.dest === id, x = dest ? B.x + (180 - B.x) * ease : B.x, y = dest ? B.y + (230 - B.y) * ease : B.y, r = dest ? B.r + (id === 'station' ? 120 : 300) * ease : B.r;
+    drawBody(id, x, y, r, sp.dest && !dest ? 1 - ease : 1);
+    if (!sp.dest) words(c, PLACE_NAME[id].replace('the ', '').toUpperCase(), x, y + B.r + 15, 10, '#cfe0ff', '#02030a');
+  }
+  // The rocket, tilted, flying along.
+  c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
+  const ang = -t * 0.35; setCam(26, 18, -70, Math.atan2(-26, 70), -0.15); cam.fog = [2, 3, 10]; cam.near = 99999; cam.far = 99999;
+  drawParts(c, vehicleParts('rocket', { flame: 1, t }), { x: 0, y: -8 + Math.sin(t * 1.4) * 1.2, z: 0, yaw: 0.4, pitch: -Math.PI / 2 + 0.25, roll: ang });
+  c.restore();
+  // Buttons.
+  if (!sp.dest) {
+    words(c, 'IN SPACE', 180, 70, 22, '#fffaf0', '#02030a'); words(c, 'Where to?', 180, 92, 13, '#cfe0ff', '#02030a');
+    const opts = g.spaceOpts(), bw = (W - 24) / opts.length;
+    opts.forEach((id, i) => { const x = 12 + i * bw; c.fillStyle = 'rgba(30,50,100,.85)'; c.fillRect(x + 3, 420, bw - 6, 44); c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.strokeRect(x + 3, 420, bw - 6, 44); words(c, PLACE_NAME[id].replace('the ', '').toUpperCase(), x + bw / 2, 447, opts.length > 3 ? 11 : 13, '#fffaf0'); });
+  } else { words(c, `Flying to ${PLACE_NAME[sp.dest]}`, 180, 70, 16, '#fffaf0', '#02030a'); c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(60, 430, 240, 8); c.fillStyle = '#ffd45c'; c.fillRect(60, 430, 240 * trip, 8); }
+}
+
 // ---- The map: land you have been near, coloured by kind, with home, the wonders you have found and the caves you have explored.
 const BCOL = { ocean: '#1f5f9e', lake: '#3a8fd0', beach: '#e8d9a6', meadow: '#7fbf5a', plains: '#a8c860', forest: '#2f7a45', jungle: '#1f6a3a', savanna: '#c9b560', desert: '#e0c27a', tundra: '#e6eef2', mountains: '#8d8a84' };
 const FT_PX = [10, 26, 70, 190];
@@ -611,7 +718,7 @@ function drawMiles(c, g) {
   if (!water(m) && (!air(m) || g.onGround || g.y < w_ground(g) + 80)) blob(c, g.x, air(m) && !g.onGround ? w_ground(g) : g.y, g.z, P.rad * 1.4, 0.25);
   // On a skateboard Miles kicks off the ground every few seconds, more often when he is slow.
   const per = g.speed < 14 ? 1.7 : 3.6, u = (g.now % per) / 0.95, push = m === 'skate' && g.speed > 1.5 && g.speed < 34 && u < 1 ? Math.sin(Math.PI * u) : 0;
-  drawParts(c, vehicleParts(m, { color: v.color, spin: g.spin, steer: g.steerVis, ph: g.ph, prop: g.prop, rider: true, push, t: g.now }), { x: g.x, y: g.y + (m === 'boat' ? 0 : 0), z: g.z, yaw: g.yaw, pitch: g.pitch, roll: g.roll });
+  drawParts(c, vehicleParts(m, { color: v.color, spin: g.spin, steer: g.steerVis, ph: g.ph, prop: g.prop, rider: true, push, flame: m === 'rocket' ? (g.rk?.flame ?? 0) : 0, t: g.now }), { x: g.x, y: g.y + (m === 'boat' ? 0 : 0), z: g.z, yaw: g.yaw, pitch: g.pitch, roll: g.roll });
 }
 const w_ground = g => Math.max(g.w.height(g.x, g.z), 0);
 
@@ -619,20 +726,21 @@ function hud(c, g) {
   const t = g.now, ft = g.dist, soft = 'rgba(20,24,40,.55)';
   // Distance, the big number.
   c.textAlign = 'left'; c.font = '800 28px "Avenir Next", system-ui, sans-serif'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(20,24,40,.7)'; c.lineWidth = 5; c.strokeText(fmt(ft), 14, 36); c.fillStyle = '#fffaf0'; c.fillText(fmt(ft), 14, 36);
-  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${g.inCave ? `Cave \u00b7 ${Math.max(0, Math.round(-g.y))} ft deep` : BIOME_NAME[g.curB]}  ·  ${Math.round(g.speed * 0.682)} mph${g.wx > 0.3 ? (g.wType === 'snow' ? '  ·  Blizzard' : g.wType === 'sand' ? '  ·  Sandstorm' : g.wx > 0.7 ? '  ·  Thunderstorm' : '  ·  Rain') : ''}`; c.strokeText(sub, 15, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15, 56);
+  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${g.inCave ? `Cave \u00b7 ${Math.max(0, Math.round(-g.y))} ft deep` : BIOME_NAME[g.curB]}  ·  ${g.mode === 'rocket' ? `${Math.round(g.y).toLocaleString('en-US')} ft up` : `${Math.round(g.speed * 0.682)} mph`}${g.wx > 0.3 ? (g.wType === 'snow' ? '  ·  Blizzard' : g.wType === 'sand' ? '  ·  Sandstorm' : g.wx > 0.7 ? '  ·  Thunderstorm' : '  ·  Rain') : ''}`; c.strokeText(sub, 15, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15, 56);
   if (ft < 5280) { c.fillStyle = soft; c.fillRect(14, 64, 110, 6); c.fillStyle = '#ffd45c'; c.fillRect(14, 64, 110 * clamp(ft / 5280, 0, 1), 6); c.font = '700 10px "Avenir Next", system-ui, sans-serif'; c.fillStyle = '#fffaf0'; c.fillText('to the first mile', 14, 82); }
   // The way home.
-  if (!g.inCave) {
-  const hx = -g.x, hz = -g.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz) - cam.yaw, cx = W - 38, cy = 48;
+  if (!g.inCave && !g.inSpace) {
+  const hx = g.homeP.x - g.x, hz = g.homeP.z - g.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz) - cam.yaw, cx = W - 38, cy = 48;
   c.fillStyle = soft; c.beginPath(); c.arc(cx, cy, 25, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5; c.stroke();
   poly(c, '#ffd45c', [[cx + Math.sin(a) * 19, cy - Math.cos(a) * 19], [cx + Math.sin(a + 2.5) * 11, cy - Math.cos(a + 2.5) * 11], [cx + Math.sin(a + Math.PI) * 4, cy - Math.cos(a + Math.PI) * 4], [cx + Math.sin(a - 2.5) * 11, cy - Math.cos(a - 2.5) * 11]]);
-  words(c, `home ${fmt(hd)}`, cx, cy + 40, 10, '#fffaf0', 'rgba(20,24,40,.7)'); words(c, 'tap: map', cx, cy + 52, 9, '#ffe9a0', 'rgba(20,24,40,.7)');
+  words(c, `${g.planet ? 'rocket' : 'home'} ${fmt(hd)}`, cx, cy + 40, 10, '#fffaf0', 'rgba(20,24,40,.7)'); words(c, 'tap: map', cx, cy + 52, 9, '#ffe9a0', 'rgba(20,24,40,.7)');
   } else words(c, 'Walk back to the light to leave', 180, 118, 12, '#fff1c0', 'rgba(0,0,0,.8)');
   // End trip: hold to finish.
   c.fillStyle = soft; c.fillRect(END.x, END.y, END.w, END.h); c.fillStyle = '#e0604c'; c.fillRect(END.x, END.y, END.w * g.ending, END.h); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5; c.strokeRect(END.x, END.y, END.w, END.h); words(c, g.ending > 0 ? 'KEEP HOLDING' : 'HOLD: END TRIP', END.x + END.w / 2, END.y + 17, 10, '#fffaf0');
+  if (!g.inSpace) {
   // The round button.
   const near = g.near(), foot = g.mode === 'foot', can = foot || (!air(g.mode) || g.onGround);
-  const label = g.skydive ? (g.chuteOpen ? (g.y - Math.max(g.w.height(g.x, g.z), 0) > 300 ? 'FREEFALL' : 'GLIDE') : 'CHUTE') : foot ? (near ? 'GET ON' : 'JUMP') : can ? 'GET OFF' : g.y - Math.max(g.w.height(g.x, g.z), 0) > 60 ? 'BAIL' : 'LAND';
+  const label = g.mode === 'rocket' && g.rk && g.rk.state !== 'count' ? 'HOLD ON' : g.skydive ? (g.chuteOpen ? (g.y - Math.max(g.w.height(g.x, g.z), 0) > 300 ? 'FREEFALL' : 'GLIDE') : 'CHUTE') : foot ? (near ? 'GET ON' : 'JUMP') : can ? 'GET OFF' : g.y - Math.max(g.w.height(g.x, g.z), 0) > 60 ? 'BAIL' : 'LAND';
   c.fillStyle = g.actId !== null ? 'rgba(255,212,92,.95)' : near ? 'rgba(255,212,92,.85)' : 'rgba(29,36,51,.6)'; c.beginPath(); c.arc(ACT.x, ACT.y, ACT.r, 0, 7); c.fill(); c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,250,240,.9)'; c.stroke();
   words(c, label, ACT.x, ACT.y + 5, 14, g.actId !== null || near ? '#2a1a14' : '#fffaf0');
   // The pedals: GAS and BRAKE in a vehicle, SPRINT on foot (with a ring that empties as Miles tires).
@@ -652,6 +760,7 @@ function hud(c, g) {
   if (foot) { let best = null, bd = 160; for (const v of g.veh) { const d = Math.hypot(v.x - g.x, v.z - g.z); if (d < bd) { bd = d; best = v; } } if (best) { const p = project(best.x, best.y + 11 + Math.sin(t * 4) * 1, best.z); if (p) { const k = clamp(1 - bd / 170, 0.3, 1); c.globalAlpha = k; poly(c, '#ffd45c', [[p[0] - 8, p[1] - 12], [p[0] + 8, p[1] - 12], [p[0], p[1]]]); words(c, VEH[best.type].name + (bd < 30 ? ': tap GET ON' : ''), p[0], p[1] - 18, 12, '#fffaf0', 'rgba(20,24,40,.75)'); c.globalAlpha = 1; } } }
   // The stick.
   if (g.stick) { const s = g.stick, k = Math.hypot(s.x - s.x0, s.y - s.y0), m = k > STICK ? STICK / k : 1; c.globalAlpha = 0.4; c.fillStyle = '#ffffff'; c.beginPath(); c.arc(s.x0, s.y0, STICK, 0, 7); c.fill(); c.globalAlpha = 0.9; c.fillStyle = '#1f5f9e'; c.beginPath(); c.arc(s.x0 + (s.x - s.x0) * m, s.y0 + (s.y - s.y0) * m, 19, 0, 7); c.fill(); c.globalAlpha = 1; }
+  }
   // Messages: plain text on a soft dark card, wrapped to fit the screen.
   if (g.banner && t - g.bannerAt < 2.6) { const u = t - g.bannerAt; c.globalAlpha = clamp(Math.min(u * 4, (2.6 - u) * 2.5), 0, 1); notice(c, g.banner.text, 126 - Math.min(1, u * 3) * 6, 17, g.banner.color); c.globalAlpha = 1; }
   else if (t - g.hintAt < 1.8) { c.globalAlpha = clamp((1.8 - (t - g.hintAt)) * 2, 0, 1); notice(c, g.hint, 152, 15, '#ffd45c'); c.globalAlpha = 1; }

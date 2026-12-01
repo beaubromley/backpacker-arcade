@@ -15,7 +15,7 @@ const sstep = t => t * t * (3 - 2 * t);
 const vn = (x, z, s) => { const i = Math.floor(x), j = Math.floor(z), u = sstep(x - i), v = sstep(z - j), a = ih(i, j, s), b = ih(i + 1, j, s), c = ih(i, j + 1, s), d = ih(i + 1, j + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
 const fbm = (x, z, s, o = 3) => { let sum = 0, amp = 0.5, f = 1, n = 0; for (let k = 0; k < o; k++) { sum += amp * vn(x * f, z * f, s + k * 31); n += amp; amp *= 0.5; f *= 2.07; } return sum / n; };
 
-export const BIOME_NAME = { ocean: 'Ocean', lake: 'Lake', beach: 'Beach', meadow: 'Meadow', plains: 'Plains', forest: 'Forest', jungle: 'Jungle', savanna: 'Savanna', desert: 'Desert', tundra: 'Tundra', mountains: 'Mountains' };
+export const BIOME_NAME = { moon: 'The Moon', mars: 'Mars', station: 'Space Station', ocean: 'Ocean', lake: 'Lake', beach: 'Beach', meadow: 'Meadow', plains: 'Plains', forest: 'Forest', jungle: 'Jungle', savanna: 'Savanna', desert: 'Desert', tundra: 'Tundra', mountains: 'Mountains' };
 
 // Ground colours by temperature (rows: cold, mild, hot) and moisture (columns: dry, middling, wet).
 const GCOL = [
@@ -44,26 +44,54 @@ const LM = 640;
 
 // The parking lot at home: one bay for every vehicle in the game. Ground vehicles in two rows south of the cabin, boats at the dock,
 // aircraft beside the runway. Each bay is labelled with a ? until Miles has driven that vehicle.
-export const BAY_ORDER = ['skate', 'scooter', 'bike', 'moto', 'sedan', 'sports', 'van', 'pickup', 'jeep', 'monster', 'tractor', 'bus', 'snow', 'boat', 'jetski', 'biplane', 'plane', 'airliner'];
+export const LAUNCH = { x: -60, z: -330 };
+export const BAY_ORDER = ['skate', 'scooter', 'bike', 'moto', 'sedan', 'sports', 'van', 'pickup', 'jeep', 'monster', 'tractor', 'bus', 'snow', 'boat', 'jetski', 'biplane', 'plane', 'airliner', 'rocket', 'lunar', 'curiosity', 'perseverance'];
 export const BAYS = BAY_ORDER.map((type, k) => {
   if (k < 7) return { type, kind: 'ground', x: -72 + 24 * k, z: 92, yaw: 0 };
   if (k < 13) return { type, kind: 'ground', x: -60 + 24 * (k - 7), z: 126, yaw: 0 };
+  if (type === 'rocket') return { type, kind: 'rocket', x: LAUNCH.x, z: LAUNCH.z, yaw: 0 };
+  if (k >= 19) return { type, kind: 'ground', x: -48 + 24 * (k - 19), z: 160, yaw: 0 };
   if (type === 'boat') return { type, kind: 'water', x: -170, z: 112, yaw: -Math.PI / 2 };
   if (type === 'jetski') return { type, kind: 'water', x: -170, z: 148, yaw: -Math.PI / 2 };
   return { type, kind: 'air', x: type === 'biplane' ? 190 : type === 'plane' ? 232 : 210, z: type === 'airliner' ? -250 : -30, yaw: 0 };
 });
 
+// ---- Other worlds: the Moon, Mars and a space station. Flat landing spot at the middle, craters and hills around it.
+const craterSum = (x, z, S, cell, rmin, rmax, depth, chance) => {
+  const ci = Math.floor(x / cell), cj = Math.floor(z / cell); let h = 0;
+  for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+    const I = ci + di, J = cj + dj; if (ih(I, J, S + 5) > chance) continue;
+    const cx = (I + ih(I, J, S + 6)) * cell, cz = (J + ih(I, J, S + 7)) * cell, R = rmin + ih(I, J, S + 8) * (rmax - rmin), d = Math.hypot(x - cx, z - cz) / R;
+    if (d < 1.4) h += (d < 1 ? -depth * (1 - d * d) : 0) + depth * 0.3 * Math.exp(-(((d - 1.05) * 4) ** 2));
+  }
+  return h;
+};
+function planetHeight(PL, x, z, S) {
+  if (PL === 'station') return 6;
+  let h = PL === 'moon' ? 34 + (fbm(x / 1100, z / 1100, S + 11, 3) - 0.5) * 46 + (fbm(x / 260, z / 260, S + 12, 2) - 0.5) * 8 + craterSum(x, z, S, 340, 40, 130, 26, 0.55)
+    : 46 + (fbm(x / 1500, z / 1500, S + 21, 3) - 0.5) * 120 + (fbm(x / 300, z / 300, S + 22, 2) - 0.5) * 14 + craterSum(x, z, S, 520, 60, 190, 34, 0.35);
+  h = Math.max(3, h); const q = 1 - sm(60, 140, Math.hypot(x, z)); return h * (1 - q) + 40 * q;
+}
+function planetColor(PL, x, z, h, slope, S) {
+  const n = ih(Math.floor(x / 30), Math.floor(z / 30), S + 3), k = 0.86 + n * 0.26;
+  if (PL === 'station') { if (Math.hypot(x, z) > 342) return [6, 8, 14]; return (Math.floor(x / 20) + Math.floor(z / 20)) & 1 ? [112, 120, 134] : [132, 140, 154]; }
+  const dark = 1 - Math.min(0.35, slope * 0.4);
+  return PL === 'moon' ? [150 * k * dark, 148 * k * dark, 143 * k * dark] : [184 * k * dark, 102 * k * dark, 64 * k * dark];
+}
+
 export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
-  const S = seed * 131 + 17;
+  const S = seed * 131 + 17, PL = opts.planet ?? null;
   const home = { x: 0, z: 0 }, POND = { x: -250, z: 130, r: 95 }, RUN = { x: 210, z0: -520, z1: 520, w: 40 };
   const homeB = (x, z) => sm(480, 1250, Math.hypot(x - home.x, z - home.z));
   const clim = (x, z) => {
+    if (PL) return [0.5, 0.5];
     let t = fbm(x / 8200 + 3.1, z / 8200 - 1.7, S + 2, 2), w = fbm(x / 6600 - 5.3, z / 6600 + 2.2, S + 3, 2);
     t = clamp((t - 0.5) * 2.7 + 0.5, 0, 1); w = clamp((w - 0.5) * 2.7 + 0.5, 0, 1);
     const hb = homeB(x, z); return [start.t + (t - start.t) * hb, start.w + (w - start.w) * hb];
   };
   const lmCache = new Map();
   const height0 = (x, z) => {
+    if (PL) return planetHeight(PL, x, z, S);
     const hb = homeB(x, z);
     const ec = fbm(x / 7000, z / 7000, S + 1, 3);
     let h = (ec - 0.41) * 560;
@@ -76,13 +104,14 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     const flat = 4 + hills * 14; h = flat + (h - flat) * hb;
     const pd = Math.hypot(x - POND.x, z - POND.z) / POND.r; if (pd < 1.25) h += (-14 - h) * (1 - sm(0.7, 1.25, pd));
     { const q = (1 - sm(104, 128, Math.abs(x))) * (1 - sm(52, 70, Math.abs(z - 112))); h += (4.5 - h) * q; }
+    { const q = 1 - sm(40, 74, Math.hypot(x - LAUNCH.x, z - LAUNCH.z)); h += (5 - h) * q; } // the launch pad
     if (opts.runway) { const q = (1 - sm(RUN.w, RUN.w + 70, Math.abs(x - RUN.x))) * (1 - sm(RUN.z1, RUN.z1 + 80, Math.abs(z))); h += (6 - h) * q; }
     return h;
   };
   // The land as drawn (with the canyon, the mounds and the flattened ground at the wonders), and the land as walked on, which also has
   // the climbable pyramids in it. Keeping them apart lets the pyramids be drawn as proper solids that Miles walks up the sides of.
   const slope0 = (x, z) => { const e = 6; return Math.hypot(height0(x + e, z) - height0(x - e, z), height0(x, z + e) - height0(x, z - e)) / (2 * e); };
-  const WON = getWonders(S, height0, slope0);
+  const WON = PL ? [] : getWonders(S, height0, slope0);
   const heightR = (x, z) => { let h = height0(x, z); for (const wd of WON) { if (!wd.shape) continue; const dx = x - wd.x, dz = z - wd.z; if (dx * dx + dz * dz < wd.R2) h = wd.shape(x, z, h, dx, dz); } return h; };
   const PH = 95, PT = 88;
   const climbAt = (x, z) => {
@@ -94,6 +123,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   const height = (x, z) => { const h = heightR(x, z), c = climbAt(x, z); return c > h ? c : h; };
   const slopeAt = (x, z) => { const e = 6; return Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e); };
   const biomeAt = (x, z, h = height(x, z)) => {
+    if (PL) return PL;
     if (h < -0.5) return h < -26 ? 'ocean' : 'lake';
     const [t, w] = clim(x, z);
     if (h > 330) return 'mountains';
@@ -105,6 +135,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     return w > 0.38 ? 'meadow' : 'plains';
   };
   const groundColor = (x, z, h, slope) => {
+    if (PL) return planetColor(PL, x, z, h, slope, S);
     for (const wd of WON) { if (!wd.tint) continue; const dx = x - wd.x, dz = z - wd.z; if (dx * dx + dz * dz < wd.R2) { const c = wd.tint(x, z, h, slope); if (c) return hex(c); } }
     const [t, w] = clim(x, z), tt = clamp(sm(0.22, 0.42, t) + sm(0.56, 0.74, t), 0, 1.999), ti = Math.floor(tt), tf = tt - ti, ww = clamp(sm(0.12, 0.36, w) + sm(0.46, 0.7, w), 0, 1.999), wi = Math.floor(ww), wf = ww - wi;
     const row = (r) => mixc(GCOL[r][wi], GCOL[r][wi + 1], wf);
@@ -120,6 +151,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
 
   // ---- Landmarks: a few special places, at most one in every 640 foot square.
   const landmarkIn = (I, J) => {
+    if (PL) return null;
     const key = I * 7919 + J; if (lmCache.has(key)) return lmCache.get(key);
     let out = null;
     const r = k => ih(I, J, S + 900 + k * 17);
@@ -138,6 +170,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   // ---- Caves: a rocky mouth in a hillside, sometimes one in a 1,100 foot square. Walk in to explore inside (see miles-cave.js).
   const CV = 1100, caveMemo = new Map();
   const caveIn = (I, J) => {
+    if (PL) return null;
     const key = `c${I}_${J}`; if (caveMemo.has(key)) return caveMemo.get(key);
     const r = k => ih(I, J, S + 700 + k * 11); let out = null;
     if (r(0) < 0.5) for (let k = 0; k < 12 && !out; k++) {
@@ -153,12 +186,42 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   };
   const caveNear = (x, z, r) => { const I0 = Math.floor((x - r) / CV), I1 = Math.floor((x + r) / CV), J0 = Math.floor((z - r) / CV), J1 = Math.floor((z + r) / CV); for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const c = caveIn(I, J); if (c && Math.hypot(c.mx - x, c.mz - z) < r) return c; } return null; };
 
+  // The launch pad: a round concrete pad with a gantry tower beside it.
+  const padCells = new Map(), planetObjs = new Map();
+  const addTo = (map, o) => { const k = Math.floor(o.x / CELL) * 100003 + Math.floor(o.z / CELL); (map.get(k) ?? map.set(k, []).get(k)).push(o); };
+  if (!PL) {
+    const gy = 5, px = LAUNCH.x, pz = LAUNCH.z;
+    addTo(padCells, { t: 'prebuilt', x: px, z: pz, y: gy, s: 1, v: 0, cr: 0, ch: 0, H: 40, sol: [cyl(px, gy - 0.6, pz, 38, 38, 1.2, 16, '#6e7480'), cyl(px, gy + 0.2, pz, 30, 30, 0.6, 16, '#8a909c')] });
+    addTo(padCells, { t: 'prebuilt', x: px + 34, z: pz, y: gy, s: 1, v: 0, cr: 0, ch: 0, H: 70, sol: [box(px + 34, gy - 1, pz, 5, 62, 5, '#c43d2b'), box(px + 22, gy + 44, pz, 24, 2.6, 2.6, '#c43d2b'), box(px + 34, gy + 60, pz, 9, 3, 9, '#9aa3b2')] });
+  }
+  if (PL === 'moon' || PL === 'mars') {
+    const fx = 14, fz = 8, g = height(fx, fz);
+    addTo(planetObjs, { t: 'prebuilt', x: fx, z: fz, y: g, s: 1, v: 0, cr: 0, ch: 0, H: 20, sol: [box(fx, g - 1, fz, 0.6, 15, 0.6, '#cfd4dc'), box(fx + 2.4, g + 9.5, fz, 4.4, 1.6, 0.3, '#d0432b'), box(fx + 2.4, g + 11.1, fz, 4.4, 1.6, 0.3, '#f4f4f4'), box(fx + 2.4, g + 12.7, fz, 4.4, 1.6, 0.3, '#2f5fb0')] });
+  }
+  if (PL === 'station') {
+    const y = 6, add = (x, z, sol, H = 30, cr = 0) => addTo(planetObjs, { t: 'prebuilt', x, z, y, s: 1, v: 0, cr, ch: cr ? 30 : 0, H, sol });
+    add(0, 0, [cyl(0, y - 1, 0, 46, 46, 28, 18, '#cfd5de'), cyl(0, y + 27, 0, 46, 22, 9, 18, '#e8ecf2'), cyl(0, y + 36, 0, 3, 1, 22, 8, '#9aa3b2'), cyl(0, y + 4, 0, 47, 47, 4, 18, '#3a6fb0')], 60, 44);
+    for (const [dx, dz, c1] of [[150, 0, '#e8ecf2'], [-150, 0, '#e8ecf2'], [0, -150, '#dfe6f0']]) {
+      add(dx, dz, [box(dx, y - 1, dz, 56, 30, 56, c1), box(dx, y + 8, dz, 57, 5, 57, '#3a6fb0'), cyl(dx, y + 29, dz, 14, 8, 10, 10, '#cfd5de')], 40, 30);
+      const mx = dx / 2, mz = dz / 2; add(mx, mz, [box(mx, y - 1, mz, dx ? 106 : 20, 14, dx ? 20 : 106, '#b8c0cc')], 20, 0);
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const px = sx * 250, pz = sz * 105; add(px, pz, [box(px, y + 4, pz, 2, 50, 96, '#1d3a82'), box(px, y + 4, pz, 2.6, 52, 2.4, '#9aa3b2'), box(px - sx * 14, y - 1, pz, 3, 16, 3, '#9aa3b2')], 50, 0); }
+    add(0, 220, [cyl(0, y - 0.4, 220, 38, 38, 1, 18, '#3a4252'), cyl(0, y + 0.5, 220, 35, 35, 0.4, 18, '#f2c230'), cyl(0, y + 0.9, 220, 31, 31, 0.4, 18, '#3a4252')], 8, 0);
+    for (let k = 0; k < 240; k++) { const a = k * Math.PI * 2 / 240, px = Math.cos(a) * 346, pz = Math.sin(a) * 346; add(px, pz, [cyl(px, y - 1, pz, 1.8, 1.8, 16, 6, k % 8 === 0 ? '#f2c230' : '#9aa3b2')], 16, 5.5); }
+  }
+  const planetGen = (i, j) => {
+    const out = [...(planetObjs.get(i * 100003 + j) ?? [])]; if (PL === 'station') return out;
+    const x0 = i * CELL, z0 = j * CELL, r = k => ih(i, j, S + 500 + k * 7);
+    if (r(1) < 0.22) for (let k = 0; k < (r(2) < 0.3 ? 2 : 1); k++) { const x = x0 + r(3 + k) * CELL, z = z0 + r(6 + k) * CELL; if (Math.hypot(x, z) < 70) continue; const s2 = (0.6 + r(9 + k) * 1.8) * 1.1; out.push({ t: 'rock', x, z, y: height(x, z), s: s2, v: r(12 + k), snow: false, red: PL === 'mars', cr: 3 * s2, ch: 5 * s2, H: 5 * s2 }); }
+    return out;
+  };
   const wonCells = new Map(); for (const wd of WON) for (const o of wd.objs) { const k = Math.floor(o.x / CELL) * 100003 + Math.floor(o.z / CELL); (wonCells.get(k) ?? wonCells.set(k, []).get(k)).push(o); }
   const summitNear = (x, z, y) => { for (const wd of WON) for (const p of wd.summits) if (Math.hypot(x - p.x, z - p.z) < 26 && y > p.y - 12) return { key: `${wd.id}:${p.name}`, name: p.name }; const lm = lmCache.get(Math.floor(x / LM) * 7919 + Math.floor(z / LM)); if (lm && lm.type === 'pyramid' && Math.hypot(x - lm.x, z - lm.z) < 26 && y > lm.y + PT - 12) return { key: `p${lm.key}`, name: 'a pyramid' }; return null; };
   // ---- Scenery.
   const cells = new Map();
-  const homeSpot = (x, z) => Math.hypot(x - home.x, z - home.z) < 70 || WON.some(wd => wd.flat && Math.hypot(x - wd.x, z - wd.z) < wd.flat + 30) || (Math.abs(x) < 118 && z > 60 && z < 168) || (opts.runway && Math.abs(x - RUN.x) < RUN.w + 25 && Math.abs(z) < RUN.z1 + 40) || Math.hypot(x - POND.x, z - POND.z) < POND.r + 25 || (opts.hangar && Math.hypot(x - (RUN.x - 70), z + 470) < 50);
+  const homeSpot = (x, z) => Math.hypot(x - home.x, z - home.z) < 70 || Math.hypot(x - LAUNCH.x, z - LAUNCH.z) < 100 || WON.some(wd => wd.flat && Math.hypot(x - wd.x, z - wd.z) < wd.flat + 30) || (Math.abs(x) < 118 && z > 60 && z < 168) || (opts.runway && Math.abs(x - RUN.x) < RUN.w + 25 && Math.abs(z) < RUN.z1 + 40) || Math.hypot(x - POND.x, z - POND.z) < POND.r + 25 || (opts.hangar && Math.hypot(x - (RUN.x - 70), z + 470) < 50);
   function gen(i, j) {
+    if (PL) return planetGen(i, j);
     const out = [], x0 = i * CELL, z0 = j * CELL, cx = x0 + CELL / 2, cz = z0 + CELL / 2;
     const r = k => ih(i, j, S + 100 + k * 7);
     // The cabin at home.
@@ -175,7 +238,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     }
     if (opts.runway && Math.floor(RUN.x / CELL) === i && (j === Math.floor(-505 / CELL) || j === Math.floor(505 / CELL))) for (let k = -3; k <= 3; k++) out.push({ t: 'decal', x: RUN.x + k * 5, z: j === Math.floor(-505 / CELL) ? -503 : 503, y: 6.3, pts: [[-1, -7], [1, -7], [1, 7], [-1, 7]], col: '#f4f1e6', cr: 0, ch: 0, H: 0 });
     for (const b of BAYS) {
-      if (Math.floor(b.x / CELL) !== i || Math.floor(b.z / CELL) !== j || b.kind === 'water') continue;
+      if (Math.floor(b.x / CELL) !== i || Math.floor(b.z / CELL) !== j || b.kind === 'water' || b.kind === 'rocket') continue;
       const y = height(b.x, b.z) + 0.3, d = (pts, col) => out.push({ t: 'decal', x: b.x, z: b.z, y, pts, col, cr: 0, fr: 15, ch: 0, H: 0 }), air = b.kind === 'air', hw = air ? 14 : 10.5, hl = air ? 16 : 13;
       if (!air) d([[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]], '#5d636d');
       const line = [['#f4f1e6', [[-hw, -hl], [-hw + 0.7, -hl], [-hw + 0.7, hl], [-hw, hl]]], ['#f4f1e6', [[hw - 0.7, -hl], [hw, -hl], [hw, hl], [hw - 0.7, hl]]], ['#f4f1e6', [[-hw, -hl], [hw, -hl], [hw, -hl + 0.7], [-hw, -hl + 0.7]]]];
@@ -184,6 +247,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
     if (opts.dock && Math.floor((POND.x + POND.r - 8) / CELL) === i && Math.floor(POND.z / CELL) === j) out.push({ t: 'dock', x: POND.x + POND.r - 6, z: POND.z, y: 0.6, s: 1, v: 0, cr: 0, ch: 0, H: 2 });
     { const cv = caveIn(Math.floor(cx / CV), Math.floor(cz / CV)); if (cv && Math.floor(cv.x / CELL) === i && Math.floor(cv.z / CELL) === j) out.push({ t: 'cave', x: cv.x, z: cv.z, y: cv.y, s: 1, v: 0, yaw: cv.yaw, cr: 0, ch: 0, H: 40 }); }
     { const wl = wonCells.get(i * 100003 + j); if (wl) out.push(...wl); }
+    { const pl = padCells.get(i * 100003 + j); if (pl) out.push(...pl); }
     const lm = landmarkIn(Math.floor(cx / LM), Math.floor(cz / LM));
     if (lm && Math.floor(lm.x / CELL) === i && Math.floor(lm.z / CELL) === j) out.push({ t: lm.type, x: lm.x, z: lm.z, y: lm.y, s: 1, v: ih(i, j, S + 5), yaw: lm.yaw, cr: lm.type === 'pyramid' ? 0 : lm.type === 'lighthouse' ? 8 : 18, ch: lm.type === 'tent' ? 6 : 20, H: lm.type === 'pyramid' ? 90 : 40, lm: lm.type });
     const hc = height(cx, cz); if (hc < 1 || homeSpot(cx, cz)) return out;
@@ -240,6 +304,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   const choose = (table, roll) => { let tot = 0; for (const k in table) tot += table[k]; let acc = 0; for (const k in table) { acc += table[k] / tot; if (roll < acc) return k; } return null; };
   const flat = (x, z, r, tol) => { const hs = [height(x, z), height(x + r, z), height(x - r, z), height(x, z + r), height(x, z - r), height(x + r * 0.7, z + r * 0.7), height(x - r * 0.7, z - r * 0.7)]; return Math.max(...hs) - Math.min(...hs) < tol; };
   const spawnsIn = (I, J) => {
+    if (PL) return [];
     const r = k => ih(I, J, S + 400 + k * 13), x = I * VC + 80 + r(1) * (VC - 160), z = J * VC + 80 + r(2) * (VC - 160), out = [];
     if (Math.hypot(x, z) < 420 || r(0) > 0.85) return out;
     const h = height(x, z), id = `v${I}_${J}`, color = COLS[Math.floor(r(9) * COLS.length)];
@@ -263,7 +328,7 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   };
 
   // A common ride for a spot on foot: used when Miles has been walking a while with nothing to ride nearby.
-  const helpType = (x, z, roll) => { const h = height(x, z); if (h < 3 || slopeAt(x, z) > 0.32) return null; const t = SPAWN[biomeAt(x, z, h)]; if (!t) return null; const easy = {}; for (const k in t) if (!['plane', 'biplane', 'airliner', 'bus', 'monster'].includes(k)) easy[k] = t[k]; return choose(easy, roll); };
+  const helpType = (x, z, roll) => { if (PL) return null; const h = height(x, z); if (h < 3 || slopeAt(x, z) > 0.32) return null; const t = SPAWN[biomeAt(x, z, h)]; if (!t) return null; const easy = {}; for (const k in t) if (!['plane', 'biplane', 'airliner', 'bus', 'monster'].includes(k)) easy[k] = t[k]; return choose(easy, roll); };
   const w = { caveIn, wonders: WON, summitNear, heightR, climbAt, caveNear, helpType, seed, S, home, POND, RUN, height, slopeAt, biomeAt, clim, groundColor, cell, solidsNear, landmarkIn, landmarksNear, nearLandmark, spawnsIn, opts, frame: 0 };
   w.groundAt = (x, z) => Math.max(0, height(x, z));
   w.storm = 0;
@@ -414,6 +479,8 @@ const STEPS = [24, 48, 96, 192, 384], NH = 12, LEVELS = STEPS.length;
 const order = (c, lo, hi) => { const a = []; for (let i = lo; i < c; i++) a.push(i); for (let i = hi; i > c; i--) a.push(i); a.push(c); return a; };
 const WATER_SHALLOW = hex('#5fd0d8'), WATER_MID = hex('#2f8fd0'), WATER_DEEP = hex('#173f7a'), ICE = hex('#d3ebf5');
 const vcache = new Map(), ccache = new Map();
+// The drawn-terrain caches belong to one world: clear them when travelling to another (the Moon, Mars or home).
+export const resetTerrainCache = () => { vcache.clear(); ccache.clear(); };
 const vkey = (k, i, j) => k * 4e9 + (i + 50000) * 100000 + (j + 50000);
 const lightOf = (p, q, r) => {
   const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];

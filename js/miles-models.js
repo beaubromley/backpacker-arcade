@@ -84,7 +84,17 @@ export const chain = (parts, ops, k, dy) => {
 const H = 3.6, KN = 2.05, hy = H + 3.0;
 // Everything that does not change from pose to pose is built once. Short blond hair, a short-sleeve hoodie, jean shorts, red high-tops.
 const TPL = {};
-function template(smirk) {
+// A space suit: the same Miles, recoloured white, with a round helmet, a gold visor and a life-support backpack.
+let SUIT = false; export const setSuit = on => { SUIT = !!on; };
+const SUITMAP = { '#2a6f86': '#eceff4', '#1f5568': '#cfd5de', '#3f8aa3': '#f6f8fb', '#4f7fb0': '#dde2ea', '#3f6a98': '#c9d0da', '#a9c4e0': '#aab2bf', '#c9d9ec': '#c9d0da', '#e8b088': '#eceff4', '#c98d62': '#eceff4', '#eef0f2': '#aab2bf', '#d0262c': '#8a909c', '#a81c22': '#7a808c' };
+function suited(T) {
+  const rc = ps => ps.map(p => ({ ...p, color: SUITMAP[p.color] ?? p.color }));
+  const hy2 = 6.6, helmet = [SP(0, hy2 + 0.12, 0.05, 1.32, 1.34, 1.3, '#eef1f6', 12, 6), SP(0, hy2 + 0.05, 0.78, 0.98, 0.8, 0.7, '#d9b24c', 10, 5), SP(0.34, hy2 + 0.3, 1.34, 0.2, 0.12, 0.06, '#fff3c4', 5, 3), CF(0, hy2 - 0.9, 0, 1.2, 1.2, 1.2, 1.2, 0.5, 12, '#cfd5de')];
+  const pack = [SP(0, 4.7, -1.12, 0.98, 1.25, 0.55, '#e4e8ee', 8, 4), CF(-0.5, 3.0, -1.15, 0.26, 0.26, 0.26, 0.26, 1.3, 8, '#9aa3b2'), CF(0.5, 3.0, -1.15, 0.26, 0.26, 0.26, 0.26, 1.3, 8, '#9aa3b2'), SP(0, 4.5, 0.86, 0.5, 0.3, 0.12, '#7a8494', 6, 3)];
+  return { tors: [...rc(T.tors), ...pack], head: [...rc(T.head), ...helmet], arms: T.arms.map(a => ({ shoulder: rc(a.shoulder), upper: rc(a.upper), lower: rc(a.lower) })), legs: T.legs.map(l => ({ thigh: rc(l.thigh), shin: rc(l.shin) })) };
+}
+function template(smirk, suit = false) {
+  if (suit) return (TPL[smirk + 's'] ??= suited(template(smirk)));
   if (TPL[smirk]) return TPL[smirk];
   const tors = [
     CF(0, H - 0.45, 0, 1.0, 0.64, 1.02, 0.66, 0.62, 10, JEAN),
@@ -137,7 +147,7 @@ export function boyParts(a = {}) {
   const t = a.t ?? 0, sp = a.sp ?? 0, spr = a.sprint ?? 0, ph = a.ph ?? 0, sit = a.sit, ps = [];
   const bl = !!a.belly, sk = !!a.skate, pu = a.push ?? 0, still = sp < 0.08 && !sit && !a.air && !a.swim && !a.crouch && !sk && !bl;
   const bob = still ? Math.sin(t * 2.2) * 0.04 : sit ? 0 : Math.abs(Math.sin(ph)) * (0.1 + 0.28 * sp) - 0.08 * sp, lean = a.lean ?? (a.crouch ? 0.32 : sit ? 0.1 : (still ? 0 : 0.05 + sp * 0.2 + spr * 0.24)), twist = sk ? -0.5 : still ? 0 : Math.sin(ph) * 0.15 * Math.min(1, sp);
-  const smirk = !!(a.air || spr > 0.4), T = template(smirk), lookY = sk ? -0.55 : still ? Math.sin(t * 0.7) * 0.5 : 0;
+  const smirk = !!(a.air || spr > 0.4), T = template(smirk, a.suit ?? SUIT), lookY = sk ? -0.55 : still ? Math.sin(t * 0.7) * 0.5 : 0;
   const k = 0.78, dy = (sit ? 2.6 - H * k : 0) + bob * k - (a.crouch ? 0.45 * k : 0) - (sk ? (0.95 + 0.14 * pu) * k : 0);
   const body = [['x', H, 0, lean], ['y', 0, 0, twist]];
   ps.push(...chain(T.tors, body, k, dy), ...chain(T.head, [['x', hy, 0, -lean * 0.8 + (a.air ? -0.25 : 0) + (bl ? -1.0 : 0)], ['y', 0, 0, lookY], ...body], k, dy));
@@ -182,6 +192,7 @@ const wheel = (axis, x, y, z, r, len, spin, steer = 0, tire = TIRE) => {
 
 // a: { spin, steer, ph, rider, color, t }
 export function vehicleParts(type, a = {}) {
+  if (SPACE_TYPES.has(type)) return spaceParts(type, a);
   const col = a.color ?? '#d0432b', steer = a.steer ?? 0, spin = a.spin ?? 0, rider = a.rider;
   const ps = [];
   if (type === 'bike') {
@@ -313,3 +324,36 @@ export function chuteParts(k = 1, t = 0) {
 
 // Falling on his belly, arms and legs spread: the same Miles, centred on his middle so the game can lay him flat (pitch -90 degrees).
 export function skydiverParts(t = 0) { return boyParts({ belly: true, lean: 0, t }).map(p => mapP(p, ([x, y, z]) => [x, y - 4.4, z])); }
+
+// ---- Rocket ship and the rovers. The rocket stands on its tail (y is up); the rovers face +z like the other vehicles.
+const SPACE_TYPES = new Set(['rocket', 'lunar', 'curiosity', 'perseverance']);
+function spaceParts(type, a) {
+  const spin = a.spin ?? 0, steer = a.steer ?? 0, ps = [];
+  if (type === 'rocket') {
+    const W = '#f2f3f6', R = '#d0432b', DK = '#3a3f4a';
+    ps.push(CF(0, 5, 0, 4.2, 4.2, 4, 4, 22, 14, W), CF(0, 5, 0, 4.26, 4.26, 4.26, 4.26, 3, 14, R), CF(0, 17, 0, 4.1, 4.1, 4.1, 4.1, 2, 14, R), CF(0, 27, 0, 4, 4, 0.3, 0.3, 10, 14, R), CF(0, 1.4, 0, 2.2, 2.2, 3.1, 3.1, 3.8, 10, DK));
+    ps.push(SP(0, 21, 3.5, 1.7, 1.7, 0.7, '#2f5f8f', 8, 4), SP(0.5, 21.6, 4.1, 0.5, 0.4, 0.15, '#cfe7ff', 5, 3));
+    for (let k = 0; k < 3; k++) ps.push(rotY(B(5.4, 3, 0, 4.6, 10, 0.7, R), 0, 0, k * Math.PI * 2 / 3), rotY(B(4.6, 3, 0, 3.4, 12, 0.5, '#f2f3f6'), 0, 0, k * Math.PI * 2 / 3 + Math.PI / 3));
+    if (a.flame) { const f = a.flame; ps.push(CF(0, 1.6 - 11 * f, 0, 0.3, 0.3, 2.8, 2.8, 11 * f, 10, '#ff9a3a'), CF(0, 1.6 - 6 * f, 0, 0.2, 0.2, 1.7, 1.7, 6 * f, 8, '#fff2a0')); }
+    return ps;
+  }
+  const luna = type === 'lunar', white = type === 'perseverance' ? '#f1efe9' : '#e8e4dc', gold = '#c9a45a', ST = '#aab2bf', WH = luna ? '#8c909a' : '#7d828c';
+  if (luna) {
+    ps.push(B(0, 2.4, 0, 4.4, 0.5, 8.6, '#cfd4dc'), B(-2.3, 2.6, 0, 0.35, 0.5, 8.6, ST), B(2.3, 2.6, 0, 0.35, 0.5, 8.6, ST));
+    for (const sx of [-1, 1]) ps.push(B(sx * 1.05, 2.9, -0.6, 1.5, 0.3, 1.6, '#e8e0c8'), B(sx * 1.05, 3.1, -1.5, 1.5, 2.2, 0.3, '#e8e0c8'), S([sx * 2.2, 2.9, 3.2], [sx * 2.2, 2.9, -3.2], 0.22, ST));
+    ps.push(B(0, 2.9, 2.7, 3.4, 1.4, 2.0, '#f0f0f2'), B(0, 2.9, -3.4, 3, 1.2, 1.6, '#e0e2e8'), S([0, 4.2, 3.2], [0, 8.2, 3.4], 0.2, ST), rotX(SP(0, 8.7, 3.55, 2.0, 2.0, 0.3, '#eceff4', 10, 4), 8.7, 3.55, -0.5), B(1.0, 6.2, 3.3, 0.8, 0.6, 0.6, DARK), S([-1.4, 3.2, -3.6], [-1.4, 8.6, -3.6], 0.1, ST));
+    for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { ps.push(...[C('x', sx * 2.9, 1.5, sz * 2.9, 1.5, 0.9, 12, WH, spin), C('x', sx * 2.9, 1.5, sz * 2.9, 0.95, 1.0, 10, RIM, spin)].map(p => sz > 0 && steer ? rotY(p, sx * 2.9, sz * 2.9, steer * 0.45) : p), B(sx * 2.9, 3.0, sz * 2.9, 1.8, 0.3, 3.3, '#e8e8ee')); }
+    if (a.rider) ps.push(...shift(boyParts({ sit: true, nolegs: true, reach: true, suit: true }), -1.05, 1.5, -0.6));
+    return ps;
+  }
+  // Curiosity and Perseverance: a boxy body on six wheels, a tall mast with a camera head, an arm folded in front and a power unit at the back.
+  ps.push(B(0, 3.7, 0, 4.6, 2.6, 6.6, white), B(0, 6.3, 0, 5.0, 0.4, 7.0, gold), C('z', 0, 5.4, -4.2, 0.95, 2.4, 8, '#7a808c'), B(0, 6.7, -3.4, 1.6, 0.3, 0.9, '#2b2f38'));
+  ps.push(S([1.5, 6.6, 2.0], [1.5, 11.2, 2.0], 0.32, ST), B(1.5, 11.0, 2.0, 1.9, 0.9, 1.0, '#2b2f38'), B(0.9, 11.1, 2.55, 0.5, 0.5, 0.3, '#9fd0ee'), B(2.1, 11.1, 2.55, 0.5, 0.5, 0.3, '#9fd0ee'));
+  ps.push(S([-1.5, 5.4, 3.3], [-1.4, 4.4, 5.3], 0.38, ST), S([-1.4, 4.4, 5.3], [-0.6, 5.2, 6.2], 0.34, ST), SP(-0.5, 5.2, 6.4, 0.7, 0.6, 0.6, '#5a606c', 6, 3), rotX(SP(-1.8, 7.4, -1.4, 1.1, 1.1, 0.25, '#eceff4', 10, 4), 7.4, -1.4, -0.7), S([-1.8, 6.6, -1.4], [-1.8, 7.2, -1.4], 0.2, ST));
+  for (const sx of [-1, 1]) {
+    ps.push(S([sx * 2.5, 4.4, 3.0], [sx * 3.2, 2.2, 3.8], 0.3, ST), S([sx * 2.5, 4.4, 3.0], [sx * 3.2, 2.4, -0.4], 0.3, ST), S([sx * 3.2, 2.4, -0.4], [sx * 3.2, 2.2, -3.8], 0.3, ST));
+    for (const z of [-3.8, 0, 3.8]) ps.push(C('x', sx * 3.35, 1.45, z, 1.45, 1.1, 12, WH, spin), C('x', sx * 3.35, 1.45, z, 0.9, 1.2, 8, '#c9ced6', spin));
+  }
+  if (a.rider) ps.push(...shift(boyParts({ sit: true, nolegs: true, reach: true, suit: true }), -0.2, 6.2, -0.9));
+  return ps;
+}
