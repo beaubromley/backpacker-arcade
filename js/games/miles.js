@@ -505,6 +505,7 @@ export default {
         this.camD += (dd - this.camD) * Math.min(1, 3 * dt);
         let D = this.camD, cx = this.x - Math.sin(this.camYaw) * D, cz = this.z - Math.cos(this.camYaw) * D;
         let cy = this.y + hh;
+        if (m === 'foot' && !this.skydive && !this.grounded && !this.swim) { const gy0 = w.height(this.x, this.z), up = this.y - gy0; if (up > 0 && up < 40) cy = gy0 + up * 0.3 + hh; } // the camera stays low on a jump so the shadow stays on the ground below you
         // If the camera would end up inside a tree or a building, pull it in closer to Miles.
         for (let n = 0; n < 6; n++) {
           let hit = false;

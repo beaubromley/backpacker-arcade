@@ -230,7 +230,13 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
   }
   if (PL === 'moon' || PL === 'mars') {
     const fx = 14, fz = 8, g = height(fx, fz), pre = (x, z, sol, H = 20, cr = 0) => addTo(planetObjs, { t: 'prebuilt', x, z, y: height(x, z), s: 1, v: 0, cr, ch: cr ? 20 : 0, H, sol });
-    pre(fx, fz, [box(fx, g - 1, fz, 0.6, 15, 0.6, '#cfd4dc'), box(fx + 2.4, g + 9.5, fz, 4.4, 1.6, 0.3, '#d0432b'), box(fx + 2.4, g + 11.1, fz, 4.4, 1.6, 0.3, '#f4f4f4'), box(fx + 2.4, g + 12.7, fz, 4.4, 1.6, 0.3, '#2f5fb0')]);
+    { // The Stars and Stripes on a pole with a cross-bar, like the real ones: thirteen stripes, a blue canton and rows of white stars.
+      const FW = 8, FH = 4.8, fy = g + 13.2, sol = [box(fx, g - 1, fz, 0.6, 15, 0.6, '#cfd4dc'), box(fx + FW / 2, g + 13.6, fz, FW + 0.6, 0.35, 0.35, '#cfd4dc')];
+      for (let k = 0; k < 13; k++) sol.push(box(fx + FW / 2 + 0.3, fy - (k + 1) * FH / 13, fz, FW, FH / 13 + 0.02, 0.25, k % 2 ? '#f6f6f6' : '#c8312b'));
+      const cw = FW * 0.4, ch = FH * 7 / 13; sol.push(box(fx + 0.3 + cw / 2, fy - ch, fz, cw, ch, 0.32, '#23418f'));
+      for (let r = 0; r < 4; r++) for (let q = 0; q < 4; q++) sol.push(box(fx + 0.3 + cw * (q + 0.5) / 4, fy - ch + ch * (r + 0.5) / 4 - 0.12, fz, 0.32, 0.32, 0.36, '#ffffff'));
+      pre(fx, fz, sol, 20);
+    }
     dPad(0, 0, height(0, 0) + 0.05, PL === 'moon' ? [118, 118, 114] : [150, 96, 70], [236, 236, 236]);
     // The explorers' footprints, from the pad toward the flag and out toward the site.
     for (let k = 0; k < 26; k++) { const t0 = k / 26, x = 40 - t0 * 30 + Math.sin(k) * 0.4, z = 36 - t0 * 28 + (k % 2 ? 0.9 : -0.9); dRect(x, z, 1.1, 2.2, 0.8, height(x, z) + 0.06, PL === 'moon' ? [96, 96, 92] : [128, 78, 52]); }
