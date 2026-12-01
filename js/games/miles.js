@@ -4,7 +4,7 @@ import { shade, poly, words } from '../lowpoly.js';
 import { W, H, base, clamp } from '../kit.js';
 import { cam, setCam, project, hex, mix } from '../mini3d.js';
 import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC, BAYS } from '../miles-world.js';
-import { boyParts, vehicleParts, drawParts, chuteParts } from '../miles-models.js';
+import { boyParts, vehicleParts, drawParts, chuteParts, skydiverParts } from '../miles-models.js';
 import { animalParts, birdParts, animalsIn, flocksIn, stepAnimal, NAME as ANIMAL_NAME, KINDS as ANIMAL_KINDS, AV, BV } from '../miles-animals.js';
 import { makeCave, caveStep, drawCave } from '../miles-cave.js';
 
@@ -93,7 +93,7 @@ export default {
         const v = this.cur, sp = this.along ?? 100; this.veh.push({ ...v, x: this.x, y: this.y, z: this.z, yaw: this.yaw, pitch: this.pitch, roll: this.roll, fall: true, fsp: sp, spin: 0 });
         this.cur = null; this.mode = 'foot'; this.skydive = true; this.chuteOpen = false; this.chuteK = 0; this.grounded = false; this.onGround = false; this.swim = false;
         this.vx = Math.sin(this.yaw) * sp * 0.35; this.vz = Math.cos(this.yaw) * sp * 0.35; this.vy = Math.sin(this.pitch) * sp * 0.3 - 4; this.y += 3; this.yaw += 0;
-        this.sfx('whoosh'); this.toast('Jump! Tap PARACHUTE (it opens by itself near the ground)', '#ffe9a0');
+        this.sfx('whoosh'); this.toast('Jump! Tap CHUTE to open or close it', '#ffe9a0');
       },
       openChute() { if (!this.skydive || this.chuteOpen) return; this.chuteOpen = true; this.sfx('whoosh'); this.sfx('click', 0.15); this.toast('Parachute open! Steer to glide', '#ffffff'); },
       dive(dt, t, inp) {
@@ -171,7 +171,13 @@ export default {
       // The round button: get on a vehicle that is close, get off the one you are riding, or jump.
       act() {
         if (this.final || this.inCave) return;
-        if (this.skydive) { if (!this.chuteOpen) this.openChute(); return; }
+        if (this.skydive) {
+          if (this.now - (this.chuteAt ?? -9) < 0.6) return; this.chuteAt = this.now;
+          if (!this.chuteOpen) this.openChute();
+          else if (this.y - Math.max(w.height(this.x, this.z), 0) > 300) { this.chuteOpen = false; this.sfx('whoosh'); this.toast('Freefall! Tap to open the parachute again', '#ffffff'); }
+          else this.hintNow('Too low to drop the parachute');
+          return;
+        }
         if (this.mode === 'foot') {
           const v = this.near();
           if (v) {
@@ -527,8 +533,9 @@ function drawMiles(c, g) {
   if (m === 'foot') {
     if (!g.swim) blob(c, g.x, g.y, g.z, 3, g.grounded ? 0.3 : 0.15);
     const sp = clamp(g.speed / 17, 0, 1.25), air2 = !g.grounded && !g.swim;
-    drawParts(c, boyParts({ ph: g.ph, sp, sprint: g.sprintK, air: air2 || g.skydive, swim: g.swim, t: g.now }), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
-    if (g.skydive) drawParts(c, chuteParts(g.chuteK, g.now), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
+    if (g.skydive && g.chuteK < 0.35) drawParts(c, skydiverParts(g.now), { x: g.x, y: g.y + 3.4, z: g.z, yaw: g.yaw, pitch: -Math.PI / 2 });
+    else drawParts(c, boyParts({ ph: g.ph, sp, sprint: g.sprintK, air: air2 || g.skydive, swim: g.swim, t: g.now }), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
+    if (g.skydive && g.chuteK > 0.04) drawParts(c, chuteParts(g.chuteK, g.now), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
     if (g.swim && g.speed > 1) { const p = project(g.x, 0.3, g.z); if (p) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(p[0], p[1], 40 * 330 / p[2] * 0.2 + 4, 12 * 330 / p[2] * 0.2 + 1.5, 0, 0, 7); c.stroke(); } }
     return;
   }
@@ -557,7 +564,7 @@ function hud(c, g) {
   c.fillStyle = soft; c.fillRect(END.x, END.y, END.w, END.h); c.fillStyle = '#e0604c'; c.fillRect(END.x, END.y, END.w * g.ending, END.h); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5; c.strokeRect(END.x, END.y, END.w, END.h); words(c, g.ending > 0 ? 'KEEP HOLDING' : 'HOLD: END TRIP', END.x + END.w / 2, END.y + 17, 10, '#fffaf0');
   // The round button.
   const near = g.near(), foot = g.mode === 'foot', can = foot || (!air(g.mode) || g.onGround);
-  const label = g.skydive ? (g.chuteOpen ? 'GLIDE' : 'CHUTE') : foot ? (near ? 'GET ON' : 'JUMP') : can ? 'GET OFF' : g.y - Math.max(g.w.height(g.x, g.z), 0) > 60 ? 'BAIL' : 'LAND';
+  const label = g.skydive ? (g.chuteOpen ? (g.y - Math.max(g.w.height(g.x, g.z), 0) > 300 ? 'FREEFALL' : 'GLIDE') : 'CHUTE') : foot ? (near ? 'GET ON' : 'JUMP') : can ? 'GET OFF' : g.y - Math.max(g.w.height(g.x, g.z), 0) > 60 ? 'BAIL' : 'LAND';
   c.fillStyle = g.actId !== null ? 'rgba(255,212,92,.95)' : near ? 'rgba(255,212,92,.85)' : 'rgba(29,36,51,.6)'; c.beginPath(); c.arc(ACT.x, ACT.y, ACT.r, 0, 7); c.fill(); c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,250,240,.9)'; c.stroke();
   words(c, label, ACT.x, ACT.y + 5, 14, g.actId !== null || near ? '#2a1a14' : '#fffaf0');
   // The pedals: GAS and BRAKE in a vehicle, SPRINT on foot (with a ring that empties as Miles tires).
