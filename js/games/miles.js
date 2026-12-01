@@ -4,7 +4,7 @@ import { shade, poly, words } from '../lowpoly.js';
 import { W, H, base, clamp } from '../kit.js';
 import { cam, setCam, project, hex, mix } from '../mini3d.js';
 import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC, BAYS } from '../miles-world.js';
-import { boyParts, vehicleParts, drawParts } from '../miles-models.js';
+import { boyParts, vehicleParts, drawParts, chuteParts } from '../miles-models.js';
 import { animalParts, birdParts, animalsIn, flocksIn, stepAnimal, NAME as ANIMAL_NAME, KINDS as ANIMAL_KINDS, AV, BV } from '../miles-animals.js';
 import { makeCave, caveStep, drawCave } from '../miles-cave.js';
 
@@ -73,6 +73,7 @@ export default {
     const cols = ['#d0432b', '#2f7fd6', '#e0a526', '#3f9a5a', '#8a4fc0'];
     BAYS.forEach((bay, k) => { if (up[bay.type]) veh.push(mkVeh('u_' + bay.type, bay.type, bay.x, bay.z, bay.yaw, cols[k % 5])); });
     const g = base({
+      skydive: false, chuteOpen: false, chuteK: 0,
       level, w, veh, disc, extra, spotted, chests, cavesSeen, animals: [], genA: new Set(), faunaAt: 0, chirpAt: 0, inCave: null, cave: null, caveCool: 0, caveHintAt: -9, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
       stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
@@ -87,6 +88,30 @@ export default {
       discover(type) { if (this.disc.has(type)) return; this.disc.add(type); persist({ discovered: [...this.disc] }); this.toast(`New vehicle found: ${VEH[type].name}! (${this.disc.size} of ${BAYS.length})`, '#ffe9a0'); this.sfx('win'); },
       summary() { return `${this.spotted.size} animal kind${this.spotted.size === 1 ? '' : 's'} spotted · ${this.cavesSeen.size} cave${this.cavesSeen.size === 1 ? '' : 's'} · ${fmt(this.dist)} travelled · ${this.vis.size} biome${this.vis.size === 1 ? '' : 's'} · ${this.found.size} discover${this.found.size === 1 ? 'y' : 'ies'} · ${this.usedV.size} vehicle type${this.usedV.size === 1 ? '' : 's'} · farthest from home ${fmt(this.far)}`; },
       toast(text, color = '#ffffff') { this.banner = { text, color }; this.bannerAt = this.now; },
+      // Jump out of a plane: the plane carries on by itself and comes down somewhere; Miles falls and opens a parachute.
+      bail() {
+        const v = this.cur, sp = this.along ?? 100; this.veh.push({ ...v, x: this.x, y: this.y, z: this.z, yaw: this.yaw, pitch: this.pitch, roll: this.roll, fall: true, fsp: sp, spin: 0 });
+        this.cur = null; this.mode = 'foot'; this.skydive = true; this.chuteOpen = false; this.chuteK = 0; this.grounded = false; this.onGround = false; this.swim = false;
+        this.vx = Math.sin(this.yaw) * sp * 0.35; this.vz = Math.cos(this.yaw) * sp * 0.35; this.vy = Math.sin(this.pitch) * sp * 0.3 - 4; this.y += 3; this.yaw += 0;
+        this.sfx('whoosh'); this.toast('Jump! Tap PARACHUTE (it opens by itself near the ground)', '#ffe9a0');
+      },
+      openChute() { if (!this.skydive || this.chuteOpen) return; this.chuteOpen = true; this.sfx('whoosh'); this.sfx('click', 0.15); this.toast('Parachute open! Steer to glide', '#ffffff'); },
+      dive(dt, t, inp) {
+        const gy = Math.max(w.height(this.x, this.z), 0), agl = this.y - gy;
+        if (!this.chuteOpen && agl < 190) { this.openChute(); this.toast('Auto parachute!', '#ffe9a0'); }
+        this.chuteK += ((this.chuteOpen ? 1 : 0) - this.chuteK) * Math.min(1, 3.2 * dt);
+        const f = [Math.sin(this.camYaw), Math.cos(this.camYaw)], r = [Math.cos(this.camYaw), -Math.sin(this.camYaw)], wx = f[0] * inp.fwd + r[0] * inp.side, wz = f[1] * inp.fwd + r[1] * inp.side, m = Math.min(1, Math.hypot(wx, wz));
+        const topH = this.chuteOpen ? 30 : 38, k = Math.min(1, (this.chuteOpen ? 2.2 : 1.0) * dt);
+        this.vx += (wx * topH * (m > 0.02 ? 1 : 0) - this.vx) * k * (m > 0.05 ? 1 : 0.4); this.vz += (wz * topH * (m > 0.02 ? 1 : 0) - this.vz) * k * (m > 0.05 ? 1 : 0.4);
+        if (this.chuteOpen) this.vy += (-19 - this.vy) * Math.min(1, 2.6 * dt); else this.vy = Math.max(-100, this.vy - 38 * dt);
+        this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt;
+        if (m > 0.1) this.yaw += wrapA(Math.atan2(wx, wz) - this.yaw) * Math.min(1, 4 * dt);
+        this.speed = Math.hypot(this.vx, this.vz); this.pitch = 0; this.roll = 0; this.ph += dt * 2;
+        if (this.y <= gy + 0.4) {
+          const hard = this.vy < -30; this.skydive = false; this.chuteOpen = false; this.grounded = true; this.onGround = true; this.vx *= 0.15; this.vz *= 0.15; this.vy = 0; this.y = gy;
+          this.puff(this.x, gy + 0.5, this.z, 6, DUST[this.curB] ?? '#a89878', 4); this.sfx('thud'); this.toast(hard ? 'Hard landing!' : gy <= 0.1 ? 'Splash!' : 'Nice landing!', '#ffe9a0');
+        }
+      },
       // Caves: walk in on foot. The inside is a separate place (miles-cave.js); the way out puts you back at the mouth.
       enterCave(cv) {
         this.cave = makeCave(cv.key, w.seed); this.inCave = { key: cv.key, ret: { x: cv.mx + Math.sin(cv.yaw) * 12, z: cv.mz + Math.cos(cv.yaw) * 12, yaw: cv.yaw } };
@@ -146,6 +171,7 @@ export default {
       // The round button: get on a vehicle that is close, get off the one you are riding, or jump.
       act() {
         if (this.final || this.inCave) return;
+        if (this.skydive) { if (!this.chuteOpen) this.openChute(); return; }
         if (this.mode === 'foot') {
           const v = this.near();
           if (v) {
@@ -155,7 +181,7 @@ export default {
           return;
         }
         const P = VEH[this.mode], sp = Math.hypot(this.vx, this.vz);
-        if (air(this.mode) && !this.onGround) { this.hintNow('Land first to get out'); return; }
+        if (air(this.mode) && !this.onGround) { if (this.y - Math.max(w.height(this.x, this.z), 0) > 60) this.bail(); else this.hintNow('Too low to jump! Land first, or climb higher'); return; }
         if (sp > 34) { this.hintNow('Slow down to get out'); return; }
         const v = this.cur, a = this.yaw + Math.PI / 2;
         v.x = this.x; v.z = this.z; v.yaw = this.yaw; v.y = this.y; v.pitch = this.pitch; v.roll = this.roll; this.veh.push(v);
@@ -363,7 +389,7 @@ export default {
         let tgt = this.yaw;
         if (m === 'foot') { const inp = this.inp ?? { fwd: 0 }; const rate = Math.abs(inp.fwd) > 0.3 && inp.fwd > 0 ? 1.8 : 0.5; this.camYaw += wrapA(tgt - this.camYaw) * Math.min(1, (snap ? 9 : rate) * dt * (this.now < 3.5 ? 1.6 : 1)); }
         else { if (spd > 6 && !plane) { const vh = Math.atan2(this.vx, this.vz); if (Math.abs(wrapA(vh - this.yaw)) < 1.2) tgt = this.yaw + wrapA(vh - this.yaw) * 0.5; } this.camYaw += wrapA(tgt - this.camYaw) * Math.min(1, (plane ? 3.2 : 4.2) * dt); }
-        const K = m === 'foot' ? 1 : 0.72, dd = (P.cam[0] + clamp(spd * (plane ? 0.06 : 0.1), 0, 22) + (m === 'foot' ? this.sprintK * 4 : 0)) * K, hh = P.cam[1] * K + (plane ? this.pitch * 16 : 0);
+        const K = m === 'foot' ? 1 : 0.72, dd = (P.cam[0] + clamp(spd * (plane ? 0.06 : 0.1), 0, 22) + (m === 'foot' ? this.sprintK * 4 : 0)) * K * (this.skydive ? 1.6 : 1), hh = P.cam[1] * K * (this.skydive ? 1.8 : 1) + (plane ? this.pitch * 16 : 0);
         this.camD += (dd - this.camD) * Math.min(1, 3 * dt);
         let D = this.camD, cx = this.x - Math.sin(this.camYaw) * D, cz = this.z - Math.cos(this.camYaw) * D;
         let cy = this.y + hh;
@@ -387,9 +413,12 @@ export default {
         if (this.final) return;
         const inp = this.inputs(); this.inp = inp;
         if (this.inCave) { this.tick++; caveStep(this, dt, t, inp, runMax, runSpr); this.score = Math.floor(this.dist); this.feed(false); return; }
-        if (this.mode === 'foot') this.footStep(dt, t, inp); else if (air(this.mode)) this.planeStep(dt, t, inp); else this.driveStep(dt, t, inp);
+        if (this.mode === 'foot') { if (this.skydive) this.dive(dt, t, inp); else this.footStep(dt, t, inp); } else if (air(this.mode)) this.planeStep(dt, t, inp); else this.driveStep(dt, t, inp);
         this.watch(dt, t); this.camera(dt); this.faunaStep(dt, t);
-        if (t > this.caveCool && this.tick % 4 === 0) { const cv = w.caveNear(this.x, this.z, this.mode === 'foot' ? 13 : 26); if (cv) { if (this.mode === 'foot' && !this.swim) this.enterCave(cv); else if (this.mode !== 'foot' && t - this.caveHintAt > 9) { this.caveHintAt = t; this.toast('A cave! Get off and walk in to explore it', '#ffe9a0'); } } }
+        // A plane with nobody in it glides on, noses down and crashes.
+        for (const v of this.veh) if (v.fall) { v.pitch += (-0.6 - v.pitch) * Math.min(1, 0.5 * dt); v.fsp = Math.max(70, v.fsp - 6 * dt); v.x += Math.sin(v.yaw) * Math.cos(v.pitch) * v.fsp * dt; v.z += Math.cos(v.yaw) * Math.cos(v.pitch) * v.fsp * dt; v.y += Math.sin(v.pitch) * v.fsp * dt - 14 * dt; v.spin += dt * 30; const g2 = Math.max(w.height(v.x, v.z), 0); if (v.y <= g2 + 1) { v.dead = true; this.puff(v.x, g2 + 1, v.z, 16, '#4a4036', 12); this.sfx('crash'); } }
+        this.veh = this.veh.filter(v => !v.dead);
+        if (t > this.caveCool && this.tick % 4 === 0 && !this.skydive) { const cv = w.caveNear(this.x, this.z, this.mode === 'foot' ? 13 : 26); if (cv) { if (this.mode === 'foot' && !this.swim) this.enterCave(cv); else if (this.mode !== 'foot' && t - this.caveHintAt > 9) { this.caveHintAt = t; this.toast('A cave! Get off and walk in to explore it', '#ffe9a0'); } } }
       },
       draw(c) { scene(c, this); },
     });
@@ -498,7 +527,8 @@ function drawMiles(c, g) {
   if (m === 'foot') {
     if (!g.swim) blob(c, g.x, g.y, g.z, 3, g.grounded ? 0.3 : 0.15);
     const sp = clamp(g.speed / 17, 0, 1.25), air2 = !g.grounded && !g.swim;
-    drawParts(c, boyParts({ ph: g.ph, sp, sprint: g.sprintK, air: air2, swim: g.swim, t: g.now }), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
+    drawParts(c, boyParts({ ph: g.ph, sp, sprint: g.sprintK, air: air2 || g.skydive, swim: g.swim, t: g.now }), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
+    if (g.skydive) drawParts(c, chuteParts(g.chuteK, g.now), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 });
     if (g.swim && g.speed > 1) { const p = project(g.x, 0.3, g.z); if (p) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(p[0], p[1], 40 * 330 / p[2] * 0.2 + 4, 12 * 330 / p[2] * 0.2 + 1.5, 0, 0, 7); c.stroke(); } }
     return;
   }
@@ -527,7 +557,7 @@ function hud(c, g) {
   c.fillStyle = soft; c.fillRect(END.x, END.y, END.w, END.h); c.fillStyle = '#e0604c'; c.fillRect(END.x, END.y, END.w * g.ending, END.h); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5; c.strokeRect(END.x, END.y, END.w, END.h); words(c, g.ending > 0 ? 'KEEP HOLDING' : 'HOLD: END TRIP', END.x + END.w / 2, END.y + 17, 10, '#fffaf0');
   // The round button.
   const near = g.near(), foot = g.mode === 'foot', can = foot || (!air(g.mode) || g.onGround);
-  const label = foot ? (near ? 'GET ON' : 'JUMP') : can ? 'GET OFF' : 'LAND';
+  const label = g.skydive ? (g.chuteOpen ? 'GLIDE' : 'CHUTE') : foot ? (near ? 'GET ON' : 'JUMP') : can ? 'GET OFF' : g.y - Math.max(g.w.height(g.x, g.z), 0) > 60 ? 'BAIL' : 'LAND';
   c.fillStyle = g.actId !== null ? 'rgba(255,212,92,.95)' : near ? 'rgba(255,212,92,.85)' : 'rgba(29,36,51,.6)'; c.beginPath(); c.arc(ACT.x, ACT.y, ACT.r, 0, 7); c.fill(); c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,250,240,.9)'; c.stroke();
   words(c, label, ACT.x, ACT.y + 5, 14, g.actId !== null || near ? '#2a1a14' : '#fffaf0');
   // The pedals: GAS and BRAKE in a vehicle, SPRINT on foot (with a ring that empties as Miles tires).

@@ -299,3 +299,12 @@ export function drawParts(c, parts, pose) {
   }
   void v0;
 }
+
+// A parachute, hung over Miles's head. k is how far it has opened, from a small bundle (0) to the full canopy (1).
+export function chuteParts(k = 1, t = 0) {
+  const ps = [], R = 3.5 + 5.5 * k, top = 8.2 + 5 * k, sway = Math.sin(t * 1.6) * 0.5 * k, cols = ['#d0432b', '#f4f1e6'];
+  const low = fn => { const o = DETAIL.v; DETAIL.v = 0.9; try { return fn(); } finally { DETAIL.v = o; } };
+  low(() => { ps.push(SP(sway, top, 0, R, 3.6 + 3 * k, R, cols[0], 10, 4), SP(sway, top + 0.5, 0, R * 0.6, 3.2 + 2.8 * k, R * 0.6, cols[1], 8, 4), SP(sway, top - 0.9, 0, R * 0.98, 1.0, R * 0.98, '#a8321f', 10, 3)); });
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; ps.push(S([Math.cos(a) * R * 0.92 + sway, top - 1.2, Math.sin(a) * R * 0.92], [Math.cos(a) * 0.9, 5.6, Math.sin(a) * 0.6], 0.14, '#efe6d0')); }
+  return ps;
+}
