@@ -164,7 +164,7 @@ export default {
       hintNow(t) { this.hint = t; this.hintAt = this.now; },
       // ---- Moving.
       solids: [],
-      bump(vol, spd) { if (this.now - this.thudAt > 0.35 && spd > 14) { this.thudAt = this.now; this.sfx('thud'); if (spd > 40) this.fx.shake(this.now, Math.min(7, spd / 14)); } },
+      bump(vol, spd) { if (this.now - this.thudAt > 0.35 && spd > 14) { this.thudAt = this.now; this.sfx('thud'); if (spd > 40) this.fx.shake(this.now, Math.min(3.5, spd / 28)); } },
       collide(rad, top, hard) {
         for (const o of w.solidsNear(this.x, this.z, rad + 70, this.solids)) {
           if (this.y > o.y + o.ch + 2) continue;
@@ -243,8 +243,8 @@ export default {
         this.x = nx; this.z = nz; this.collide(P.rad, 8, true);
         const gy = boat ? w.waveAt(this.x, this.z, t) : Math.max(w.height(this.x, this.z), -0.8);
         if (boat) { this.y = gy; this.grounded = true; }
-        else if (this.grounded) { const vyG = (gy - this.y) / dt; if (vyG < -52) { this.grounded = false; this.vy = Math.max(0, this.vyLast ?? 0); } else { this.y = gy; this.vyLast = clamp(vyG * 1.1, 0, 60); } }
-        if (!this.grounded && !boat) { this.vy -= 62 * dt; this.y += this.vy * dt; if (this.y <= gy && this.vy < 0) { if (this.vy < -26) { this.bump(1, -this.vy); this.puff(this.x, gy + 0.5, this.z, 8, DUST[this.curB] ?? '#a89878', 8); } this.y = gy; this.vy = 0; this.grounded = true; } }
+        else if (this.grounded) { const vyG = (gy - this.y) / dt; if (vyG < -58) { this.grounded = false; this.vy = Math.max(0, this.vyLast ?? 0); } else { this.y = gy; this.vyLast = clamp(vyG * 0.3, 0, 11); } }
+        if (!this.grounded && !boat) { this.vy -= 100 * dt; this.y += this.vy * dt; if (this.y <= gy && this.vy < 0) { if (this.vy < -26) { this.bump(1, -this.vy); this.puff(this.x, gy + 0.5, this.z, 8, DUST[this.curB] ?? '#a89878', 8); } this.y = gy; this.vy = 0; this.grounded = true; } }
         const al = this.vx * fx + this.vz * fz; this.speed = spd; this.spin += al * dt / P.wheel; this.steerVis += (inp.side * 0.7 - this.steerVis) * Math.min(1, 9 * dt); if (this.mode === 'bike' || this.mode === 'scooter' || this.mode === 'skate') this.ph += Math.max(0, al) * dt * 0.5;
         // Lean with the ground (or the waves).
         let pt = 0, rl = 0;
@@ -376,7 +376,7 @@ export default {
         let floor = Math.max(w.height(cx, cz), 0) + 13;
         for (const u of [0.12, 0.28, 0.45, 0.62, 0.8]) { const hgt = Math.max(w.height(cx + (this.x - cx) * u, cz + (this.z - cz) * u), 0) + 3; floor = Math.max(floor, (hgt - look * u) / (1 - u)); }
         if (cy < floor) cy = floor;
-        this.cy = this.cy === undefined || snap ? cy : this.cy + (cy - this.cy) * Math.min(1, 7 * dt);
+        this.cy = this.cy === undefined || snap ? cy : this.cy + (cy - this.cy) * Math.min(1, (m === 'foot' || plane ? 7 : 3.2) * dt);
         const pitch = -Math.atan2(this.cy - look, this.camD) * (plane ? 0.8 : 1);
         setCam(cx, Math.max(this.cy, floor), cz, this.camYaw, pitch);
         cam.far = 4600 - 2300 * this.wx; cam.near = 900 - 650 * this.wx;
