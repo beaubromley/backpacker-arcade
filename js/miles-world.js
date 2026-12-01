@@ -363,12 +363,18 @@ function buildLow(o) {
   }
 }
 const DEC = (c, o, w) => { c.fillStyle = o.col; c.beginPath(); let ok = true; const pts = []; for (const [px, pz] of o.pts) { const p = toView(o.x + px, o.y, o.z + pz, [0, 0, 0]); if (p[2] < NEAR) { ok = false; break; } pts.push(p); } if (!ok) return; fillView(c, pts, o.col); };
+// A building is several solids (walls, roof, door, windows). Drawn in a fixed order, the door on the far side would be painted over the near wall,
+// so they are drawn far to near from where the camera is now.
+function drawSorted(c, sols) {
+  const k = sols.map(s => ({ s, d: (s.x - cam.x) ** 2 + (s.y - cam.y) ** 2 + (s.z - cam.z) ** 2 })).sort((a, b) => b.d - a.d);
+  for (const q of k) drawSolid(c, q.s);
+}
 export function drawObject(c, o, dist) {
   if (dist < 9 && !o.lm && o.t !== 'cabin' && o.t !== 'hangar' && o.t !== 'dock' && o.t !== 'cave' && o.t !== 'decal') return; // too close to the camera to draw sensibly
   if (o.t === 'decal') { if (dist < 520) DEC(c, o); return; }
   const big = o.lm || o.t === 'cabin' || o.t === 'hangar' || o.t === 'dock' || o.t === 'cave';
   const full = big ? 2200 : o.t === 'jtree' || o.t === 'oak' || o.t === 'pine' || o.t === 'spine' || o.t === 'palm' || o.t === 'acacia' ? 520 : o.t === 'rock' || o.t === 'cactus' ? 460 : o.t === 'bush' ? 340 : o.t === 'flower' || o.t === 'tuft' ? 260 : 0;
-  if (dist < full) { o.sol ??= build(o); for (const s of o.sol) drawSolid(c, s); return; }
+  if (dist < full) { o.sol ??= build(o); if (big || o.sol.length > 5) drawSorted(c, o.sol); else for (const s of o.sol) drawSolid(c, s); return; }
   if (dist > 2300) return;
   if (big) return;
   const lo = o.lo === undefined ? (o.lo = buildLow(o)) : o.lo;
