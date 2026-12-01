@@ -169,11 +169,12 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
 
   // ---- Caves: a rocky mouth in a hillside, sometimes one in a 1,100 foot square. Walk in to explore inside (see miles-cave.js).
   const CV = 1100, caveMemo = new Map();
-  const caveIn = (I, J) => {
-    if (PL) return null;
+  // Caves come in linked pairs: the mouth in one cell leads through the hill to the mouth of its partner cell, miles away.
+  const mod = (a, m) => ((a % m) + m) % m, partnerCell = (I, J) => [mod(I, 10) < 5 ? I + 5 : I - 5, mod(J, 6) < 3 ? J + 3 : J - 3];
+  const rawCave = (I, J) => {
     const key = `c${I}_${J}`; if (caveMemo.has(key)) return caveMemo.get(key);
     const r = k => ih(I, J, S + 700 + k * 11); let out = null;
-    if (r(0) < 0.5) for (let k = 0; k < 12 && !out; k++) {
+    for (let k = 0; k < 24 && !out; k++) {
       const x = I * CV + 100 + r(10 + k) * (CV - 200), z = J * CV + 100 + r(30 + k) * (CV - 200), h = height(x, z);
       if (h < 12 || h > 900 || Math.hypot(x, z) < 380) continue;
       const gx = (height(x + 6, z) - height(x - 6, z)) / 12, gz = (height(x, z + 6) - height(x, z - 6)) / 12, sl = Math.hypot(gx, gz);
@@ -182,6 +183,14 @@ export function createWorld(seed, start = { t: 0.5, w: 0.5 }, opts = {}) {
       if (height(mx, mz) < 3 || nearLandmark(x, z, 60)) continue;
       out = { key, x, z, y: h, yaw, mx, mz, my: height(mx, mz) };
     }
+    caveMemo.set(key, out); return out;
+  };
+  const caveIn = (I, J) => {
+    if (PL) return null;
+    const key = `p${I}_${J}`; if (caveMemo.has(key)) return caveMemo.get(key);
+    const [PI, PJ] = partnerCell(I, J), canon = I < PI || (I === PI && J < PJ) ? [I, J] : [PI, PJ];
+    let out = null; const a = rawCave(I, J), b = rawCave(PI, PJ);
+    if (a && b && ih(canon[0], canon[1], S + 700) < 0.62) { const pk = [a.key, b.key].sort().join('|'); out = { ...a, pairKey: pk, other: { key: b.key, x: b.x, z: b.z, mx: b.mx, mz: b.mz, yaw: b.yaw, my: b.my, I: PI, J: PJ }, first: a.key < b.key }; }
     caveMemo.set(key, out); return out;
   };
   const caveNear = (x, z, r) => { const I0 = Math.floor((x - r) / CV), I1 = Math.floor((x + r) / CV), J0 = Math.floor((z - r) / CV), J1 = Math.floor((z + r) / CV); for (let I = I0; I <= I1; I++) for (let J = J0; J <= J1; J++) { const c = caveIn(I, J); if (c && Math.hypot(c.mx - x, c.mz - z) < r) return c; } return null; };

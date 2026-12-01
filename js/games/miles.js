@@ -66,7 +66,7 @@ export default {
     ...Object.entries(VEH).map(([id, P]) => ({ id, name: P.name, desc: P.desc, max: 1, cost: () => P.home, req: { miles: P.miles }, hidden: true })),
   ],
   make(level, rand, up = {}, extra) {
-    const mem = { discovered: [], animals: [], caves: [], cavesSeen: [], wonders: [], summits: [], explored: [], places: [] }, saved = () => extra?.kv?.() ?? mem;
+    const mem = { discovered: [], animals: [], caves: [], cavesSeen: [], through: [], wonders: [], summits: [], explored: [], places: [] }, saved = () => extra?.kv?.() ?? mem;
     const persist = patch => { const k = { ...saved(), ...patch }; Object.assign(mem, k); extra?.setKv?.(k); };
     const disc = new Set(saved().discovered ?? []), spotted = new Set(saved().animals ?? []), chests = new Set(saved().caves ?? []), places = new Set(saved().places ?? []), wonders = new Set(saved().wonders ?? []), summits = new Set(saved().summits ?? []), explored = new Set(saved().explored ?? []), cavesSeen = new Set(saved().cavesSeen ?? []);
     let w = createWorld(level.seed, level.start, { runway: true, hangar: true, dock: true });
@@ -83,7 +83,7 @@ export default {
     const g = base({
       skydive: false, chuteOpen: false, chuteK: 0,
       places, planet: null, gk: 1, homeP: { x: 0, z: 0 }, earth: null, pveh: {}, worlds: {}, inSpace: null, rk: null,
-      wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, showMap: false, mp: new Map(), pinch: null, mz: 26, mcx: 0, mcz: 0, mkey: null, pex: {}, probe: null, mapZoom: 1, mapList: null, exploreAt: 0,
+      wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, through: new Set(saved().through ?? []), warpAt: -9, showMap: false, mp: new Map(), pinch: null, mz: 26, mcx: 0, mcz: 0, mkey: null, pex: {}, probe: null, mapZoom: 1, mapList: null, exploreAt: 0,
       level, w, veh, disc, extra, spotted, chests, cavesSeen, animals: [], genA: new Set(), faunaAt: 0, chirpAt: 0, inCave: null, cave: null, caveCool: 0, caveHintAt: -9, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
       stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
@@ -177,13 +177,20 @@ export default {
       },
       // Caves: walk in on foot. The inside is a separate place (miles-cave.js); the way out puts you back at the mouth.
       enterCave(cv) {
-        this.cave = makeCave(cv.key, w.seed); this.inCave = { key: cv.key, ret: { x: cv.mx + Math.sin(cv.yaw) * 12, z: cv.mz + Math.cos(cv.yaw) * 12, yaw: cv.yaw } };
-        this.x = 0; this.z = 4; this.y = 0; this.yaw = 0; this.camYaw = 0; this.vx = this.vz = 0; this.grounded = true; this.sfx('enter');
-        if (!this.cavesSeen.has(cv.key)) { this.cavesSeen.add(cv.key); persist({ cavesSeen: [...this.cavesSeen] }); this.toast(`A cave! Find the treasure at the far end`, '#ffe9a0'); } else this.toast('Back in the cave', '#ffffff');
+        const mine = { x: cv.mx + Math.sin(cv.yaw) * 12, z: cv.mz + Math.cos(cv.yaw) * 12, yaw: cv.yaw }, o = cv.other, theirs = { x: o.mx + Math.sin(o.yaw) * 12, z: o.mz + Math.cos(o.yaw) * 12, yaw: o.yaw };
+        this.cave = makeCave(cv.pairKey, w.seed); this.inCave = { key: cv.pairKey, a: cv.first ? mine : theirs, b: cv.first ? theirs : mine, from: cv.key, to: o.key };
+        if (cv.first) { this.x = 0; this.z = 4; this.yaw = 0; } else { const e = this.cave.exitPos, h = this.cave.exitHd; this.x = e.x - Math.sin(h) * 50; this.z = e.z - Math.cos(h) * 50; this.yaw = h + Math.PI; }
+        this.y = 0; this.camYaw = this.yaw; this.vx = this.vz = 0; this.grounded = true; this.cj = null; this.sfx('enter');
+        this.cavesSeen.add(cv.key); persist({ cavesSeen: [...this.cavesSeen] });
+        this.toast(this.through.has(cv.pairKey) ? 'Back in the tunnel' : 'A tunnel! It leads somewhere else. Follow it through', '#ffe9a0');
       },
-      leaveCave() {
-        const r = this.inCave.ret; this.inCave = null; this.cave = null; this.x = r.x; this.z = r.z; this.y = gnd(r.x, r.z); this.yaw = r.yaw; this.camYaw = r.yaw; this.vx = this.vz = 0; this.cy = undefined; this.caveCool = this.now + 3;
-        this.camera(0.016, true); this.sfx('enter'); this.toast('Back outside', '#ffffff');
+      leaveCave(end) {
+        // End 'a' leads out of the first cave mouth (the sorted-first key), 'b' out of the second.
+        const I = this.inCave;
+        const firstKey = [I.from, I.to].sort()[0], r = end === 'a' ? I.a : I.b, destKey = end === 'a' ? firstKey : [I.from, I.to].sort()[1], through = destKey !== I.from;
+        this.inCave = null; this.cave = null; this.x = r.x; this.z = r.z; this.y = gnd(r.x, r.z); this.yaw = r.yaw; this.camYaw = r.yaw; this.vx = this.vz = 0; this.cy = undefined; this.caveCool = this.now + 3; this.cj = null;
+        this.camera(0.016, true); this.sfx('enter');
+        if (through) { this.cavesSeen.add(destKey); if (!this.through.has(I.key)) { this.through.add(I.key); persist({ through: [...this.through] }); extra?.addGems?.(5); } this.warpAt = this.now; this.toast('You came out somewhere new! +5 gems the first time', '#ffffff'); this.sfx('win'); persist({ cavesSeen: [...this.cavesSeen] }); } else this.toast('Back outside', '#ffffff');
       },
       openChest() {
         const key = this.inCave.key;
@@ -545,6 +552,10 @@ const rgb = (a, k = 1) => `rgb(${Math.min(255, a[0] * k) | 0},${Math.min(255, a[
 function horizonY() { return 232 + 330 * Math.tan(cam.pitch); }
 
 function scene(c, g) {
+  sceneMain(c, g);
+  const wa = g.now - g.warpAt; if (wa >= 0 && wa < 0.9) { c.globalAlpha = (1 - wa / 0.9) * 0.9; c.fillStyle = '#eaf6ff'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
+}
+function sceneMain(c, g) {
   if (g.inCave) { drawCave(c, g); hud(c, g); return; }
   if (g.inSpace) {
     // The climb carries on into space: the world fades out under the space scene while the rocket is still rising.
@@ -705,7 +716,15 @@ function drawMap(c, g) {
   if (g.planet) for (const v of g.veh) { const vx = X(v.x), vy = Y(v.z); c.fillStyle = '#ffd45c'; c.fillRect(vx - 3, vy - 3, 6, 6); }
   c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1; for (let k = -3; k <= 3; k++) { c.beginPath(); c.moveTo(cx + k * 55, cy - half); c.lineTo(cx + k * 55, cy + half); c.moveTo(cx - half, cy + k * 55); c.lineTo(cx + half, cy + k * 55); c.stroke(); }
   { const hx = X(g.homeP.x), hy = Y(g.homeP.z); poly(c, '#fffaf0', [[hx - 6, hy + 5], [hx + 6, hy + 5], [hx + 6, hy - 1], [hx, hy - 7], [hx - 6, hy - 1]]); }
-  for (const key of g.cavesSeen) { const m = /^c(-?\d+)_(-?\d+)$/.exec(key), cv = m && w.caveIn(+m[1], +m[2]); if (cv) { c.fillStyle = '#1d1b16'; c.beginPath(); c.arc(X(cv.mx), Y(cv.mz), 5, 0, 7); c.fill(); c.strokeStyle = '#ffe9a0'; c.lineWidth = 1.5; c.stroke(); } }
+  { const done = new Set(), PAL = ['#ff8ae8', '#7fe0ff', '#9dff9a', '#ffd77a', '#ff9a6a', '#b9a0ff'];
+    for (const key of g.cavesSeen) {
+      const m = /^c(-?\d+)_(-?\d+)$/.exec(key), cv = m && w.caveIn(+m[1], +m[2]); if (!cv) continue;
+      const known = g.through.has(cv.pairKey), pi = [...cv.pairKey].reduce((n, ch) => n + ch.charCodeAt(0), 0) % PAL.length, col = known ? PAL[pi] : '#ffe9a0';
+      const ends = known ? [[cv.mx, cv.mz], [cv.other.mx, cv.other.mz]] : [[cv.mx, cv.mz]];
+      if (known && !done.has(cv.pairKey)) { done.add(cv.pairKey); c.strokeStyle = col; c.globalAlpha = 0.7; c.lineWidth = 1.5; c.setLineDash([5, 5]); c.beginPath(); c.moveTo(X(ends[0][0]), Y(ends[0][1])); c.lineTo(X(ends[1][0]), Y(ends[1][1])); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+      if (known && done.has('d' + cv.pairKey)) continue; if (known) done.add('d' + cv.pairKey);
+      for (const [ex, ez] of ends) { const sx = X(ex), sy = Y(ez); c.fillStyle = '#1d1b16'; c.beginPath(); c.arc(sx, sy, 6, 0, 7); c.fill(); c.strokeStyle = col; c.lineWidth = 2.2; c.stroke(); if (known) { c.fillStyle = col; c.beginPath(); c.arc(sx, sy, 2.4, 0, 7); c.fill(); } else words(c, '?', sx, sy + 4, 9, '#ffe9a0'); }
+    } }
   for (const wd of w.wonders) { if (!g.wonders.has(wd.id)) continue; const sx = X(wd.x), sy = Y(wd.z); if (sx < cx - half - 40 || sx > cx + half + 40 || sy < cy - half - 20 || sy > cy + half + 20) continue; star(c, sx, sy, 8); words(c, wd.name, Math.min(cx + half - 40, Math.max(cx - half + 40, sx)), sy + 18, 9, '#ffe9a0', '#1d1b16'); }
   { const px = X(g.x), py = Y(g.z), a = g.yaw; poly(c, '#ff5a3c', [[px + Math.sin(a) * 9, py - Math.cos(a) * 9], [px + Math.sin(a + 2.5) * 7, py - Math.cos(a + 2.5) * 7], [px + Math.sin(a - 2.5) * 7, py - Math.cos(a - 2.5) * 7]]); }
   words(c, 'N', cx, cy - half + 14, 13, '#ff6a4a', '#0f1626');
@@ -767,7 +786,7 @@ function hud(c, g) {
   poly(c, '#ffd45c', [[cx + Math.sin(a) * 14, cy - Math.cos(a) * 14], [cx + Math.sin(a + 2.5) * 8, cy - Math.cos(a + 2.5) * 8], [cx + Math.sin(a + Math.PI) * 3, cy - Math.cos(a + Math.PI) * 3], [cx + Math.sin(a - 2.5) * 8, cy - Math.cos(a - 2.5) * 8]]);
   words(c, 'N', cx + Math.sin(an) * 21, cy - Math.cos(an) * 21 + 4, 12, '#ff6a4a', 'rgba(20,24,40,.9)');
   words(c, `${g.planet ? 'rocket' : 'home'} ${fmt(hd)}`, cx, cy + 44, 10, '#fffaf0', 'rgba(20,24,40,.7)'); words(c, `${Math.round(g.y).toLocaleString('en-US')} ft elev`, cx, cy + 57, 10, '#cfe9ff', 'rgba(20,24,40,.7)'); words(c, 'tap: map', cx, cy + 69, 9, '#ffe9a0', 'rgba(20,24,40,.7)');
-  } else if (g.inCave) words(c, 'Walk back to the light to leave', 180, 118, 12, '#fff1c0', 'rgba(0,0,0,.8)');
+  } else if (g.inCave) words(c, 'Light at both ends: one way out leads somewhere new', 180, 118, 11, '#fff1c0', 'rgba(0,0,0,.8)');
   // End trip: hold to finish.
   c.fillStyle = soft; c.fillRect(END.x, END.y, END.w, END.h); c.fillStyle = '#e0604c'; c.fillRect(END.x, END.y, END.w * g.ending, END.h); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5; c.strokeRect(END.x, END.y, END.w, END.h); words(c, g.ending > 0 ? 'KEEP HOLDING' : 'HOLD: END TRIP', END.x + END.w / 2, END.y + 17, 10, '#fffaf0');
   if (!g.inSpace) {

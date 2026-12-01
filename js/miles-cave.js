@@ -38,6 +38,9 @@ export function makeCave(key, seed = 1) {
     const p = nodes[nodes.length - 1], room = i % 2 === 0; hd += (r(10 + i) - 0.5) * 1.5; if (Math.abs(hd) > 1.1) hd *= 0.5;
     nodes.push({ x: p.x + Math.sin(hd) * (60 + r(30 + i) * 40), z: p.z + Math.cos(hd) * (60 + r(30 + i) * 40), r: room ? 30 + r(50 + i) * 12 : 13 + r(60 + i) * 3, y: -(i - 1) * (9 + r(70 + i) * 6) });
   }
+  // The way through: a last tunnel leads on from the final room to a second light, and out into the other cave mouth.
+  const lastRoom = nodes[nodes.length - 1], exitHd = hd + (r(90) - 0.5) * 0.6;
+  nodes.push({ x: lastRoom.x + Math.sin(exitHd) * 80, z: lastRoom.z + Math.cos(exitHd) * 80, r: 13, y: lastRoom.y });
   const rocks = [], seen = new Set();
   const addRock = (x, z, rr, big) => {
     const gk = `${Math.round(x / 8)},${Math.round(z / 8)}`; if (seen.has(gk)) return; seen.add(gk);
@@ -56,10 +59,10 @@ export function makeCave(key, seed = 1) {
   for (let i = 2; i < nodes.length; i += 1) { const n = nodes[i], m = i % 2 === 0 ? 4 : 1; for (let k = 0; k < m; k++) { const a = r(1000 + i * 9 + k) * TAU, d = n.r * (0.5 + r(1100 + i * 9 + k) * 0.4), col = CRYS[(i + k) % 4]; { const cx = n.x + Math.cos(a) * d, cz = n.z + Math.sin(a) * d; crystals.push({ x: cx, z: cz, y: floorAt(nodes, cx, cz), col, h: 5 + r(1200 + i * 9 + k) * 7 }); } } }
   const solids = [...rocks, ...stal];
   for (const q of crystals) { const h = q.h, y0 = q.y - 1; solids.push(cyl(q.x, y0, q.z, 2.2, 0.2, h, 5, q.col, 0.4), cyl(q.x + 2.4, y0, q.z + 1, 1.5, 0.2, h * 0.65, 5, q.col, 1), cyl(q.x - 2.2, y0, q.z - 1.2, 1.3, 0.2, h * 0.55, 5, q.col, 2)); }
-  const last = nodes[nodes.length - 1], chest = { x: last.x, z: last.z, y: last.y, got: false };
+  const last = lastRoom, exitN = nodes[nodes.length - 1], chest = { x: last.x, z: last.z, y: last.y, got: false };
   const bats = []; for (let i = 0; i < 6; i++) { const n = nodes[2 + (i % (nodes.length - 2))]; bats.push({ id: `bat${i}`, kind: 'bat', fly: true, cx: n.x, cz: n.z, cr: n.r * 0.55, alt: n.y + 18 + r(1300 + i) * 8, a: r(1400 + i) * TAU, w: (i % 2 ? 1 : -1) * (0.5 + r(1500 + i) * 0.4), ph: r(1600 + i) * 6, x: n.x, z: n.z, y: 20, yaw: 0 }); }
   const depth = -last.y;
-  return { key, nodes, solids, crystals, chest, bats, depth, light: box(0, 0, -30, 26, 18, 2, '#fff1c0') };
+  return { key, nodes, solids, crystals, chest, bats, depth, light: box(0, 0, -30, 26, 18, 2, '#fff1c0'), exitPos: exitN, light2: box(exitN.x + Math.sin(exitHd) * 16, exitN.y, exitN.z + Math.cos(exitHd) * 16, 26, 18, 2, '#fff1c0', -exitHd), exitHd };
 }
 
 // ---- Walking about inside.
@@ -85,7 +88,8 @@ export function caveStep(g, dt, t, inp, runMax, runSpr) {
   cam.fog = [4, 5, 9]; cam.near = 30; cam.far = Math.max(190, 300 + g.y * 1.1);
   // The treasure chest, and the way out.
   const ch = C.chest; if (!ch.got && Math.hypot(g.x - ch.x, g.z - ch.z) < 9) { ch.got = true; g.openChest(); }
-  if (g.z < -6 && Math.abs(g.x) < 14) g.leaveCave();
+  if (g.z < -6 && Math.abs(g.x) < 14) g.leaveCave('a');
+  else if (Math.hypot(g.x - C.exitPos.x, g.z - C.exitPos.z) < 8) g.leaveCave('b');
   for (const b of C.bats) { b.a += b.w * dt; b.x = b.cx + Math.cos(b.a) * b.cr; b.z = b.cz + Math.sin(b.a) * b.cr; b.y = b.alt + Math.sin(t * 2 + b.ph) * 3; b.yaw = Math.atan2(-Math.sin(b.a) * b.w, Math.cos(b.a) * b.w); b.ph += dt * 14; }
   if (C.drip === undefined || t > C.drip) { C.drip = t + 2 + Math.random() * 4; g.sfx('drip'); }
 }
@@ -104,6 +108,7 @@ export function drawCave(c, g) {
   const items = [];
   for (const s of C.solids) { const dx = s.x - cam.x, dz = s.z - cam.z; if (dx * cam.fx + dz * cam.fz < -30 || dx * dx + dz * dz > 330 * 330) continue; items.push({ d: dx * dx + dz * dz, draw: () => drawSolid(c, s) }); }
   items.push({ d: (C.light.x - cam.x) ** 2 + (C.light.z - cam.z) ** 2, draw: () => drawSolid(c, C.light) });
+  items.push({ d: (C.light2.x - cam.x) ** 2 + (C.light2.z - cam.z) ** 2, draw: () => drawSolid(c, C.light2) });
   { const ch = C.chest, d = (ch.x - cam.x) ** 2 + (ch.z - cam.z) ** 2; items.push({ d, draw: () => { const lid = ch.got ? 5 : 0; for (const [col, y, h, w2] of [['#8a5a2a', 0, 2.6, 4.6], ['#e0b030', 2.6, 1.2, 4.9]]) drawParts(c, [{ color: col, f: boxFaces(ch.x, ch.y + y, ch.z, w2, h + lid * (y ? 0.2 : 0), 3.4) }], { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }); } }); }
   for (const b of C.bats) { const d = (b.x - cam.x) ** 2 + (b.z - cam.z) ** 2; if (d < 300 * 300) items.push({ d, draw: () => drawParts(c, birdParts('bat', b.ph), { x: b.x, y: b.y, z: b.z, yaw: b.yaw, pitch: 0 }) }); }
   items.push({ d: (g.x - cam.x) ** 2 + (g.z - cam.z) ** 2 - 4, draw: () => drawParts(c, boyParts({ ph: g.ph, sp: Math.min(1.25, g.speed / 17), sprint: g.sprintK, t: g.now }), { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: 0 }) });
