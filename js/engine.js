@@ -1,6 +1,6 @@
 // Runs one level of one game on a canvas: fixed time steps, touch/mouse/keyboard input, pause, and the end of the round.
 import { el } from './dom.js';
-import { W, H, MIN_W, MAX_W, random, setWidth } from './kit.js';
+import { W, H, MIN_W, MAX_W, SAFE, random, setWidth, setSize } from './kit.js';
 import { play, voice, ambience } from './sound.js';
 
 export const STEP = 1 / 120;
@@ -68,29 +68,36 @@ const HUD_H = 44;
 function room() {
   const p = document.createElement('div'); p.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;box-sizing:border-box;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
   document.body.append(p); const cs = getComputedStyle(p), n = k => parseFloat(cs[k]) || 0, t = n('paddingTop'), r = n('paddingRight'), b = n('paddingBottom'), l = n('paddingLeft'); p.remove();
-  return { w: Math.max(200, innerWidth - l - r), h: Math.max(200, innerHeight - t - b - HUD_H) };
-}
-// When the screen is taller than the board can stretch to, the board sits in the middle and the bands above and below are filled
-// with a smooth blend of its top and bottom rows.
-function fillBands(c, canvas, scale, offY, h, cw, ch) {
-  if (offY < 1) return;
-  const top = Math.round(offY * scale), bot = Math.round((offY + h) * scale), rowC = fillBands.row ??= document.createElement('canvas'); rowC.width = 24; rowC.height = 1; const rc = rowC.getContext('2d');
-  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = true;
-  rc.drawImage(canvas, 0, top, canvas.width, 1, 0, 0, 24, 1); c.drawImage(rowC, 0, 0, 24, 1, 0, 0, canvas.width, top + 1);
-  rc.drawImage(canvas, 0, bot - 1, canvas.width, 1, 0, 0, 24, 1); c.drawImage(rowC, 0, 0, 24, 1, 0, bot - 1, canvas.width, canvas.height - bot + 1);
-  c.restore();
+  return { w: innerWidth, h: Math.max(200, innerHeight - t - b - HUD_H), l, r, wi: Math.max(200, innerWidth - l - r) };
 }
 export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(Math.random() * 2 ** 31), onEnd, onQuit }) {
   const level = def.levels[index];
   // The screen's shape: a landscape iPad is wide. Wide games stretch their board to it; every other game stays a portrait board
   // drawn in the middle, with its edges stretched out to the sides so there are no blank bars.
-  const RM = room(), tall = H * RM.w / RM.h < MIN_W, screenW = Math.min(MAX_W, Math.max(MIN_W, Math.round(H * RM.w / RM.h)));
-  const bw = setWidth(def.wide ? screenW : 0), cw = def.wide ? bw : screenW, off = (cw - bw) / 2;
-  // Draw at the real pixel size the board will be shown at (an iPad shows it much bigger than a phone), between 2x and 4x.
-  const ch = tall ? Math.round(cw * RM.h / RM.w) : H, offY = (ch - H) / 2, shown = RM.w, scale = def.res ? Math.min(4, Math.max(1.5, Math.round(shown * (window.devicePixelRatio || 1) * def.res / cw * 2) / 2)) : Math.min(4, Math.max(2, Math.round(shown * (window.devicePixelRatio || 1) / cw))); // heavy games can ask for a lighter canvas (def.res) and a frame cap (def.fps)
-  const canvas = el('canvas', { className: 'board', width: Math.round(cw * scale), height: Math.round(ch * scale), ariaLabel: def.title, tabIndex: 0 });
+const fluid = !!def.fluid;
+  // Fluid games (Miles) are drawn at exactly the shape of the screen, edge to edge, in any orientation. The others keep their board
+  // shape (never stretched) and sit in the middle of the screen, with the board widened to the screen shape where they support it.
+  let cw = 0, ch = 520, bw = 0, off = 0, scale = 2, fit = 1;
+  const canvas = el('canvas', { className: 'board', ariaLabel: def.title, tabIndex: 0 });
   const c = canvas.getContext('2d');
-  c.scale(scale, scale);
+  function layout() {
+    const RM = room();
+    if (fluid) {
+      const asp = RM.w / RM.h; if (asp >= 0.69) { ch = asp > 1.2 ? 500 : 520; cw = Math.round(ch * asp); } else { cw = MIN_W; ch = Math.round(MIN_W / asp); }
+      setSize(cw, ch); bw = W; cw = bw; ch = H; off = 0; SAFE.l = RM.l * cw / RM.w; SAFE.r = RM.r * cw / RM.w; fit = RM.w / cw;
+      canvas.style.width = '100%'; canvas.style.height = '100%';
+    } else {
+      const screenW = Math.min(MAX_W, Math.max(MIN_W, Math.round(520 * RM.wi / RM.h)));
+      ch = 520; setSize(def.wide ? screenW : MIN_W, 520); SAFE.l = SAFE.r = 0; bw = def.wide ? W : MIN_W; cw = def.wide ? bw : screenW; off = (cw - bw) / 2; fit = Math.min(RM.wi / cw, RM.h / ch);
+      canvas.style.width = Math.floor(cw * fit) + 'px'; canvas.style.height = Math.floor(ch * fit) + 'px';
+    }
+    const shown = cw * fit, dpr = window.devicePixelRatio || 1;
+    scale = def.res ? Math.min(4, Math.max(1.5, Math.round(shown * dpr * def.res / cw * 2) / 2)) : Math.min(4, Math.max(2, Math.round(shown * dpr / cw))); // heavy games can ask for a lighter canvas (def.res) and a frame cap (def.fps)
+    canvas.width = Math.round(cw * scale); canvas.height = Math.round(ch * scale); c.setTransform(1, 0, 0, 1, 0, 0); c.scale(scale, scale);
+    redraw = true;
+  }
+  let redraw = true;
+  layout();
   const game = prep(def.make(level, random(seed), up, extra));
   window.arcadeDebug?.(game);
   const score = el('b', {}, '0'), mid = el('b', {}, ''), clock = el('b', {}, '');
@@ -101,9 +108,9 @@ export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(
     el('p', { className: 'hud' }, el('span', {}, 'Score ', score), mid, clock, pause),
     el('div', { className: 'boardwrap' }, canvas, pauseBox));
 
-  let running = false, paused = false, closed = false, t = 0, acc = 0, last = 0, raf = 0, endAt = -1, lastDraw = 0, redraw = true;
+  let running = false, paused = false, closed = false, t = 0, acc = 0, last = 0, raf = 0, endAt = -1, lastDraw = 0;
   const limit = seconds(level);
-  const at = e => { const r = canvas.getBoundingClientRect(); return { x: Math.min(bw, Math.max(0, (e.clientX - r.left) / r.width * cw - off)), y: Math.min(H, Math.max(0, (e.clientY - r.top) / r.height * ch - offY)) }; };
+  const at = e => { const r = canvas.getBoundingClientRect(); return { x: Math.min(bw, Math.max(0, (e.clientX - r.left) / r.width * cw - off)), y: Math.min(ch, Math.max(0, (e.clientY - r.top) / r.height * ch)) }; };
   const live = () => running && !paused && endAt < 0;
   // Each finger is tracked on its own, so games can use two thumbs.
   const pointers = new Map();
@@ -133,6 +140,8 @@ export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(
   addEventListener('keydown', keydown); addEventListener('keyup', keyup);
   document.addEventListener('visibilitychange', hide);
   addEventListener('blur', hide);
+  let resizeT = 0; const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (!closed) layout(); }, 120); };
+  addEventListener('resize', onResize); addEventListener('orientationchange', onResize);
 
   function setPaused(on) {
     if (!running || endAt >= 0) return;
@@ -159,8 +168,8 @@ export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(
     }
     // While paused (after one last frame) or with the page hidden, nothing needs drawing.
     const skipDraw = document.hidden || (paused && !redraw); redraw = false;
-    if (!skipDraw) { c.fillStyle = '#1d2433'; c.fillRect(0, 0, cw, ch); c.save(); c.translate(0, offY); c.beginPath(); c.rect(0, 0, cw, H); c.clip();
-    if (off) { c.save(); c.translate(off, 0); c.beginPath(); c.rect(0, 0, bw, H); c.clip(); game.paint(c); c.restore(); fillSides(c, canvas, scale, off, bw); sideCards(c, def, level, game, t, limit, off, bw, cw); } else game.paint(c); c.restore(); fillBands(c, canvas, scale, offY, H, cw, ch); }
+    if (!skipDraw) { c.fillStyle = '#1d2433'; c.fillRect(0, 0, cw, ch); c.save(); c.beginPath(); c.rect(0, 0, cw, ch); c.clip();
+    if (off) { c.save(); c.translate(off, 0); c.beginPath(); c.rect(0, 0, bw, H); c.clip(); game.paint(c); c.restore(); fillSides(c, canvas, scale, off, bw); sideCards(c, def, level, game, t, limit, off, bw, cw); } else game.paint(c); c.restore(); }
     while (game.sounds.length) { const s = game.sounds.shift(); if (typeof s === 'string') play(s); else if (s.voice) voice(s.voice, s.freq, s.delay, s.len, s.vol); else play(s.name, s.delay); }
     if (game.ambient) ambience(running && !paused && !closed ? game.ambient() : null);
     readout();
@@ -174,7 +183,8 @@ export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(
   function stop() {
     closed = true; running = false; cancelAnimationFrame(raf); if (game.ambient) ambience(null);
     removeEventListener('keydown', keydown); removeEventListener('keyup', keyup);
-    document.removeEventListener('visibilitychange', hide); removeEventListener('blur', hide);
+    document.removeEventListener('visibilitychange', hide); removeEventListener('blur', hide); removeEventListener('resize', onResize); removeEventListener('orientationchange', onResize);
+    setSize(MIN_W, 520); SAFE.l = SAFE.r = 0;
   }
   // Show the first frame right away, but only run once the 3, 2, 1 is done.
   last = performance.now();

@@ -1,7 +1,9 @@
 // A tiny low-poly 3D renderer for the 2D canvas: a camera, convex solids with flat shading, a height-field terrain,
 // distance fog and near-plane clipping. No libraries. y is up, z is forward at yaw 0, x is right.
-import { W } from './kit.js';
-export const F = 330, CY = 232, NEAR = 2;
+import { W, H } from './kit.js';
+export const F = 330, NEAR = 2;
+export let CY = 232; // where the horizon sits: set each frame from the board height
+export const setCY = v => { CY = v; };
 export const LIGHT = (() => { const l = [0.45, 0.8, 0.35], n = Math.hypot(...l); return l.map(v => v / n); })();
 export const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, fx: 0, fy: 0, fz: 1, fog: [200, 220, 240], near: 700, far: 3000 };
 
@@ -39,7 +41,7 @@ export function fillView(c, vs, style, seam = false) {
     if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
     i ? c.lineTo(x, y) : c.moveTo(x, y);
   }
-  if (maxx < -90 || minx > W + 90 || maxy < -90 || miny > 620) return;
+  if (maxx < -90 || minx > W + 90 || maxy < -90 || miny > H + 100) return;
   if (maxx - minx > 9000 || maxy - miny > 9000) return;
   c.fillStyle = style; c.fill(); if (seam) { c.strokeStyle = style; c.lineWidth = 1; c.stroke(); }
 }

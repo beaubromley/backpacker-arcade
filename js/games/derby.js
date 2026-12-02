@@ -78,7 +78,7 @@ export default {
       block(c, '#2f6a52', -8, 126, W + 12, 20, 7);
       c.fillStyle = gradient(c, 144, H, '#6fae55', '#4f9040'); c.fillRect(0, 144, W, H - 144);
       for (let i = -4 - 2 * Math.ceil(W / 360); i < 5 + 2 * Math.ceil(W / 360); i += 2) poly(c, 'rgba(255,255,255,.07)', [[W / 2 + i * 22, 144], [W / 2 + (i + 1) * 22, 144], [W / 2 + (i + 1) * 100, H], [W / 2 + i * 100, H]]);
-      poly(c, '#dba96e', [[W / 2, 146], [306, 258], [W / 2, 400], [54, 258]]); poly(c, '#74b35a', [[W / 2, W / 2], [264, 256], [W / 2, 350], [96, 256]]);
+      poly(c, '#dba96e', [[W / 2, 146], [W / 2 + 126, 258], [W / 2, 400], [W / 2 - 126, 258]]); poly(c, '#74b35a', [[W / 2, 180], [W / 2 + 84, 256], [W / 2, 350], [W / 2 - 84, 256]]);
       gem(c, '#d29a5f', W / 2, FROM + 38, 30, 10, { sides: 10 }); gem(c, '#dba96e', W / 2, 452, 118, 56, { sides: 14, depth: 0.12 });
       for (const k of [-1, 1]) { c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 2.5; c.strokeRect(W / 2 + k * 54 - 20, PLATE - 8, 40, 58); }
       poly(c, '#ffffff', [[W / 2 - 20, PLATE + 10], [W / 2 + 20, PLATE + 10], [W / 2 + 20, PLATE + 20], [W / 2, PLATE + 32], [W / 2 - 20, PLATE + 20]]);

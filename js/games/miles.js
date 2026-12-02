@@ -1,8 +1,8 @@
 // Miles: a boy named Miles, an endless world, and nowhere he has to be. Start at home on foot, find a bike, a jeep, a boat or a plane,
 // and see how far you can go. The score is how far you have travelled: feet for the first mile, then miles. There is no clock.
 import { shade, poly, words } from '../lowpoly.js';
-import { W, H, base, clamp } from '../kit.js';
-import { cam, setCam, project, hex, mix } from '../mini3d.js';
+import { W, H, SAFE, base, clamp } from '../kit.js';
+import { cam, setCam, project, hex, mix, CY, setCY } from '../mini3d.js';
 import { createWorld, drawLand, sm, BIOME_NAME, LM_NAME, VC, BAYS, LAUNCH, resetTerrainCache } from '../miles-world.js';
 import { boyParts, vehicleParts, drawParts, chuteParts, skydiverParts, setSuit } from '../miles-models.js';
 import { animalParts, birdParts, animalsIn, flocksIn, stepAnimal, heightOf, NAME as ANIMAL_NAME, KINDS as ANIMAL_KINDS, AV, BV } from '../miles-animals.js';
@@ -10,10 +10,10 @@ import { makeCave, caveStep, drawCave } from '../miles-cave.js';
 
 const STICK = 46, TAU = Math.PI * 2;
 const wrapA = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
-const ACT = { get x() { return W - 50; }, get y() { return H - 178; }, r: 30 };
-const GAS = { get x() { return W - 58; }, get y() { return H - 80; }, r: 42 };
-const BRK = { get x() { return W - 152; }, get y() { return H - 62; }, r: 31 };
-const END = { x: 10, y: 92, w: 96, h: 26 };
+const ACT = { get x() { return W - 50 - SAFE.r; }, get y() { return H - 178; }, r: 30 };
+const GAS = { get x() { return W - 58 - SAFE.r; }, get y() { return H - 80; }, r: 42 };
+const BRK = { get x() { return W - 152 - SAFE.r; }, get y() { return H - 62; }, r: 31 };
+const END = { get x() { return 10 + SAFE.l; }, y: 92, w: 96, h: 26 };
 // Every vehicle is a row here: how it drives, how the camera sits behind it, what it costs to keep at home. To add a vehicle, add a row,
 // a model in miles-models.js, and a line in the spawn table in miles-world.js.
 const VEH = {
@@ -52,7 +52,7 @@ const TINT = { moon: '#0a0b10', mars: '#c98c62', station: '#0a0b10', desert: '#e
 const hash = (a, b) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 export default {
-  id: 'miles', title: 'Miles', tag: 'Explore', fps: 30, res: 0.7, color: '#3f9a5a', deep: true, wide: true, tapKey: false, previewSeed: 7, previewTime: 0.12,
+  id: 'miles', title: 'Miles', tag: 'Explore', fps: 30, res: 0.7, fluid: true, color: '#3f9a5a', deep: true, wide: true, tapKey: false, previewSeed: 7, previewTime: 0.12,
   blurb: 'Miles has nowhere to be. Run, skate, bike, drive, boat, jet ski and fly across an endless world of deserts, forests, jungles and snow, and see how far you get.',
   how: 'Drag anywhere like a joystick to run. Hold SPRINT to go faster until Miles runs out of breath. Tap the round button to get on or off a vehicle (or to jump). In a vehicle, steer with the stick and hold GAS to go and BRAKE to stop. In a plane, hold THROTTLE and it takes off by itself; then the stick climbs, dives and turns, and the throttle and brake set your speed. Hold END TRIP when you are done. The score is how far you travelled.',
   keys: 'Arrow keys or WASD to run and steer. X to sprint or hold the gas, Z to brake, Space, Enter or F to get on and off (or jump).',
@@ -249,10 +249,10 @@ export default {
       down(x, y, id) {
         if (this.inSpace) { this.spaceDown(x, y); return; }
         if (this.showMap) {
-          if (Math.hypot(x - (W - 30), y - 30) < 26) { this.toggleMap(); return; }
+          if (Math.hypot(x - (W - 30 - SAFE.r), y - 30) < 26) { this.toggleMap(); return; }
           this.mp.set(id, { x, y, sx: x, sy: y, moved: false }); if (this.mp.size === 2) { const [a, b] = [...this.mp.values()]; this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mz: this.mz }; } return;
         }
-        if (Math.hypot(x - (W - 40), y - 50) < 34) { this.toggleMap(); return; }
+        if (Math.hypot(x - (W - 40 - SAFE.r), y - 50) < 34) { this.toggleMap(); return; }
         if (Math.hypot(x - ACT.x, y - ACT.y) < ACT.r + 14) { this.actId = id; this.act(); return; }
         if (Math.hypot(x - GAS.x, y - GAS.y) < GAS.r + 12) { this.gasId = id; return; }
         if (this.mode !== 'foot' && Math.hypot(x - BRK.x, y - BRK.y) < BRK.r + 12) { this.brkId = id; return; }
@@ -550,13 +550,14 @@ function skyState(tod) {
   return { e, top, hor, dark: (1 - (0.3 + 0.7 * sm(-0.2, 0.25, e))) * 0.62, stars: sm(-0.05, -0.35, e) };
 }
 const rgb = (a, k = 1) => `rgb(${Math.min(255, a[0] * k) | 0},${Math.min(255, a[1] * k) | 0},${Math.min(255, a[2] * k) | 0})`;
-function horizonY() { return 232 + 330 * Math.tan(cam.pitch); }
+function horizonY() { return CY + 330 * Math.tan(cam.pitch); }
 
 function scene(c, g) {
   sceneMain(c, g);
   const wa = g.now - g.warpAt; if (wa >= 0 && wa < 0.9) { c.globalAlpha = (1 - wa / 0.9) * 0.9; c.fillStyle = '#eaf6ff'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
 }
 function sceneMain(c, g) {
+  setCY(H * 0.446);
   if (g.inCave) { drawCave(c, g); hud(c, g); return; }
   if (g.inSpace) {
     // The climb carries on into space: the world fades out under the space scene while the rocket is still rising.
@@ -784,7 +785,7 @@ function drawMap(c, g) {
   words(c, 'N', cx, cy - half + 14, 13, '#ff6a4a', '#0f1626');
   if (g.probe) { const px = X(g.probe.x), py = Y(g.probe.z); c.strokeStyle = '#ffffff'; c.lineWidth = 1.6; c.beginPath(); c.arc(px, py, 7, 0, 7); c.moveTo(px - 11, py); c.lineTo(px + 11, py); c.moveTo(px, py - 11); c.lineTo(px, py + 11); c.stroke(); }
   c.restore(); c.strokeStyle = '#fffaf0'; c.lineWidth = 2.5; c.strokeRect(cx - half, cy - half, half * 2, half * 2);
-  { const bx = W - 30, by = 30; c.fillStyle = '#26324a'; c.beginPath(); c.arc(bx, by, 20, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.stroke(); c.beginPath(); c.moveTo(bx - 7, by - 7); c.lineTo(bx + 7, by + 7); c.moveTo(bx + 7, by - 7); c.lineTo(bx - 7, by + 7); c.lineWidth = 3; c.stroke(); }
+  { const bx = W - 30 - SAFE.r, by = 30; c.fillStyle = '#26324a'; c.beginPath(); c.arc(bx, by, 20, 0, 7); c.fill(); c.strokeStyle = '#fffaf0'; c.lineWidth = 2; c.stroke(); c.beginPath(); c.moveTo(bx - 7, by - 7); c.lineTo(bx + 7, by + 7); c.moveTo(bx + 7, by - 7); c.lineTo(bx - 7, by + 7); c.lineWidth = 3; c.stroke(); }
 
   words(c, `${(half * 2 * ft / 5280).toFixed(1)} mi across`, 180, 446, 11, '#cfe0ff'); words(c, g.probe ? `That spot: ${g.probe.ft < 0 ? `${Math.round(-g.probe.ft).toLocaleString('en-US')} ft under water` : `${Math.round(g.probe.ft).toLocaleString('en-US')} ft elevation`}` : `You are at ${Math.round(g.y).toLocaleString('en-US')} ft elevation`, 180, 478, 13, '#ffe9a0', '#1d1b16'); words(c, 'Drag to move \u00b7 pinch to zoom \u00b7 tap a spot', 180, 498, 11, '#fffaf0', '#1d1b16');
 }
@@ -829,12 +830,12 @@ const w_ground = g => Math.max(g.w.height(g.x, g.z), 0);
 function hud(c, g) {
   const t = g.now, ft = g.dist, soft = 'rgba(20,24,40,.55)';
   // Distance, the big number.
-  c.textAlign = 'left'; c.font = '800 28px "Avenir Next", system-ui, sans-serif'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(20,24,40,.7)'; c.lineWidth = 5; c.strokeText(fmt(ft), 14, 36); c.fillStyle = '#fffaf0'; c.fillText(fmt(ft), 14, 36);
-  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${g.inCave ? `Cave \u00b7 ${Math.max(0, Math.round(-g.y))} ft deep` : BIOME_NAME[g.curB]}  ·  ${g.mode === 'rocket' ? `${Math.round(g.y).toLocaleString('en-US')} ft up` : `${Math.round(g.speed * 0.682)} mph`}${g.wx > 0.3 ? (g.wType === 'snow' ? '  ·  Blizzard' : g.wType === 'sand' ? '  ·  Sandstorm' : g.wx > 0.7 ? '  ·  Thunderstorm' : '  ·  Rain') : ''}`; c.strokeText(sub, 15, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15, 56);
-  if (ft < 5280) { c.fillStyle = soft; c.fillRect(14, 64, 110, 6); c.fillStyle = '#ffd45c'; c.fillRect(14, 64, 110 * clamp(ft / 5280, 0, 1), 6); c.font = '700 10px "Avenir Next", system-ui, sans-serif'; c.fillStyle = '#fffaf0'; c.fillText('to the first mile', 14, 82); }
+  c.textAlign = 'left'; c.font = '800 28px "Avenir Next", system-ui, sans-serif'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(20,24,40,.7)'; c.lineWidth = 5; c.strokeText(fmt(ft), 14 + SAFE.l, 36); c.fillStyle = '#fffaf0'; c.fillText(fmt(ft), 14 + SAFE.l, 36);
+  c.font = '700 12px "Avenir Next", system-ui, sans-serif'; const sub = `${g.inCave ? `Cave \u00b7 ${Math.max(0, Math.round(-g.y))} ft deep` : BIOME_NAME[g.curB]}  ·  ${g.mode === 'rocket' ? `${Math.round(g.y).toLocaleString('en-US')} ft up` : `${Math.round(g.speed * 0.682)} mph`}${g.wx > 0.3 ? (g.wType === 'snow' ? '  ·  Blizzard' : g.wType === 'sand' ? '  ·  Sandstorm' : g.wx > 0.7 ? '  ·  Thunderstorm' : '  ·  Rain') : ''}`; c.strokeText(sub, 15 + SAFE.l, 56); c.fillStyle = '#fffaf0'; c.fillText(sub, 15 + SAFE.l, 56);
+  if (ft < 5280) { c.fillStyle = soft; c.fillRect(14 + SAFE.l, 64, 110, 6); c.fillStyle = '#ffd45c'; c.fillRect(14 + SAFE.l, 64, 110 * clamp(ft / 5280, 0, 1), 6); c.font = '700 10px "Avenir Next", system-ui, sans-serif'; c.fillStyle = '#fffaf0'; c.fillText('to the first mile', 14 + SAFE.l, 82); }
   // The way home.
   if (!g.inCave && !g.inSpace) {
-  const hx = g.homeP.x - g.x, hz = g.homeP.z - g.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz) - cam.yaw, cx = W - 40, cy = 50, an = -cam.yaw; // north is straight ahead at the start (+z): up on the map
+  const hx = g.homeP.x - g.x, hz = g.homeP.z - g.z, hd = Math.hypot(hx, hz), a = Math.atan2(hx, hz) - cam.yaw, cx = W - 40 - SAFE.r, cy = 50, an = -cam.yaw; // north is straight ahead at the start (+z): up on the map
   c.fillStyle = soft; c.beginPath(); c.arc(cx, cy, 28, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1.5; c.stroke();
   for (let k = 1; k < 4; k++) { c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(cx + Math.sin(an + k * Math.PI / 2) * 22, cy - Math.cos(an + k * Math.PI / 2) * 22, 1.8, 0, 7); c.fill(); }
   poly(c, '#ffd45c', [[cx + Math.sin(a) * 14, cy - Math.cos(a) * 14], [cx + Math.sin(a + 2.5) * 8, cy - Math.cos(a + 2.5) * 8], [cx + Math.sin(a + Math.PI) * 3, cy - Math.cos(a + Math.PI) * 3], [cx + Math.sin(a - 2.5) * 8, cy - Math.cos(a - 2.5) * 8]]);

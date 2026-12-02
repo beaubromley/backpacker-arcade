@@ -1,6 +1,7 @@
 // Caves for Miles: walk into a rocky hillside entrance and you are inside a dark winding cave of tunnels and glowing chambers,
 // with stalactites, crystals, bats and a treasure chest at the very end. The cave is its own little place (a path of round rooms
 // joined by tunnels); the world outside waits where you left it.
+import { W, H } from './kit.js';
 import { cam, setCam, toView, fillView, fogged, project, drawSolid, cyl, box, hex } from './mini3d.js';
 import { drawParts, boyParts } from './miles-models.js';
 import { birdParts } from './miles-animals.js';
@@ -96,7 +97,7 @@ export function caveStep(g, dt, t, inp, runMax, runSpr) {
 
 // ---- Drawing: black air, a dark floor, rocks that fade into the dark, glowing crystals and a small circle of torch light.
 export function drawCave(c, g) {
-  const C = g.cave, W = 360, H = 520;
+  const C = g.cave;
   c.fillStyle = '#05060a'; c.fillRect(0, 0, W, H);
   const gr = c.createLinearGradient(0, 0, 0, 230); gr.addColorStop(0, '#0b0d14'); gr.addColorStop(1, '#05060a'); c.fillStyle = gr; c.fillRect(0, 0, W, 230);
   // Floor tiles around the camera.

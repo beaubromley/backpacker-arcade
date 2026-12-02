@@ -2,8 +2,11 @@
 import { effects } from './lowpoly.js';
 // The board is always 520 tall. Its width is 360 (a portrait phone) unless the game supports wide boards and the screen is landscape;
 // W is a live binding, so every game reads the current width each time it updates or draws.
-export const H = 520, MIN_W = 360, MAX_W = 760;
-export let W = MIN_W;
+export const MIN_W = 360, MAX_W = 760;
+export let H = 520, W = MIN_W;
+// Games that fill the whole screen (Miles) take any board size, and keep clear of the notch and home bar with SAFE (in board units).
+export const SAFE = { l: 0, r: 0 };
+export const setSize = (w, h) => { W = Math.round(Math.min(1600, Math.max(MIN_W, w))); H = Math.round(Math.max(300, h)); return W; };
 export const setWidth = w => { W = Math.round(Math.min(MAX_W, Math.max(MIN_W, w))); return W; };
 export const GOOD = '#1f7a4a', BAD = '#c43d2b', GREAT = '#1f5f9e';
 
