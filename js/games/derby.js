@@ -7,7 +7,8 @@ const FROM = 150, PLATE = 420;
 // How each pitch travels: u is how far along it is (0 to 1 at the plate), x its sideways break, y its loft.
 const KINDS = {
   fastball: { name: 'Fastball', time: p => 0.9 - 0.42 * p, u: s => s, x: () => 0, y: s => 14 * Math.sin(Math.PI * s) },
-  changeup: { name: 'Changeup', time: p => 1.35 - 0.45 * p, u: s => s < 1 ? 1 - (1 - s) ** 1.9 * 0.85 - 0.15 * (1 - s) : 1 + (s - 1) * 0.15, x: () => 0, y: s => 22 * Math.sin(Math.PI * s) },
+  // The changeup eases off but is still moving as it crosses the plate (it used to creep up and sit there before the timing window).
+  changeup: { name: 'Changeup', time: p => 1.35 - 0.45 * p, u: s => s < 1 ? 0.75 * s + 0.25 * (1 - (1 - s) ** 2) : 1 + (s - 1) * 0.75, x: () => 0, y: s => 22 * Math.sin(Math.PI * s) },
   curve: { name: 'Curveball', time: p => 1.25 - 0.45 * p, u: s => 0.45 * s + 0.55 * s ** 3, x: (s, side) => side * 95 * Math.sin(Math.PI * Math.min(1, s) ** 1.6), y: s => 30 * Math.sin(Math.PI * s) },
   slow: { name: 'Slow lob', time: p => 1.9 - 0.45 * p, u: s => s, x: () => 0, y: s => 150 * Math.sin(Math.PI * s) },
 };
