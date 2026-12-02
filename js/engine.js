@@ -70,8 +70,8 @@ export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(
   const screenW = Math.min(MAX_W, Math.max(MIN_W, Math.round(H * (innerWidth - 20) / Math.max(200, innerHeight - 80))));
   const bw = setWidth(def.wide ? screenW : 0), cw = def.wide ? bw : screenW, off = (cw - bw) / 2;
   // Draw at the real pixel size the board will be shown at (an iPad shows it much bigger than a phone), between 2x and 4x.
-  const shown = Math.min(innerWidth - 20, (innerHeight - 80) * cw / H), scale = Math.min(4, Math.max(2, Math.round(shown * (window.devicePixelRatio || 1) / cw)));
-  const canvas = el('canvas', { className: 'board', width: cw * scale, height: H * scale, ariaLabel: def.title, tabIndex: 0 });
+  const shown = Math.min(innerWidth - 20, (innerHeight - 80) * cw / H), scale = def.res ? Math.min(4, Math.max(1.5, Math.round(shown * (window.devicePixelRatio || 1) * def.res / cw * 2) / 2)) : Math.min(4, Math.max(2, Math.round(shown * (window.devicePixelRatio || 1) / cw))); // heavy games can ask for a lighter canvas (def.res) and a frame cap (def.fps)
+  const canvas = el('canvas', { className: 'board', width: Math.round(cw * scale), height: Math.round(H * scale), ariaLabel: def.title, tabIndex: 0 });
   const c = canvas.getContext('2d');
   c.scale(scale, scale);
   const game = prep(def.make(level, random(seed), up, extra));
@@ -84,7 +84,7 @@ export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(
     el('p', { className: 'hud' }, el('span', {}, 'Score ', score), mid, clock, pause),
     el('div', { className: 'boardwrap' }, canvas, pauseBox));
 
-  let running = false, paused = false, closed = false, t = 0, acc = 0, last = 0, raf = 0, endAt = -1;
+  let running = false, paused = false, closed = false, t = 0, acc = 0, last = 0, raf = 0, endAt = -1, lastDraw = 0, redraw = true;
   const limit = seconds(level);
   const at = e => { const r = canvas.getBoundingClientRect(); return { x: Math.min(bw, Math.max(0, (e.clientX - r.left) / r.width * cw - off)), y: (e.clientY - r.top) / r.height * H }; };
   const live = () => running && !paused && endAt < 0;
@@ -119,7 +119,7 @@ export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(
 
   function setPaused(on) {
     if (!running || endAt >= 0) return;
-    paused = on; pauseBox.hidden = !on; last = performance.now();
+    paused = on; pauseBox.hidden = !on; last = performance.now(); redraw = true;
     if (!on) { game.keys.clear(); tapping = false; canvas.focus({ preventScroll: true }); } else resume.focus?.({ preventScroll: true });
   }
   function readout() {
@@ -134,13 +134,16 @@ export function runGame({ def, index, up = {}, extra, onSave, seed = Math.floor(
   }
   function frame(ts) {
     raf = requestAnimationFrame(frame);
+    if (def.fps && ts - lastDraw < 1000 / def.fps - 3) return; lastDraw = ts; // frame cap: skip this screen refresh
     const dt = Math.min(0.1, (ts - last) / 1000); last = ts;
     if (running && !paused) {
       acc += dt;
       while (acc >= STEP && !closed) { acc -= STEP; step(); if (endAt >= 0 && t >= endAt) return finish(); }
     }
-    c.fillStyle = '#1d2433'; c.fillRect(0, 0, cw, H);
-    if (off) { c.save(); c.translate(off, 0); c.beginPath(); c.rect(0, 0, bw, H); c.clip(); game.paint(c); c.restore(); fillSides(c, canvas, scale, off, bw); sideCards(c, def, level, game, t, limit, off, bw, cw); } else game.paint(c);
+    // While paused (after one last frame) or with the page hidden, nothing needs drawing.
+    const skipDraw = document.hidden || (paused && !redraw); redraw = false;
+    if (!skipDraw) { c.fillStyle = '#1d2433'; c.fillRect(0, 0, cw, H);
+    if (off) { c.save(); c.translate(off, 0); c.beginPath(); c.rect(0, 0, bw, H); c.clip(); game.paint(c); c.restore(); fillSides(c, canvas, scale, off, bw); sideCards(c, def, level, game, t, limit, off, bw, cw); } else game.paint(c); }
     while (game.sounds.length) { const s = game.sounds.shift(); if (typeof s === 'string') play(s); else if (s.voice) voice(s.voice, s.freq, s.delay, s.len, s.vol); else play(s.name, s.delay); }
     if (game.ambient) ambience(running && !paused && !closed ? game.ambient() : null);
     readout();
