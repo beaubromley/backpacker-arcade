@@ -52,9 +52,9 @@ const TINT = { moon: '#0a0b10', mars: '#c98c62', station: '#0a0b10', desert: '#e
 const hash = (a, b) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 export default {
-  id: 'miles', title: 'Miles', tag: 'Explore', fps: 30, res: 0.7, fluid: true, color: '#3f9a5a', deep: true, wide: true, tapKey: false, previewSeed: 7, previewTime: 0.12,
+  id: 'miles', title: 'Miles', tag: 'Explore', fps: 60, res: 0.7, fluid: true, color: '#3f9a5a', deep: true, wide: true, tapKey: false, previewSeed: 7, previewTime: 0.12,
   blurb: 'Miles has nowhere to be. Run, skate, bike, drive, boat, jet ski and fly across an endless world of deserts, forests, jungles and snow, and see how far you get.',
-  how: 'Drag anywhere like a joystick to run. Hold SPRINT to go faster until Miles runs out of breath. Tap the round button to get on or off a vehicle (or to jump). In a vehicle, steer with the stick and hold GAS to go and BRAKE to stop. In a plane, hold THROTTLE and it takes off by itself; then the stick climbs, dives and turns, and the throttle and brake set your speed. Hold END TRIP when you are done. The score is how far you travelled.',
+  how: 'Drag the bottom half of the screen like a joystick to run, and the top half to look around. Hold SPRINT to go faster until Miles runs out of breath. Tap the round button to get on or off a vehicle (or to jump). In a vehicle, steer with the stick and hold GAS to go and BRAKE to stop. In a plane, hold THROTTLE and it takes off by itself; then the stick climbs, dives and turns, and the throttle and brake set your speed. Hold END TRIP when you are done. The score is how far you travelled.',
   keys: 'Arrow keys or WASD to run and steer. X to sprint or hold the gas, Z to brake, Space, Enter or F to get on and off (or jump).',
   // One endless level: Miles keeps a running total of miles and the vehicles he has found, saved between trips.
   single: true, animalTotal: 17,
@@ -86,7 +86,7 @@ export default {
       wonders, summits, explored, exploredAt: 0, exploredSaved: explored.size, through: new Set(saved().through ?? []), warpAt: -9, showMap: false, mp: new Map(), pinch: null, mz: 26, mcx: 0, mcz: 0, mkey: null, pex: {}, probe: null, mapZoom: 1, mapList: null, exploreAt: 0,
       level, w, veh, disc, extra, spotted, chests, cavesSeen, animals: [], genA: new Set(), faunaAt: 0, chirpAt: 0, inCave: null, cave: null, caveCool: 0, caveHintAt: -9, helpAt: 0, fed: 0, feedAt: 0, gen: new Set(), taken: new Set(), parts: [],
       mode: 'foot', cur: null, x: 0, y: gnd(0, 34), z: 34, yaw: 0, camYaw: Math.PI - 0.5, vx: 0, vz: 0, vy: 0, along: 0, grounded: true, onGround: true, pitch: 0, roll: 0, ph: 0, spin: 0, steerVis: 0, prop: 0, speed: 0, camD: 30,
-      stick: null, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
+      stick: null, lookId: null, lookX: 0, lookY: 0, lookYaw: 0, lookPitch: 0, lookAt: -9, actId: null, gasId: null, brkId: null, stamina: 100, tired: false, sprintK: 0, assist: 0, wx: 0, wt: 0, wType: 'rain', stormOn: false, flash: 0, nextFlash: 0, bolt: null, solids2: [], shoreAt: -9, endId: null, endAt: 0, ending: 0, dist: 0, lx: 0, lz: 34, tod: 0.3, vis: new Set(), found: new Set(), usedV: new Set(), far: 0, curB: 'meadow', banner: null, bannerAt: -9, hintAt: -9, hint: '',
       pendB: null, pendAt: 0, announced: null, seen: 0, tick: 0, fogTint: hex('#bfe3f7'), snowAmt: 0, shakeAt: -9, thudAt: -9, swim: false, final: false,
       // The weather you hear: rain on the ground, wind in a sandstorm or blizzard, and a low rumble when the storm is big.
       ambient() { const wx = this.wx, rain = this.wType === 'rain' ? wx : 0, wind = this.wType === 'rain' ? wx * 0.35 : wx; return this.inCave ? { wind: 0.04 } : { rain: rain > 0.12 ? rain : 0, wind: wx > 0.12 ? wind : 0, storm: this.wType === 'rain' && wx > 0.6 ? (wx - 0.6) / 0.4 : 0 }; },
@@ -111,7 +111,7 @@ export default {
         const gy = Math.max(w.height(this.x, this.z), 0), agl = this.y - gy;
         if (!this.chuteOpen && agl < 190) { this.openChute(); this.toast('Auto parachute!', '#ffe9a0'); }
         this.chuteK += ((this.chuteOpen ? 1 : 0) - this.chuteK) * Math.min(1, 3.2 * dt);
-        const f = [Math.sin(this.camYaw), Math.cos(this.camYaw)], r = [Math.cos(this.camYaw), -Math.sin(this.camYaw)], wx = f[0] * inp.fwd + r[0] * inp.side, wz = f[1] * inp.fwd + r[1] * inp.side, m = Math.min(1, Math.hypot(wx, wz));
+        const vy = this.camYaw + this.lookYaw, f = [Math.sin(vy), Math.cos(vy)], r = [Math.cos(vy), -Math.sin(vy)], wx = f[0] * inp.fwd + r[0] * inp.side, wz = f[1] * inp.fwd + r[1] * inp.side, m = Math.min(1, Math.hypot(wx, wz));
         const topH = this.chuteOpen ? 30 : 38, k = Math.min(1, (this.chuteOpen ? 2.2 : 1.0) * dt);
         this.vx += (wx * topH * (m > 0.02 ? 1 : 0) - this.vx) * k * (m > 0.05 ? 1 : 0.4); this.vz += (wz * topH * (m > 0.02 ? 1 : 0) - this.vz) * k * (m > 0.05 ? 1 : 0.4);
         if (this.chuteOpen) this.vy += (-19 - this.vy) * Math.min(1, 2.6 * dt); else this.vy = Math.max(-100, this.vy - 38 * dt);
@@ -257,6 +257,8 @@ export default {
         if (Math.hypot(x - GAS.x, y - GAS.y) < GAS.r + 12) { this.gasId = id; return; }
         if (this.mode !== 'foot' && Math.hypot(x - BRK.x, y - BRK.y) < BRK.r + 12) { this.brkId = id; return; }
         if (x >= END.x - 6 && x <= END.x + END.w + 6 && y >= END.y - 6 && y <= END.y + END.h + 6) { this.endId = id; this.endAt = this.now; return; }
+        // The bottom half of the screen is the control stick, the top half looks around.
+        if (y < H * 0.5) { if (this.lookId === null) { this.lookId = id; this.lookX = x; this.lookY = y; } return; }
         if (!this.stick) this.stick = { id, x0: x, y0: y, x, y };
       },
       move(x, y, id) {
@@ -266,8 +268,10 @@ export default {
           if (this.mp.size >= 2 && this.pinch) { const [a, b] = [...this.mp.values()]; this.mz = clamp(this.pinch.mz * this.pinch.d / (Math.hypot(a.x - b.x, a.y - b.y) || 1), this.planet ? 3 : 6, this.planet ? 200 : 400); }
           else if (m.moved) { this.mcx -= dx * this.mz; this.mcz += dy * this.mz; }
           return;
-        } if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; } },
+        } if (this.stick && this.stick.id === id) { this.stick.x = x; this.stick.y = y; }
+        if (this.lookId === id) { const dx = x - this.lookX, dy = y - this.lookY; this.lookX = x; this.lookY = y; if (this.inCave) this.camYaw += dx * 0.008; else if (!this.inSpace) { this.lookYaw = clamp(this.lookYaw + dx * 0.0075, -3.3, 3.3); this.lookPitch = clamp(this.lookPitch - dy * 0.004, -0.45, 0.75); } this.lookAt = this.now; } },
       up(x, y, from, id) {
+        if (this.lookId === id) { this.lookId = null; this.lookAt = this.now; }
         const m = this.mp.get(id);
         if (m) { if (!m.moved && this.mp.size === 1 && Math.abs(x - 180) < 165 && Math.abs(y - 255) < 165) { const wx = this.mcx + (x - 180) * this.mz, wz = this.mcz - (y - 255) * this.mz; this.probe = { x: wx, z: wz, ft: this.w.heightR(wx, wz) }; this.sfx('click'); } this.mp.delete(id); this.pinch = null; if (this.mp.size === 1) for (const q of this.mp.values()) q.moved = true; return; } if (this.actId === id) this.actId = null; if (this.gasId === id) this.gasId = null; if (this.brkId === id) this.brkId = null; if (this.endId === id) { this.endId = null; this.ending = 0; } if (this.stick && this.stick.id === id) this.stick = null; },
       key(code, on) { if (on && code === 'KeyM') { this.toggleMap(); return; } if (on && this.showMap) { this.showMap = false; return; } if (on && (code === 'Space' || code === 'Enter' || code === 'KeyF')) this.act(); },
@@ -322,7 +326,7 @@ export default {
         return 1;
       },
       footStep(dt, t, inp) {
-        const f = [Math.sin(this.camYaw), Math.cos(this.camYaw)], r = [Math.cos(this.camYaw), -Math.sin(this.camYaw)];
+        const vy = this.camYaw + this.lookYaw, f = [Math.sin(vy), Math.cos(vy)], r = [Math.cos(vy), -Math.sin(vy)];
         const wx = f[0] * inp.fwd + r[0] * inp.side, wz = f[1] * inp.fwd + r[1] * inp.side, m = Math.min(1, Math.hypot(wx, wz));
         const h0 = w.height(this.x, this.z); this.swim = h0 < -1.4;
         const want = inp.gas && !this.tired && m > 0.3 && !this.swim;
@@ -503,14 +507,16 @@ export default {
         else { if (spd > 6 && !plane) { const vh = Math.atan2(this.vx, this.vz); if (Math.abs(wrapA(vh - this.yaw)) < 1.2) tgt = this.yaw + wrapA(vh - this.yaw) * 0.5; } this.camYaw += wrapA(tgt - this.camYaw) * Math.min(1, (plane ? 3.2 : 4.2) * dt); }
         const K = m === 'foot' ? 1 : 0.72, dd = (P.cam[0] + clamp(spd * (plane ? 0.06 : 0.1), 0, 22) + (m === 'foot' ? this.sprintK * 4 : 0)) * K * (this.skydive ? 1.6 : 1), hh = P.cam[1] * K * (this.skydive ? 1.8 : 1) + (plane ? this.pitch * 16 : 0);
         this.camD += (dd - this.camD) * Math.min(1, 3 * dt);
-        let D = this.camD, cx = this.x - Math.sin(this.camYaw) * D, cz = this.z - Math.cos(this.camYaw) * D;
+        if (this.lookId === null && this.now - this.lookAt > 1.1) { const k = Math.exp(-2.6 * dt); this.lookYaw *= k; this.lookPitch *= k; if (Math.abs(this.lookYaw) < 0.002) this.lookYaw = 0; if (Math.abs(this.lookPitch) < 0.002) this.lookPitch = 0; } // after a while the view swings back behind you
+        const vyaw = this.camYaw + this.lookYaw;
+        let D = this.camD, cx = this.x - Math.sin(vyaw) * D, cz = this.z - Math.cos(vyaw) * D;
         let cy = this.y + hh;
         if (m === 'foot' && !this.skydive && !this.grounded && !this.swim) { const gy0 = w.height(this.x, this.z), up = this.y - gy0; if (up > 0 && up < 40) cy = gy0 + up * 0.3 + hh; } // the camera stays low on a jump so the shadow stays on the ground below you
         // If the camera would end up inside a tree or a building, pull it in closer to Miles.
         for (let n = 0; n < 6; n++) {
           let hit = false;
           for (const o of w.solidsNear(cx, cz, 30, this.solids2)) { const canopy = o.t === 'oak' || o.t === 'jtree' || o.t === 'pine' || o.t === 'spine' || o.t === 'acacia' ? o.H * 0.42 : 0; if (cy < o.y + o.H + 2 && Math.hypot(cx - o.x, cz - o.z) < Math.max(o.cr + 3, canopy)) { hit = true; break; } }
-          if (!hit) break; D *= 0.78; cx = this.x - Math.sin(this.camYaw) * D; cz = this.z - Math.cos(this.camYaw) * D;
+          if (!hit) break; D *= 0.78; cx = this.x - Math.sin(vyaw) * D; cz = this.z - Math.cos(vyaw) * D;
         }
         // Stay well above the ground at the camera, and above any rise between the camera and Miles, so nothing covers him or the screen.
         const look = this.y + (m === 'foot' ? 4 : plane ? 6 : m === 'rocket' ? 14 : 5);
@@ -519,7 +525,7 @@ export default {
         if (cy < floor) cy = floor;
         this.cy = this.cy === undefined || snap || m === 'rocket' ? cy : this.cy + (cy - this.cy) * Math.min(1, (m === 'foot' || plane || m === 'rocket' ? 7 : 3.2) * dt);
         const pitch = -Math.atan2(this.cy - look, this.camD) * (plane ? 0.8 : 1);
-        setCam(cx, Math.max(this.cy, floor), cz, this.camYaw, pitch);
+        setCam(cx, Math.max(this.cy, floor), cz, vyaw, pitch + this.lookPitch);
         cam.far = 4600 - 2300 * this.wx; cam.near = 900 - 650 * this.wx;
       },
       update(dt, t) {
@@ -871,6 +877,6 @@ function hud(c, g) {
   // Messages: plain text on a soft dark card, wrapped to fit the screen.
   if (g.banner && t - g.bannerAt < 2.6) { const u = t - g.bannerAt; c.globalAlpha = clamp(Math.min(u * 4, (2.6 - u) * 2.5), 0, 1); notice(c, g.banner.text, 126 - Math.min(1, u * 3) * 6, 17, g.banner.color); c.globalAlpha = 1; }
   else if (t - g.hintAt < 1.8) { c.globalAlpha = clamp((1.8 - (t - g.hintAt)) * 2, 0, 1); notice(c, g.hint, 152, 15, '#ffd45c'); c.globalAlpha = 1; }
-  else if (t < 9 && !g.stick) { c.globalAlpha = clamp(9 - t, 0, 1); notice(c, 'Drag anywhere to run\nHold SPRINT to go faster\nFind a vehicle, tap GET ON', H - 168, 14, '#ffffff'); c.globalAlpha = 1; }
+  else if (t < 9 && !g.stick) { c.globalAlpha = clamp(9 - t, 0, 1); notice(c, 'Drag the bottom half to run\nDrag the top half to look around\nHold SPRINT to go faster\nFind a vehicle, tap GET ON', H - 190, 14, '#ffffff'); c.globalAlpha = 1; }
   g.fx.draw(c, t);
 }

@@ -2,6 +2,7 @@
 // it is generated around you as you travel. Terrain is drawn as a "clipmap" (fine cells near you, coarse cells far away), and
 // scenery (trees, rocks, buildings) is grown per 48 foot cell and cached. One world unit is one foot.
 import { getWonders } from './miles-wonders.js';
+import { W } from './kit.js';
 import { cam, toView, fillView, fogged, hex, mix, drawSolid, solid, box, cyl, strut, project, screenPoly, pyramid, NEAR } from './mini3d.js';
 
 export const SEA = 0, CELL = 48, VC = 700;
@@ -583,12 +584,14 @@ export function drawLand(c, w, t, ents) {
     const k = level(px, pz); if (k < 0) return;
     const s = STEPS[k], key = vkey(k, Math.floor(px / s), Math.floor(pz / s)); let b = buckets.get(key); if (!b) buckets.set(key, b = []); o.d2 = dist * dist; o.dist = dist; b.push(o);
   };
+  // How far sideways things can be and still show: the wider the screen, the wider the view.
+  const HF = Math.max(1.5, W / 2 / 330 + 0.12);
   // Gather scenery in front of the camera.
   const i0 = Math.floor((cam.x - rad) / CELL), i1 = Math.floor((cam.x + rad) / CELL), j0 = Math.floor((cam.z - rad) / CELL), j1 = Math.floor((cam.z + rad) / CELL);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const px = (i + 0.5) * CELL, pz = (j + 0.5) * CELL, dx = px - cam.x, dz = pz - cam.z, fz = dx * cam.fx + dz * cam.fz;
     if (fz < -90 || fz > rad + 60) continue;
-    const lat = Math.abs(dx * cam.rx + dz * cam.rz); if (lat > fz * 1.45 + 130) continue;
+    const lat = Math.abs(dx * cam.rx + dz * cam.rz); if (lat > fz * HF + 130) continue;
     for (const o of w.cell(i, j)) { const ox = o.x - cam.x, oz = o.z - cam.z, d = Math.hypot(ox, oz); if (d > rad) continue; put(o, d); }
   }
   for (const e of ents) { const d = Math.hypot(e.x - cam.x, e.z - cam.z); e.isEnt = true; put(e, d); }
@@ -608,7 +611,7 @@ export function drawLand(c, w, t, ents) {
       if (k && x0 >= hx0 && x0 + s <= hx1 && z0 >= hz0 && z0 + s <= hz1) continue;
       const mx = x0 + s / 2, mz = z0 + s / 2, dx = mx - cam.x, dz = mz - cam.z, fz = dx * cam.fx + dz * cam.fz;
       if (fz < -s * 2.2 || fz > cam.far + s) continue;
-      const lat = Math.abs(dx * cam.rx + dz * cam.rz); if (lat > Math.max(fz, 0) * 1.5 + s * 2.2 + 120) continue;
+      const lat = Math.abs(dx * cam.rx + dz * cam.rz); if (lat > Math.max(fz, 0) * HF + s * 2.2 + 120) continue;
       const a = getV(k, i, j), b = getV(k, i + 1, j), cc = getV(k, i, j + 1), d = getV(k, i + 1, j + 1), dist = Math.hypot(dx, dz);
       const ckey = vkey(k, i, j); let ci2 = ccache.get(ckey);
       if (!ci2) {
