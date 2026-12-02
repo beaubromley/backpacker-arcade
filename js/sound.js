@@ -114,104 +114,31 @@ export const outputLatency = () => (ctx ? (ctx.outputLatency || ctx.baseLatency 
 export function play(name, delay = 0) { if (ctx?.state === 'running' && soundOn()) FX[name]?.(delay); }
 
 // ---- Instruments for the band game. Notes can be scheduled a little ahead with `delay` (seconds).
-// Everything here goes through a small "studio": a compressor to keep chords from clipping and a room reverb that glues the
-// instruments together. Plucked strings (guitar, bass, arp) are physically modelled (Karplus-Strong) instead of raw oscillators,
-// and the drums are built from layers (a click, a body and a tail) rather than a single blip.
-function curve(k) { const n = 512, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } return c; }
-let studio, ksCache = new Map(), ampCurve, bigCurve;
-function room() { // an impulse response: a short burst of decaying, softly filtered noise, different in each ear
-  const len = Math.floor(ctx.sampleRate * 1.7), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { const t = i / ctx.sampleRate, env = Math.exp(-t * 3.4) * (1 - Math.exp(-t * 90)); lp += (((Math.random() * 2 - 1) * env) - lp) * (0.55 - 0.4 * Math.min(1, t / 1.2)); d[i] = lp * 1.6; } }
-  return ir;
-}
-function bus() {
-  if (studio && studio.ctx === ctx) return studio;
-  const input = ctx.createGain(), comp = ctx.createDynamicsCompressor(), master = ctx.createGain(), send = ctx.createGain(), verb = ctx.createConvolver(), wet = ctx.createGain(), hp = ctx.createBiquadFilter();
-  comp.threshold.value = -15; comp.knee.value = 12; comp.ratio.value = 3.2; comp.attack.value = 0.004; comp.release.value = 0.16;
-  hp.type = 'highpass'; hp.frequency.value = 28; master.gain.value = 0.95; wet.gain.value = 0.34; verb.buffer = room();
-  input.connect(hp).connect(comp); send.connect(verb).connect(wet).connect(comp); comp.connect(master).connect(ctx.destination);
-  studio = { ctx, input, send }; ksCache = new Map(); return studio;
-}
-// Routes a node to the studio: `dry` into the mix, `wet` into the reverb.
-function tapOut(node, vol = 1, wet = 0) { const b = bus(), g = ctx.createGain(); g.gain.value = vol; node.connect(g); g.connect(b.input); if (wet > 0) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(b.send); } return g; }
-// One plucked string rendered into a buffer (Karplus-Strong): noise bursts in a looping delay with a damping filter. `bright` keeps the
-// high harmonics alive longer; `t60` is how long it rings; `pick` is where along the string it is plucked (changes the tone colour).
-function ksString(freq, t60, bright, pick, dur, out, gain) {
-  const sr = ctx.sampleRate, D = sr / freq - 0.5, L = Math.floor(D), frac = D - L, ap = (1 - frac) / (1 + frac), buf = new Float32Array(L + 2), n = Math.floor(sr * dur), rho = Math.exp(-6.9 / (t60 * freq));
-  let seed = Math.floor(freq * 97) | 1; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 8) / 8388608 - 1; };
-  const noise = new Float32Array(L); let lp = 0; for (let i = 0; i < L; i++) { lp += (rnd() - lp) * 0.7; noise[i] = lp; }
-  const pk = Math.max(1, Math.floor(L * pick)); for (let i = 0; i < L; i++) buf[i] = noise[i] - (i >= pk ? noise[i - pk] : 0) * 0.9;
-  let idx = 0, prev = 0, apx = 0, apy = 0;
-  for (let i = 0; i < n; i++) {
-    const a = buf[idx], b = buf[(idx + 1) % L], f = rho * (bright * a + (1 - bright) * 0.5 * (a + b)); // damped feedback
-    const y = ap * (f - apy) + apx; apx = f; apy = y; // fractional-delay all-pass keeps the pitch exact
-    buf[idx] = y; idx = (idx + 1) % L; out[i] += a * gain; prev = y;
-  }
-  void prev;
-}
-function pluckBuf(key, freq, strings, t60, bright, pick, dur) {
-  const hit = ksCache.get(key); if (hit) return hit;
-  const n = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0), arr = new Float32Array(n);
-  for (const [mult, g, t] of strings) ksString(freq * mult, t60 * (t ?? 1), bright, pick, dur, arr, g);
-  let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(arr[i])); const k = pk > 0 ? 0.9 / pk : 1; for (let i = 0; i < n; i++) d[i] = arr[i] * k;
-  const fade = Math.floor(ctx.sampleRate * 0.03); for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade;
-  if (ksCache.size > 160) ksCache.clear(); ksCache.set(key, buf); return buf;
-}
-function playBuf(buf, t0, len, vol, chain, rel = 0.09, wet = 0.12) {
-  const src = ctx.createBufferSource(), env = ctx.createGain(); src.buffer = buf; let node = src;
-  for (const mk of chain ?? []) { const nx = mk(); node.connect(nx); node = nx; }
-  node.connect(env); tapOut(env, 1, wet);
-  env.gain.setValueAtTime(0.0001, t0); env.gain.exponentialRampToValueAtTime(vol, t0 + 0.004); env.gain.setValueAtTime(vol, t0 + Math.max(0.01, len)); env.gain.exponentialRampToValueAtTime(0.0001, t0 + len + rel);
-  src.start(t0); src.stop(t0 + len + rel + 0.05);
-}
-const biq = (type, f, q = 0.7, gain = 0) => () => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; return b; };
-const shape = k => () => { const w = ctx.createWaveShaper(); w.curve = k > 20 ? (bigCurve ??= curve(k)) : (ampCurve ??= curve(k)); w.oversample = '2x'; return w; };
-// A synthesized note from detuned oscillators: still used for pads and voices.
+function curve(k) { const n = 256, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); } return c; }
+let driveCurve;
+// One note: a stack of oscillators through a low-pass (or formant filters), an optional drive, and a plucked envelope.
 function synth(freq, at, len, o = {}) {
   const t0 = ctx.currentTime + at, vol = o.vol ?? 0.15, out = ctx.createGain(), mix = ctx.createGain();
   mix.gain.value = 1 / (o.stack?.length ?? 1);
-  for (const [cents, mult] of o.stack ?? [[0, 1]]) { const os = ctx.createOscillator(); os.type = o.type ?? 'sawtooth'; os.frequency.value = freq * mult; os.detune.value = cents; if (o.vib) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.2 + Math.random() * 0.6; lg.gain.setValueAtTime(0, t0); lg.gain.linearRampToValueAtTime(o.vib, t0 + 0.25); l.connect(lg).connect(os.detune); l.start(t0); l.stop(t0 + len + 0.3); } os.connect(mix); os.start(t0); os.stop(t0 + len + 0.35); }
+  for (const [cents, mult] of o.stack ?? [[0, 1]]) { const os = ctx.createOscillator(); os.type = o.type ?? 'sawtooth'; os.frequency.value = freq * mult; os.detune.value = cents; if (o.vib) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.5; lg.gain.value = o.vib; l.connect(lg).connect(os.detune); l.start(t0); l.stop(t0 + len + 0.1); } os.connect(mix); os.start(t0); os.stop(t0 + len + 0.12); }
   let node = mix;
   if (o.formants) { const sum = ctx.createGain(); for (const [f, q, gain] of o.formants) { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const gg = ctx.createGain(); gg.gain.value = gain; mix.connect(b).connect(gg).connect(sum); } node = sum; }
   else { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(o.lp ?? 2000, t0); if (o.lpEnd) f.frequency.exponentialRampToValueAtTime(o.lpEnd, t0 + len); f.Q.value = o.q ?? 1; node.connect(f); node = f; }
-  node.connect(out); tapOut(out, 1, o.wet ?? 0.15);
-  const rel = o.release ?? 0.12; out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack ?? 0.008)); out.gain.setValueAtTime(vol, t0 + Math.max(0.02, len - 0.02)); out.gain.exponentialRampToValueAtTime(0.0001, t0 + len + rel);
+  if (o.drive) { driveCurve ??= curve(30); const sh = ctx.createWaveShaper(); sh.curve = driveCurve; node.connect(sh); node = sh; }
+  node.connect(out); out.connect(ctx.destination);
+  out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack ?? 0.008)); out.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
 }
-// Studio-side tone and noise helpers for the drums.
-function btone(freq, at, len, type, vol, slide = 0, wet = 0, f2 = 0) {
-  const o = ctx.createOscillator(), g = ctx.createGain(), s = ctx.currentTime + at; o.type = type; o.frequency.setValueAtTime(freq, s);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(25, f2 || freq + slide), s + Math.min(len, 0.12));
-  g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, s + len); o.connect(g); tapOut(g, 1, wet); o.start(s); o.stop(s + len + 0.02);
-}
-function bnoise(at, len, vol, chain, wet = 0) {
-  noiseBuf ??= (() => { const b = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; })();
-  const src = ctx.createBufferSource(), g = ctx.createGain(), s = ctx.currentTime + at; src.buffer = noiseBuf; let node = src;
-  for (const mk of chain) { const nx = mk(); node.connect(nx); node = nx; }
-  g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, s + len); node.connect(g); tapOut(g, 1, wet); src.start(s, Math.random() * 0.2); src.stop(s + Math.min(len + 0.02, 0.45));
-}
-// The metallic shimmer of cymbals: six detuned square waves, high-passed.
-function metal(at, len, vol, base, hp, wet = 0) {
-  const g = ctx.createGain(), s = ctx.currentTime + at, f = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; f2.type = 'bandpass'; f2.frequency.value = hp * 1.5; f2.Q.value = 0.5;
-  for (const r of [2, 3, 4.16, 5.43, 6.79, 8.21]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = base * r; o.connect(f2); o.start(s); o.stop(s + len + 0.02); }
-  f2.connect(f).connect(g); g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, s + len); tapOut(g, 1, wet);
-}
-const FIFTH = 1.4983, HP80 = biq('highpass', 85, 0.7), CAB = [HP80, shape(11), biq('peaking', 1700, 1.1, 4), biq('lowpass', 4600, 0.7), biq('highshelf', 3200, 0.7, -3)];
 const VOICES = {
-  kick: (f, a, l, v) => { btone(165, a, 0.42, 'sine', 0.6 * v, -1, 0.02, 46); btone(95, a, 0.2, 'triangle', 0.18 * v, -1, 0, 50); bnoise(a, 0.016, 0.3 * v, [biq('bandpass', 3800, 0.9)]); },
-  snare: (f, a, l, v) => { bnoise(a, 0.22, 0.32 * v, [biq('highpass', 900), biq('bandpass', 2600, 0.5)], 0.35); bnoise(a, 0.08, 0.18 * v, [biq('bandpass', 6500, 0.8)]); btone(190, a, 0.13, 'triangle', 0.3 * v, -1, 0.05, 130); btone(335, a, 0.09, 'sine', 0.15 * v, -1, 0, 240); },
-  hat: (f, a, l, v) => metal(a, 0.05, 0.3 * v, 40, 7200),
-  crash: (f, a, l, v) => { metal(a, 1.3, 0.06 * v, 52, 4200, 0.3); bnoise(a, 1.0, 0.1 * v, [biq('highpass', 3200), biq('peaking', 7500, 0.8, 4)], 0.3); },
-  tom: (f, a, l, v) => { btone((f || 120) * 1.7, a, 0.34, 'sine', 0.5 * v, -1, 0.1, f || 120); bnoise(a, 0.02, 0.12 * v, [biq('bandpass', 1800, 0.8)]); },
-  bass: (f, a, l, v) => { const b = pluckBuf(`b${f.toFixed(1)}`, f, [[1, 1], [2, 0.18, 0.5]], 1.6, 0.25, 0.22, 2.4); playBuf(b, ctx.currentTime + a, l, 0.32 * v, [biq('lowpass', 1500, 0.8), shape(2.5)], 0.1, 0.03); btone(f, a, Math.max(0.12, l), 'sine', 0.16 * v, 0, 0); },
-  guitar: (f, a, l, v) => { const b = pluckBuf(`g${f.toFixed(1)}`, f, [[1, 1], [FIFTH, 0.8, 0.9], [2, 0.65, 0.8], [2.9966, 0.25, 0.6]], 2.4, 0.62, 0.14, 2.6); playBuf(b, ctx.currentTime + a, l, 0.085 * v * Math.min(1, Math.sqrt(280 / f)), CAB, 0.07, 0.13); },
-  vox: (f, a, l, v) => synth(f, a, l, { type: 'sawtooth', vol: 0.024 * v, vib: 16, attack: 0.05, release: 0.18, wet: 0.3, stack: [[-7, 1], [7, 1], [0, 2], [3, 0.5]], formants: [[700, 7, 1], [1220, 9, 0.8], [2560, 10, 0.4], [3300, 12, 0.18]] }),
-  pad: (f, a, l, v) => synth(f, a, l, { type: 'sawtooth', vol: 0.02 * v, lp: 900, lpEnd: 1500, attack: 0.3, release: 0.5, wet: 0.6, stack: [[-11, 1], [0, 1], [11, 1], [-1200, 1]] }),
-  arp: (f, a, l, v) => { const b = pluckBuf(`a${f.toFixed(1)}`, f, [[1, 1], [2, 0.5, 0.6], [3, 0.2, 0.4]], 0.9, 0.8, 0.2, 1.2); playBuf(b, ctx.currentTime + a, Math.min(l, 0.5), 0.125 * v, [biq('lowpass', 5200, 0.7)], 0.1, 0.35); },
-  flub: (f, a, l, v) => { btone(90, a, 0.14, 'sawtooth', 0.08 * v, -1, 0, 60); bnoise(a, 0.1, 0.07 * v, [biq('bandpass', 400, 1)]); },
+  kick: (f, a, l, v) => { tone(150, a, 0.3, 'sine', 0.42 * v, -112); noise(a, 0.03, 0.14 * v, 2500, 1); },
+  snare: (f, a, l, v) => { noise(a, 0.17, 0.2 * v, 1900, 0.6); tone(210, a, 0.11, 'triangle', 0.16 * v, -70); },
+  hat: (f, a, l, v) => noise(a, 0.045, 0.075 * v, 8500, 1.2),
+  crash: (f, a, l, v) => { noise(a, 1.1, 0.14 * v, 5200, 0.5); noise(a, 0.3, 0.1 * v, 9000, 0.8); },
+  tom: (f, a, l, v) => tone(f || 120, a, 0.28, 'sine', 0.3 * v, -60),
+  bass: (f, a, l, v) => { synth(f, a, l, { type: 'sawtooth', vol: 0.2 * v, lp: 900, lpEnd: 260, q: 2, stack: [[0, 1], [-6, 1]] }); synth(f, a, l, { type: 'sine', vol: 0.22 * v, lp: 400 }); },
+  guitar: (f, a, l, v) => synth(f, a, l, { type: 'sawtooth', vol: 0.12 * v, lp: 3200, lpEnd: 1200, drive: true, stack: [[-8, 1], [8, 1], [0, 1.5], [4, 2]], attack: 0.004 }),
+  vox: (f, a, l, v) => synth(f, a, l, { type: 'sawtooth', vol: 0.2 * v, vib: 14, attack: 0.04, stack: [[-6, 1], [6, 1], [0, 2]], formants: [[760, 7, 1], [1320, 9, 0.8], [2600, 10, 0.35]] }),
+  pad: (f, a, l, v) => synth(f, a, l, { type: 'triangle', vol: 0.06 * v, lp: 1800, attack: 0.2, stack: [[-5, 1], [5, 1]] }),
+  arp: (f, a, l, v) => synth(f, a, l, { type: 'square', vol: 0.045 * v, lp: 2600, lpEnd: 900, attack: 0.004 }),
+  flub: (f, a, l, v) => { tone(90, a, 0.14, 'sawtooth', 0.08 * v, -30); noise(a, 0.1, 0.07 * v, 400, 1); },
 };
 export function voice(kind, freq = 0, delay = 0, len = 0.3, vol = 1) { if (ctx?.state === 'running' && soundOn()) VOICES[kind]?.(freq, delay, len, vol); }
-// Test hook: render one voice offline and hand back the samples (used to check levels without speakers).
-export async function _renderVoice(kind, freq, len, vol, dur) {
-  const saved = [ctx, noiseBuf, studio, ksCache]; const sr = 44100; ctx = new OfflineAudioContext(1, Math.floor(sr * dur), sr); noiseBuf = null; studio = null; ksCache = new Map();
-  try { VOICES[kind]?.(freq, 0, len, vol); const b = await ctx.startRendering(); return b.getChannelData(0); } finally { [ctx, noiseBuf, studio, ksCache] = saved; }
-}
