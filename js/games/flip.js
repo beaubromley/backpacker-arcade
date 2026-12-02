@@ -75,6 +75,8 @@ export default {
         this.vy -= GRAV * dt; this.h += this.vy * dt; this.apex = Math.max(this.apex, this.h);
         if (flip && this.h > 12) this.w = Math.min(10.5 * (1 + 0.1 * spinUp), this.w + 46 * (1 + 0.1 * spinUp) * dt); else this.w *= 1 - Math.min(1, 7 * dt);
         this.a += this.w * dt; this.rot += this.w * dt;
+        // Not tucked: the body settles back to feet-down by itself (not instantly), so a plain bounce lands straight up and down.
+        if (!flip) this.a += (Math.round(this.a / TAU) * TAU - this.a) * (1 - Math.exp(-2.8 * dt));
         this.dip = Math.max(0, this.dip - 60 * dt);
         if (this.h <= 0 && this.vy < 0) this.land(t);
       },
@@ -86,7 +88,7 @@ export default {
         if (quality === 0) { this.wipe(); return; }
         // Land crooked and you land off to the side. Land dead straight and you get a bonus.
         this.xo = clamp(norm(this.a) * 40, -48, 48); this.landX = this.xo; this.landAt = t;
-        const perfect = n < 0.14, bonus = perfect ? (flipped ? 150 + 120 * spins : this.apex > 160 ? 25 : 0) : 0;
+        const perfect = n < 0.14 && flipped, bonus = perfect ? 150 + 120 * spins : 0; // a perfect landing only counts after a flip, not for bouncing straight up and down
         if (perfect) { this.perfectAt = t; this.score += bonus; this.sfx('coin'); }
         if (flipped) {
           const mult = [0, 0.3, 0.7, 1][quality], combo = quality === 3 ? Math.min(3, this.combo + 1) : 0, pts = Math.round(spins * spins * 450 * mult * (1 + 0.5 * (this.combo)) + this.apex / 10 * 3); // each extra flip makes every flip count for more: a double is worth 4 singles, a triple 9
@@ -96,7 +98,7 @@ export default {
           this.card = { text, q: quality }; this.cardAt = t; this.crowd = quality === 3 ? 1.2 : 0.5;
           this.say(text, quality === 3 ? GREAT : quality === 2 ? GOOD : BAD);
           this.sfx(quality === 3 ? 'win' : 'ding'); if (quality === 3) this.fx.burst(t, CX, MAT_Y - 30, ['#f5c542', '#ffffff', '#e0508a'], { n: 18, speed: 200 });
-        } else { this.score += Math.max(0, Math.round((this.apex - 160) / 8)); this.combo = quality === 3 ? this.combo : 0; if (bonus) { this.card = { text: `Perfect landing +${bonus}`, q: 3 }; this.cardAt = t; } }
+        } else { this.score += Math.max(0, Math.round((this.apex - 160) / 8)); this.combo = quality === 3 ? this.combo : 0; }
         this.a = norm(this.a); this.w = 0; this.rot = 0; this.apex = 0;
         if (quality === 1) this.vin *= 0.8;
       },
@@ -152,7 +154,10 @@ function kid(c, g, x, y) {
 
 function scene(c, g, level) {
   const set = SETS[level.set], t = g.now;
-  sky(c, set.top, set.bottom, MAT_Y + 40);
+  // The camera climbs with the jumper once they would leave the top of the frame, and comes back down as they fall.
+  const camY = g.onMat ? 0 : Math.max(0, g.h - 200);
+  sky(c, set.top, set.bottom, MAT_Y + 40 + camY);
+  c.save(); c.translate(0, camY);
   if (level.set === 'yard' || level.set === 'beach') { gem(c, '#fff2b0', W - 70, 80, 28, 28, { sides: 12, depth: 0.1 }); for (let i = 0, n = Math.ceil(W / 190) + 2; i < n; i++) cloud(c, wrap(i * 190 + t * 6, n * 190) - 80, 70 + (i % 3) * 40, 1 - (i % 3) * 0.2); }
   if (level.set === 'yard') for (let i = 0; i < 5; i++) pine(c, 30 + i * 80 + (i % 2) * 14, MAT_Y + 26, 1.2 - (i % 3) * 0.15, i % 2 ? '#3d8a55' : '#4a9a5c');
   if (level.set === 'beach') { poly(c, '#4fa8d0', [[0, 280], [W, 280], [W, 340], [0, 340]]); poly(c, '#7fd0e8', [[0, 280], [W, 280], [W, 296], [0, 296]]); for (let i = 0, n = Math.ceil(W / 70) + 2; i < n; i++) poly(c, '#ffffff', [[wrap(i * 70 + t * 12, n * 70) - 20, 330], [wrap(i * 70 + t * 12, n * 70), 324], [wrap(i * 70 + t * 12, n * 70) + 20, 330]]); }
@@ -187,6 +192,7 @@ function scene(c, g, level) {
   if (g.fall > 0) { c.save(); c.translate(kx, mat + dip - 8); c.rotate(-1.5); c.translate(-kx, -(mat + dip - 8)); kid(c, g, kx, mat + dip - 8); c.restore(); }
   else kid(c, g, kx, feet);
   if (g.onMat && Math.abs(g.landX) > 6 && t - g.landAt < 0.4) words(c, g.landX < 0 ? '< off centre' : 'off centre >', kx, mat - 74, 12, '#fffaf0', '#1d1b16');
+  c.restore();
   // Height meter, judges' card and pump timing hint.
   poly(c, 'rgba(29,27,22,.5)', [[W - 30, 60], [W - 18, 60], [W - 18, 400], [W - 30, 400]]); const hm = clamp((g.h + (g.onMat ? 0 : 0)) / 340, 0, 1); poly(c, '#f5c542', [[W - 29, 400 - 340 * hm], [W - 19, 400 - 340 * hm], [W - 19, 400], [W - 29, 400]]);
   if (g.card && t - g.cardAt < 1.5) { c.globalAlpha = clamp(1.5 - (t - g.cardAt), 0, 1); words(c, g.card.text, W / 2, 110, 22, g.card.q === 3 ? '#ffd45c' : '#fffaf0', '#1d1b16'); c.globalAlpha = 1; }
